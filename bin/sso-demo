@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up, or starts over, the SSO demo: this app (the identity provider) and
+# Sets up, or starts over, the SSO demo: this app (api/, the identity provider) and
 # the relying party (bin/ci/sso-app-path: the monorepo checkout's
 # tests/relying-party; served by Valet as app A and app B). Makes LANYARD_SECRETS on first run, drops the IdP's old OIDC_*
 # lines, puts all three back on the real clock, rebuilds all three databases
@@ -11,8 +11,8 @@
 # the TOTP person's eligibility for the console's owner role.
 # Demo only: seeding refuses to run outside local development (DatabaseSeeder::ENVIRONMENTS).
 set -euo pipefail
-cd "$(dirname "$0")/.."
-sp=$(bin/ci/sso-app-path)
+cd "$(dirname "$0")/../api"
+sp=$(../bin/ci/sso-app-path)
 
 for file in .env "$sp/.env" "$sp/.env.b"; do
     [[ -f "$file" ]] || { echo "Missing $file (see README.md, Setup)." >&2; exit 1; }
@@ -104,7 +104,7 @@ register_app 'App B' 019a9a00-0000-7000-8000-00000000000b "$b_url" .env.b engine
 # email address, with the public half of a test-only key pair: the browser
 # tests sign its SETs with tests/e2e/fixtures/signal-sender.key.
 php artisan lanyard:signal-sender add https://demo-sender.example --no-interaction \
-    --jwks="$(cat tests/e2e/fixtures/signal-sender.jwks.json)" --email-subjects \
+    --jwks="$(cat ../tests/e2e/fixtures/signal-sender.jwks.json)" --email-subjects \
     --event=https://schemas.openid.net/secevent/caep/event-type/session-revoked \
     --event=https://schemas.openid.net/secevent/risc/event-type/credential-compromise
 

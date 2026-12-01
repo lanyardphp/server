@@ -52,15 +52,15 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer.outputs.cache }}
-          key: composer-${{ hashFiles('server/composer.lock') }}
+          key: composer-${{ hashFiles('server/api/composer.lock') }}
           restore-keys: composer-
-      # PHPStan's result cache, its tmpDir in phpstan.neon.
+      # PHPStan's result cache, its tmpDir in api/phpstan.neon.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: server/storage/phpstan
-          key: phpstan-${{ hashFiles('server/composer.lock', 'server/**/phpstan.neon') }}
+          path: server/api/storage/phpstan
+          key: phpstan-${{ hashFiles('server/api/composer.lock', 'server/**/phpstan.neon') }}
           restore-keys: phpstan-
-      - run: composer install --no-interaction --no-progress
+      - run: composer install --no-interaction --no-progress --working-dir=api
       - run: bin/ci/lint
 
   # Pull requests that touch the frontend, and workflow_dispatch.
@@ -87,8 +87,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.3
-      - run: composer install --no-interaction --no-progress && touch .env
-      - run: npm ci --no-audit --no-fund
+      - run: composer install --no-interaction --no-progress --working-dir=api && touch api/.env
+      - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix api
       - run: bin/ci/frontend
 
   # Pull requests: the SQLite suite if the pull request touches the app. No
@@ -141,7 +141,7 @@ jobs:
           coverage: none
           tools: composer:v2
       # Without a .env, phpdotenv's failed read shows every test as a warning.
-      - run: composer install --no-interaction --no-progress && touch .env
+      - run: composer install --no-interaction --no-progress --working-dir=api && touch api/.env
       - run: bin/ci/${{ matrix.suite }} sqlite
 
   # workflow_dispatch: everything else.
@@ -196,9 +196,9 @@ jobs:
           extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, sodium
           coverage: none
           tools: composer:v2
-      - run: composer install --no-interaction --no-progress
+      - run: composer install --no-interaction --no-progress --working-dir=api
       # Without a .env, phpdotenv's failed read shows every test as a warning.
-      - run: touch .env
+      - run: touch api/.env
       - run: bin/ci/php-tests ${{ matrix.database }}
 
   e2e:

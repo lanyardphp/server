@@ -2,8 +2,9 @@
 # The SQLite suite a pull request runs (.github/workflows/ci.yml). Reads the
 # changed paths on stdin, one per line (git diff --name-only), and prints each
 # suite once, as the bin/ci command without its database: php-tests, and
-# "frontend" (bin/ci/frontend) for resources/, package.json,
-# package-lock.json, vite.config.ts and tsconfig.json beside it:
+# "frontend" (bin/ci/frontend) for api/resources/, and package.json,
+# package-lock.json, vite.config.ts and tsconfig.json in api/ or at the root,
+# beside it:
 # - bin/ci/ and .github/: both;
 # - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
 #   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
@@ -11,13 +12,14 @@
 #   ConformanceSetupTest runs, and any other path: php-tests.
 # A change to the packages is the monorepo's pull request. Lint runs on every
 # pull request regardless. Needs no monorepo checkout. Try it with a sample:
-#   printf '%s\n' app/Foo.php docs/x.md | bin/ci/touched
+#   printf '%s\n' api/app/Foo.php docs/x.md | bin/ci/touched
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 while IFS= read -r path; do
     case $path in
-        resources/* | package.json | package-lock.json | vite.config.ts | tsconfig.json) echo frontend ;;
+        api/resources/* | package.json | package-lock.json | vite.config.ts | tsconfig.json) echo frontend ;;
+        api/package.json | api/package-lock.json | api/vite.config.ts | api/tsconfig.json) echo frontend ;;
     esac
     case $path in
         conformance/setup.sh) echo php-tests ;;

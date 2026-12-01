@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9ad1df2d41910aac06d9fc54864f107b",
+    "content-hash": "f8c0d69f8a7fa0af5b62842c526cd445",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -1615,7 +1615,7 @@
             "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "../lanyard-dev/packages/directory",
+                "url": "../../lanyard-dev/packages/directory",
                 "reference": "2019af1741278ad020b8489d98371fe8b1bc0097"
             },
             "require": {
@@ -1693,7 +1693,7 @@
             "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "../lanyard-dev/packages/keyring",
+                "url": "../../lanyard-dev/packages/keyring",
                 "reference": "344ee1c6167fcc112e6a64791a35568f955c87a9"
             },
             "require": {
@@ -1767,7 +1767,7 @@
             "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "../lanyard-dev/packages/lanyard",
+                "url": "../../lanyard-dev/packages/lanyard",
                 "reference": "66ecdb607bb18a51feef57879b843bbdebc49513"
             },
             "require": {

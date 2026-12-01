@@ -8,7 +8,7 @@
 # starts the database from scratch, then serves the app with PHP's own
 # server, or with Octane when E2E_SERVER=octane. Playwright runs this.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../api"
 
 export APP_ENV=e2e
 database="$PWD/database/e2e.sqlite"

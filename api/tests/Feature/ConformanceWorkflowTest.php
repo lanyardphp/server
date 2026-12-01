@@ -15,13 +15,13 @@ class ConformanceWorkflowTest extends TestCase
 {
     public function test_every_pull_request_runs_it_but_one_that_only_changes_docs_or_php_tests()
     {
-        $pullRequest = Yaml::parseFile(base_path('.github/workflows/conformance.yml'))['on']['pull_request'];
+        $pullRequest = Yaml::parseFile(base_path('../.github/workflows/conformance.yml'))['on']['pull_request'];
 
         $this->assertArrayNotHasKey('paths', $pullRequest);
         $this->assertNotEmpty($pullRequest['paths-ignore']);
 
         foreach ($pullRequest['paths-ignore'] as $pattern) {
-            $this->assertMatchesRegularExpression('#^(docs/\*\*|tests/(Feature|Unit)/\*\*|\*\*\.md)$#', $pattern);
+            $this->assertMatchesRegularExpression('#^(docs/\*\*|api/tests/(Feature|Unit)/\*\*|\*\*\.md)$#', $pattern);
         }
     }
 }

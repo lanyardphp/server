@@ -14,8 +14,8 @@ on:
     # can't change how the IdP behaves instead.
     paths-ignore:
       - docs/**
-      - tests/Feature/**
-      - tests/Unit/**
+      - api/tests/Feature/**
+      - api/tests/Unit/**
       - '**.md'
   workflow_dispatch:
 

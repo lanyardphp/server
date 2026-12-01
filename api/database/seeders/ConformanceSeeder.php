@@ -23,7 +23,7 @@ class ConformanceSeeder extends Seeder
         }
 
         /** @var list<array{email: string, totpSecret: string}> $accounts */
-        $accounts = json_decode(File::get(base_path('conformance/accounts.json')), true, flags: JSON_THROW_ON_ERROR);
+        $accounts = json_decode(File::get(base_path('../conformance/accounts.json')), true, flags: JSON_THROW_ON_ERROR);
 
         foreach ($accounts as $number => ['email' => $email, 'totpSecret' => $secret]) {
             if (User::query()->where('email', $email)->exists()) {

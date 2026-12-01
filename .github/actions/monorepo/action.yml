@@ -1,7 +1,8 @@
 # The monorepo (lanyardphp/lanyard) beside this repo's checkout, at
-# lanyard-dev/, where composer.json's path repository and bin/ci/monorepo-path
-# find it: Lanyard's packages and the relying party. It's private, so the job
-# passes a token with read access to its contents (LANYARD_MONOREPO_TOKEN).
+# lanyard-dev/, where api/composer.json's path repository and
+# bin/ci/monorepo-path find it: Lanyard's packages and the relying party.
+# It's private, so the job passes a token with read access to its contents
+# (LANYARD_MONOREPO_TOKEN).
 # The ref is the one in .github/monorepo-ref: the monorepo branch this
 # repo's main goes with. A job using this checks this repo out at server/.
 name: Monorepo

@@ -1,3 +1,9 @@
+/**
+ * The Laravel app, from the repo root where Playwright runs: artisan, its
+ * log and .env.e2e are there.
+ */
+export const appPath = 'api';
+
 export const port = 8137;
 export const baseURL = `http://localhost:${port}`;
 

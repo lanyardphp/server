@@ -49,7 +49,7 @@
     "repositories": [
         {
             "type": "path",
-            "url": "../lanyard-dev/packages/*",
+            "url": "../../lanyard-dev/packages/*",
             "options": {
                 "versions": {
                     "lanyard/lanyard": "dev-main",

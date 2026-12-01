@@ -55,7 +55,7 @@ services:
         user: www-data
         command: php -S 0.0.0.0:8080 /src/lanyard/tests/e2e/compose/artisan.php
         environment:
-            ARTISAN_REPOS: lanyard,lanyard-dev/tests/relying-party
+            ARTISAN_REPOS: lanyard/api,lanyard-dev/tests/relying-party
         volumes:
             - idp:/src/lanyard
             - monorepo:/src/lanyard-dev
@@ -75,7 +75,7 @@ services:
                     - test-relying-party.test
                     - test-relying-party-b.test
 
-    # The version of @playwright/test in package-lock.json.
+    # The version of @playwright/test in package-lock.json (the root's).
     playwright:
         image: mcr.microsoft.com/playwright:v1.65.0-noble
         profiles: [tools]
@@ -87,7 +87,7 @@ services:
             E2E_APP_A_URL: https://test-relying-party.test
             E2E_APP_B_URL: https://test-relying-party-b.test
             E2E_SP_PATH: /src/lanyard-dev/tests/relying-party
-            E2E_ARTISAN_IDP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard
+            E2E_ARTISAN_IDP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard/api
             E2E_ARTISAN_SP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard-dev/tests/relying-party
         volumes:
             - idp:/src/lanyard

@@ -21,7 +21,7 @@ class ConformanceSetupTest extends TestCase
                 'CONFORMANCE_SERVER' => 'https://suite.test/#fragment',
                 'CONFORMANCE_CA_BUNDLE' => false,
             ])
-            ->run(['bash', 'conformance/setup.sh']);
+            ->run(['bash', '../conformance/setup.sh']);
 
         $this->assertTrue($result->failed());
         $this->assertStringContainsString('The redirect_uris.0 field format is invalid.', $result->output().$result->errorOutput());
