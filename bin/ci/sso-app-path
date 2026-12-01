@@ -8,10 +8,7 @@ cd "$(dirname "$0")/../.."
 if [[ -n ${SSO_APP_PATH:-} ]]; then
     app=$SSO_APP_PATH
 else
-    monorepo=$(bin/ci/monorepo-path)
-    app=$monorepo/tests/relying-party
-    # ponytail: the monorepo's relying party before its move to tests/relying-party; drop once that has landed.
-    [[ -d $app ]] || app=$monorepo/test-relying-party
+    app=$(bin/ci/monorepo-path)/tests/relying-party
 fi
 cd "$app"
 pwd

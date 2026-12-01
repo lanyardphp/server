@@ -11,7 +11,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 monorepo=$(bin/ci/monorepo-path)
-app=$(bin/ci/sso-app-path)
 
 copy_in() {
     local repo=$1 target=$2
@@ -23,10 +22,6 @@ copy_in() {
 docker compose build --quiet
 copy_in "$PWD" /src/lanyard
 copy_in "$monorepo" /src/lanyard-dev
-# ponytail: the monorepo's relying party before its move to tests/relying-party (bin/ci/sso-app-path's fallback); drop with it.
-if [[ ${app#"$monorepo"/} != tests/relying-party ]]; then
-    docker compose run --rm php ln -s "../${app#"$monorepo"/}" /src/lanyard-dev/tests/relying-party
-fi
 docker compose run --rm php tests/e2e/compose/prepare
 docker compose up --detach --wait --wait-timeout 180
 docker compose run --rm php bin/sso-demo
