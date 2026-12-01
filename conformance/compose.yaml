@@ -58,20 +58,7 @@ services:
             - ca:/ca:ro
         command: npx jiti conformance/bridge.ts
 
-    # conformance/rp/bridge.ts: signs in on the relying party for the suite's RP tests.
-    rp-bridge:
-        extends:
-            file: compose.yaml
-            service: playwright
-        environment:
-            NODE_EXTRA_CA_CERTS: /ca/ca.crt
-            CONFORMANCE_RP_URL: https://lanyard-rp.test
-        volumes:
-            - ca:/ca:ro
-        command: npx jiti conformance/rp/bridge.ts
-
-    # conformance/ssf/trigger.ts: makes CAEP events at the IdP for the SSF transmitter plan,
-    # and the connector's streams for the receiver plan (receiver.ts).
+    # conformance/ssf/trigger.ts: makes CAEP events at the IdP for the SSF transmitter plan.
     ssf-trigger:
         extends:
             file: compose.yaml

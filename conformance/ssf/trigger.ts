@@ -7,8 +7,6 @@
  * a grant there) and then changes their password on another device. The IdP sends credential-change
  * for the change and session-revoked as Keyring signs the other device out.
  *
- * The same loop drives the receiver plan's modules (receiver.ts).
- *
  * Usage, from the IdP's root: NODE_EXTRA_CA_CERTS=<CA bundle> npx jiti
  * conformance/ssf/trigger.ts (bin/ci/conformance ssf runs it in the compose
  * environment's ssf-trigger service).
@@ -19,7 +17,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, type Browser } from '@playwright/test';
 import { artisan, IDP, signInOnIdp } from '../../tests/e2e/sso';
 import { api, browserTrusting, SUITE } from '../suite';
-import { driveReceiverModules } from './receiver';
 
 /** What the module logs once it waits for the events (OIDSSFTransmitterStreamCaepInteropTest). */
 const ASKED = 'Please trigger these events on the transmitter now.';
@@ -184,7 +181,6 @@ for (;;) {
         ).json()) as string[];
 
         await triggerWhereAsked(running);
-        await driveReceiverModules(running);
     })().catch((error) => console.error(String(error)));
     await sleep(1_000);
 }
