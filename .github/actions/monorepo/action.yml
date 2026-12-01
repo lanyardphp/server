@@ -1,0 +1,36 @@
+# The monorepo (lanyardphp/lanyard) beside this repo's checkout, at
+# lanyard-dev/, where composer.json's path repository and bin/ci/monorepo-path
+# find it: Lanyard's packages and the relying party. It's private, so the job
+# passes a token with read access to its contents (LANYARD_MONOREPO_TOKEN).
+# The ref is the one in .github/monorepo-ref: the monorepo branch this
+# repo's main goes with. A job using this checks this repo out at server/.
+name: Monorepo
+description: Checks out lanyardphp/lanyard at lanyard-dev/, beside server/, at the ref in server/.github/monorepo-ref.
+
+inputs:
+  token:
+    description: A token with read access to lanyardphp/lanyard's contents.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: The read token
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+      run: |
+        if [[ -z $TOKEN ]]; then
+          echo '::error::LANYARD_MONOREPO_TOKEN is missing: add a fine-grained token with read access to lanyardphp/lanyard'\''s contents, for Actions and for Dependabot (gh secret set LANYARD_MONOREPO_TOKEN -R lanyardphp/server; gh secret set LANYARD_MONOREPO_TOKEN --app dependabot -R lanyardphp/server)'
+          exit 1
+        fi
+    - id: ref
+      shell: bash
+      run: echo "ref=$(cat server/.github/monorepo-ref)" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: lanyardphp/lanyard
+        ref: ${{ steps.ref.outputs.ref }}
+        path: lanyard-dev
+        token: ${{ inputs.token }}
+        persist-credentials: false

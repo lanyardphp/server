@@ -1,7 +1,8 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
-    directory: "/"
+    # The action's checkout pin too.
+    directories: ["/", "/.github/actions/monorepo"]
     schedule:
       interval: "weekly"
     cooldown:
