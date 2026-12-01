@@ -29,8 +29,9 @@ class AppServiceProvider extends ServiceProvider
      * lets the visitor write, and every limit keyed by address stops
      * counting: only in local development. REMOTE_ADDR trusts whichever peer
      * connected, which is right behind one proxy the app can't be reached
-     * around. Why only local: docs/host-operations.md, "Which environments
-     * relax which checks".
+     * around. Why only local: Lanyard's docs/host-operations.md, "Which
+     * environments relax which checks"
+     * (https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md).
      */
     protected function trustProxies(): void
     {

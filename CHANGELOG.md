@@ -1,32 +1,8 @@
 # Changelog
 
-The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lanyard/directory`, `lanyard/connect`) and the starter kit (`lanyard/starter-kit`) are released together, at one version, so this one changelog covers them. Before 1.0 a minor version may break things; `UPGRADING.md` in `lanyard/lanyard` and `lanyard/connect` says how to move to it.
+Lanyard's identity provider, released as the starter kit (`lanyard/starter-kit`) together with Lanyard's packages, at their version. The packages' changes are in [the monorepo's changelog](https://github.com/lanyardphp/lanyard/blob/main/CHANGELOG.md).
 
 ## Unreleased
-
-### `lanyard/lanyard`
-
-- An audit log in its own table: governance changes, app sign ins (with `acr` and `amr`), refresh tokens used twice, signals received, logout tokens delivered or given up on, and consent given or withdrawn, with who did each, by ID. `Lanyard\Audit\AuditLog` reads it a page at a time and exports it as CSV or JSON Lines, filtered by action, person, app (or any of several), group or time; `lanyard:prune` deletes rows past `audit.keep_for` (365 days).
-- `TokenIssued` carries the code's `acr` and `amr`; `ConsentGiven` and `ConsentWithdrawn` are new events.
-- The audit log also records clients registered and their settings changed, security event streams set or removed, signing keys rotated or revoked and signal senders saved or removed, through the new `ProviderChanged` event; the API calls behind them take who made the change (`?string $actorId = null`).
-- `Clients::applySettings()` and `Groups::applySettings()` change several settings in one transaction, with "apply now"; `lanyard:client`, `lanyard:client-settings` and `lanyard:group` use them.
-- `Clients::retire()` retires a client for good: every code and token that works there revoked, its resources given up, a logout token for each live session there, its stream removed with what it was still owed, and its ID never registered again. `Clients::rotateSecret()` makes a confidential client a new secret, shown once, and `Clients::all()` lists clients by kind.
-- `Consents::peopleAllowing()` counts the people who allowed each client, by client ID.
-- Admin roles held just in time: an owner, an app admin or an access admin, over everything or one group or app, made eligible with `lanyard:admin` (or `Lanyard\Admin\AdminRoles`), activated for at most four hours with a reason, ended at their time, and checked by `AdminRoles::allows()`. `lanyard:break-glass` makes an eligible owner one for an hour from the shell. Each change is in the audit log.
-- `AuthenticationRequests::clientFor()` gives the client of the authorize request a person was sent away from to sign in or confirm it's them, as stored, so those pages can name the app.
-- `Members::setExpiry()` and `Assignments::setPersonExpiry()` give a membership or a person's own assignment a new end, or none, without renewing one the sweep has ended; each is in the audit log (`member_expiry_set`, `assignment_expiry_set`).
-
-- `PersonChanged` is a new event for a change about a person, which the audit log records: an address invited (`person_invited`), by an ID of the invitation link, never the address; a person's sessions ended (`sessions_ended`, one or all); their account unlocked (`account_unlocked`, with the kinds of sign-in method unlocked); a person offboarded (`person_offboarded`, with the admin's reason) or enabled again (`person_enabled`).
-- `Lanyard\People\Offboarding::offboard()` offboards someone in one call: signed out everywhere, every code and token revoked, and every group, assignment, consent and admin role taken and every waiting access request denied, each in the audit log by whoever did it. Deleting a user revokes their admin roles too.
-- `Lanyard\Health\Readiness` answers a load balancer's readiness probe: 200 while the database, the cache and a current signing key work, 503 when one doesn't, with the scheduler's heartbeat (left by `lanyard:sweep`) reported as `ok` or `late` without deciding it.
-
-### `lanyard/keyring`
-
-- Answers Lanyard's new `SignInGate` from `Keyring::allowSignInWhen()`, so someone the app turns away can't hold an admin role.
-- A new end for someone's membership or assignment goes in their security log, off their activity list, as the other changes to their access do.
-- Adding an emailed code no longer sends someone on to the page they were sent from to add a second factor: the code isn't one, so they were only sent back, and the page lost its "added" message. The page waits for a method that is a second factor.
-
-### `lanyard/starter-kit`
 
 - With `BREACHED_PASSWORD_CHECK=true`, the check at sign in asks the `UncompromisedVerifier` bound when someone signs in, so one bound in another provider's `boot()` is used too.
 - Its tests run on PHPUnit 13, and ParaTest is a dev dependency, so `php artisan test --parallel` runs them in parallel.
@@ -55,35 +31,5 @@ The five packages (`lanyard/lanyard`, `lanyard/keyring`, `lanyard/laravel`, `lan
 ## 0.1.0 (2026-11-24)
 
 The first release.
-
-### `lanyard/lanyard`
-
-- An OpenID Connect provider inside an existing Laravel app, on its own OAuth stack (league/oauth2-server, its own tables, keys and routes), so a host's Laravel Passport keeps working beside it.
-- Authorization code with PKCE (S256), ID tokens, userinfo, discovery, and signing keys rotated on a schedule; `prompt=none`, `max_age`, `acr_values` and the `claims` parameter; a different `sub` for each app by default.
-- RP-initiated and back-channel logout, the logout tokens delivered from the queue and retried.
-- Access governance: groups, who may use which app, access requests, expiry, minimum assurance levels for the provider, an app or a group, claims mapped from the user model, a `groups` claim, and a launcher listing the apps a person may open.
-- Opt-in: refresh tokens with reuse detection, public clients, revocation (RFC 7009).
-- Opt-in: Shared Signals, an SSF 1.0 transmitter sending CAEP events (push and poll), and a receiver for signals from senders you register.
-- Opt-in: tokens for agents at your apps' MCP servers: resource indicators, introspection (RFC 7662), consent, client ID metadata documents.
-- A shared conformance suite an adapter runs against itself.
-
-### `lanyard/keyring`
-
-- The adapter for an app that signs in with Keyring (`keyring/keyring` `^0.3`): its sessions, assurance levels and step-up, signing out everywhere, credential changes, and governance changes in Keyring's security log.
-
-### `lanyard/laravel`
-
-- The adapter for an app on Laravel's own auth (Breeze, Fortify, or code of its own on the session guard): its sign ins and sign outs as host sessions, `acr`, `amr` and `auth_time` from what the app says was proved, with hooks for Fortify's two-factor login and `laravel/passkeys`.
-
-### `lanyard/directory`
-
-- An opt-in directory API: an app looks up the names and email addresses of the people who signed in to it, and invites people by email, without learning whether an address has an account.
-
-### `lanyard/connect`
-
-- The app side, for any OpenID provider: sign in with PKCE, back-channel logout, step-up, security events (CAEP), tokens for an MCP server, and the directory with a Lanyard IdP. Tested against Lanyard, Keycloak and authentik.
-- Beside the app's own login: an SSO button, a local account linked to its SSO identity (by the person, after confirming their password; automatic linking only on a verified email from a trusted provider, off by default), and SSO required per email domain, which closes the password login, reset and registration for that domain.
-
-### `lanyard/starter-kit`
 
 - A standalone identity provider: a Laravel app (React and Inertia) signing in with Keyring (passwords, passkeys, security keys, two-factor), with `lanyard/lanyard`, `lanyard/keyring` and `lanyard/directory` installed, and `php artisan invite` for the first account.

@@ -14,7 +14,8 @@ return [
     // one first. To rotate, put a new one in front and run
     // lanyard:keys:rotate; remove the old one only once nothing made with it
     // is left (refresh chains, IdP sessions, stream headers): the steps are
-    // in docs/host-operations.md.
+    // in Lanyard's docs/host-operations.md
+    // (https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md).
     'secrets' => env('LANYARD_SECRETS'),
 
     // A CA bundle for the provider's own calls to clients (back-channel
@@ -35,7 +36,9 @@ return [
 
     // False: migrate runs none of Lanyard's own migrations, only the copies
     // published with php artisan vendor:publish --tag=lanyard-migrations
-    // (docs/host-operations.md, "Running your own copies of the migrations").
+    // (Lanyard's docs/host-operations.md, "Running your own copies of the
+    // migrations":
+    // https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md).
     'run_migrations' => true,
 
     'routes' => [

@@ -185,8 +185,9 @@ class KeyringServiceProvider extends ServiceProvider
 
         // A dead session or a detour (a second factor or a new password
         // needed first) on an authorize request carries on there through
-        // Keyring's own settings, which lanyard/keyring fills in: see
-        // packages/keyring/README.md, "Configuration".
+        // Keyring's own settings, which lanyard/keyring fills in: see its
+        // README, "Configuration"
+        // (https://github.com/lanyardphp/lanyard/blob/main/packages/keyring/README.md).
     }
 
     /**
