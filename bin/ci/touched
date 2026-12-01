@@ -5,6 +5,7 @@
 # "frontend" (bin/ci/frontend) for api/resources/, and package.json,
 # package-lock.json, vite.config.ts and tsconfig.json in api/ or at the root,
 # beside it:
+# - web/, the Nuxt app: frontend alone;
 # - bin/ci/ and .github/: both;
 # - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
 #   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
@@ -18,12 +19,12 @@ cd "$(dirname "$0")/../.."
 
 while IFS= read -r path; do
     case $path in
-        api/resources/* | package.json | package-lock.json | vite.config.ts | tsconfig.json) echo frontend ;;
+        api/resources/* | web/* | package.json | package-lock.json | vite.config.ts | tsconfig.json) echo frontend ;;
         api/package.json | api/package-lock.json | api/vite.config.ts | api/tsconfig.json) echo frontend ;;
     esac
     case $path in
         conformance/setup.sh) echo php-tests ;;
-        *.md | LICENSE | */LICENSE | docs/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
+        *.md | LICENSE | */LICENSE | docs/* | web/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
         bin/ci/* | .github/*) printf '%s\n' php-tests frontend ;;
         *) echo php-tests ;;
     esac

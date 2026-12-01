@@ -2,7 +2,7 @@
 
 Lanyard's standalone identity provider: a Laravel app (React and Inertia) whose sign-in is [Keyring](https://github.com/entity/keyring) (passwords, passkeys, security keys, two-factor, risk signals), with Lanyard's provider (`lanyard/lanyard`, `lanyard/keyring`) and directory (`lanyard/directory`) installed, and an admin console for apps, people, groups, access, activity and signing keys. Apps sign in to it with any OpenID client, or with `lanyard/connect`.
 
-Lanyard's packages, their docs and the test relying party live in the monorepo, [`lanyardphp/lanyard`](https://github.com/lanyardphp/lanyard). This repository is the server: the Laravel app in `api/`, with the browser suites, the conformance runs and the CI scripts around it. [`docs/environment.md`](docs/environment.md) lists the variables it reads.
+Lanyard's packages, their docs and the test relying party live in the monorepo, [`lanyardphp/lanyard`](https://github.com/lanyardphp/lanyard). This repository is the server: the Laravel app in `api/` and the Nuxt app in `web/` that takes over its pages, with the browser suites, the conformance runs and the CI scripts around it. [`docs/environment.md`](docs/environment.md) lists the variables it reads.
 
 Lanyard is before 1.0: a minor version may break things.
 
@@ -16,6 +16,7 @@ The packages come from a checkout of the monorepo beside this one, at `../lanyar
 gh repo clone lanyardphp/lanyard ../lanyard-dev   # or, with a clone elsewhere: ln -s <your clone> ../lanyard-dev
 npm ci                       # the browser suites' tools
 (cd api && composer install && npm ci && npm run build)
+(cd web && npm ci)
 (cd ../lanyard-dev/tests/relying-party && composer install)
 bin/ci/lint                  # the keyring page's tests and the env table in docs/environment.md, then Pint, PHPStan and composer-require-checker
 bin/ci/php-tests sqlite      # this app's suite (or pgsql, mysql)

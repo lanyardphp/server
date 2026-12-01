@@ -1,0 +1,28 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "nuxi dev",
+        "build": "nuxi generate && node scripts/csp.ts",
+        "types:check": "nuxi typecheck",
+        "check": "vp check",
+        "check:fix": "vp check --fix",
+        "test": "vitest run"
+    },
+    "dependencies": {
+        "nuxt": "4.7.0",
+        "vue": "3.5.46",
+        "vue-router": "5.5.1"
+    },
+    "devDependencies": {
+        "@nuxt/test-utils": "4.4.0",
+        "@types/node": "24.19.2",
+        "@vue/test-utils": "2.6.0",
+        "happy-dom": "21.0.4",
+        "typescript": "6.0.3",
+        "vite-plus": "1.4.0",
+        "vitest": "5.1.1",
+        "vue-tsc": "3.3.14"
+    }
+}

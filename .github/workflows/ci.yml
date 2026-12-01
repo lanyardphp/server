@@ -88,7 +88,7 @@ jobs:
         with:
           node-version: 24.22.3
       - run: composer install --no-interaction --no-progress --working-dir=api && touch api/.env
-      - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix api
+      - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix api && npm ci --no-audit --no-fund --prefix web
       - run: bin/ci/frontend
 
   # Pull requests: the SQLite suite if the pull request touches the app. No

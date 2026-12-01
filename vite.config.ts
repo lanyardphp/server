@@ -4,8 +4,10 @@ export default defineConfig({
     lint: {
         ignorePatterns: [
             'node_modules/**',
-            // The Laravel app checks its own (api/vite.config.ts).
+            // The Laravel app and the Nuxt app check their own
+            // (api/vite.config.ts, web/vite.config.ts).
             'api/**',
+            'web/**',
         ],
         options: {
             denyWarnings: true,
@@ -22,6 +24,7 @@ export default defineConfig({
         ignorePatterns: [
             '.github/**',
             'api/**',
+            'web/**',
             // Kept as recorded with the conformance baselines.
             'conformance/**',
             // Prose, in its own hand: tables stay unpadded.
