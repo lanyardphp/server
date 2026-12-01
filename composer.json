@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "lanyard/monorepo",
+    "name": "lanyard/server",
     "type": "project",
-    "description": "Lanyard's monorepo",
+    "description": "Lanyard's identity provider",
     "keywords": [
         "laravel",
         "framework"
@@ -49,7 +49,16 @@
     "repositories": [
         {
             "type": "path",
-            "url": "packages/*"
+            "url": "../lanyard-dev/packages/*",
+            "options": {
+                "versions": {
+                    "lanyard/lanyard": "dev-main",
+                    "lanyard/keyring": "dev-main",
+                    "lanyard/directory": "dev-main",
+                    "lanyard/laravel": "dev-main",
+                    "lanyard/connect": "dev-main"
+                }
+            }
         }
     ],
     "autoload": {

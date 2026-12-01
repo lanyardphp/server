@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d6d9c26665e8b4f8613dc6a5f9877d05",
+    "content-hash": "9ad1df2d41910aac06d9fc54864f107b",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -1612,11 +1612,11 @@
         },
         {
             "name": "lanyard/directory",
-            "version": "dev-lanyard",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "packages/directory",
-                "reference": "8f78183d3a54aaedfcea69cf584730abf0c7af8d"
+                "url": "../lanyard-dev/packages/directory",
+                "reference": "2019af1741278ad020b8489d98371fe8b1bc0097"
             },
             "require": {
                 "ext-mbstring": "*",
@@ -1640,6 +1640,7 @@
                 "symfony/http-kernel": "^7.4|^8.0"
             },
             "require-dev": {
+                "brianium/paratest": "^7.8.5",
                 "ext-tokenizer": "*",
                 "larastan/larastan": "^3.9",
                 "laravel/framework": "^13.0",
@@ -1671,6 +1672,7 @@
                 "MIT"
             ],
             "description": "The directory API for Lanyard, as an opt-in module: clients look up the people who signed in to them, and invite people by email.",
+            "homepage": "https://github.com/lanyardphp/lanyard",
             "keywords": [
                 "directory",
                 "invitations",
@@ -1678,17 +1680,21 @@
                 "oidc",
                 "openid connect"
             ],
+            "support": {
+                "issues": "https://github.com/lanyardphp/lanyard/issues",
+                "source": "https://github.com/lanyardphp/lanyard-directory"
+            },
             "transport-options": {
                 "relative": true
             }
         },
         {
             "name": "lanyard/keyring",
-            "version": "dev-lanyard",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "packages/keyring",
-                "reference": "c0857e550cf99ab3292edf9e521cd536c8db2870"
+                "url": "../lanyard-dev/packages/keyring",
+                "reference": "344ee1c6167fcc112e6a64791a35568f955c87a9"
             },
             "require": {
                 "illuminate/auth": "^13.0",
@@ -1704,6 +1710,7 @@
                 "symfony/http-foundation": "^7.4|^8.0"
             },
             "require-dev": {
+                "brianium/paratest": "^7.8.5",
                 "ext-tokenizer": "*",
                 "lanyard/directory": "self.version",
                 "larastan/larastan": "^3.9",
@@ -1739,6 +1746,7 @@
                 "MIT"
             ],
             "description": "The Keyring adapter for Lanyard: precise assurance, step-up through Keyring, and single logout from every way a Keyring session ends.",
+            "homepage": "https://github.com/lanyardphp/lanyard",
             "keywords": [
                 "keyring",
                 "laravel",
@@ -1746,17 +1754,21 @@
                 "openid connect",
                 "sso"
             ],
+            "support": {
+                "issues": "https://github.com/lanyardphp/lanyard/issues",
+                "source": "https://github.com/lanyardphp/lanyard-keyring"
+            },
             "transport-options": {
                 "relative": true
             }
         },
         {
             "name": "lanyard/lanyard",
-            "version": "dev-lanyard",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
-                "url": "packages/lanyard",
-                "reference": "7afc9f049a6b7d78177677afbe10bee60d3f9511"
+                "url": "../lanyard-dev/packages/lanyard",
+                "reference": "66ecdb607bb18a51feef57879b843bbdebc49513"
             },
             "require": {
                 "ext-ctype": "*",
@@ -1792,11 +1804,14 @@
                 "symfony/console": "^7.4|^8.0",
                 "symfony/http-foundation": "^7.4|^8.0",
                 "symfony/http-kernel": "^7.4|^8.0",
+                "symfony/polyfill-intl-idn": "^1.43",
                 "symfony/polyfill-time": "^1.42",
                 "symfony/psr-http-message-bridge": "^7.1|^8.0"
             },
             "require-dev": {
+                "brianium/paratest": "^7.8.5",
                 "ext-tokenizer": "*",
+                "ext-zlib": "*",
                 "larastan/larastan": "^3.9",
                 "laravel/framework": "^13.9",
                 "laravel/passport": "^13.12",
@@ -1827,6 +1842,7 @@
                 "MIT"
             ],
             "description": "An OpenID Connect identity provider for Laravel, with its own OAuth stack.",
+            "homepage": "https://github.com/lanyardphp/lanyard",
             "keywords": [
                 "identity provider",
                 "laravel",
@@ -1834,6 +1850,10 @@
                 "openid connect",
                 "sso"
             ],
+            "support": {
+                "issues": "https://github.com/lanyardphp/lanyard/issues",
+                "source": "https://github.com/lanyardphp/lanyard-core"
+            },
             "transport-options": {
                 "relative": true
             }
