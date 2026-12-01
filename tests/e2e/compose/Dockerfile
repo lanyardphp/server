@@ -17,21 +17,13 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 # Owned by www-data, so the volumes mounted here start out writable for it
-# (/src/lanyard-breeze: the Breeze app bin/ci/conformance laravel and
-# bin/ci/release-e2e build; /src/my-idp, /src/example-kit and
-# /src/example-breeze: the starter kit and the example app bin/ci/release-e2e
-# installs).
-RUN mkdir -p /src/lanyard /src/test-relying-party /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca \
-    && chown www-data:www-data /src/lanyard /src/test-relying-party /src/lanyard-breeze /src/my-idp /src/example-kit /src/example-breeze /ca
-
-# A relying party inside the repo (the monorepo's test-relying-party/) names
-# its connector ../packages/connect, which from its copy here, beside the
-# IdP's, is /src/packages: this link leads there.
-RUN ln -s lanyard/packages /src/packages
+# (/src/lanyard-dev: the monorepo checkout's copy, with the relying party).
+RUN mkdir -p /src/lanyard /src/lanyard-dev /ca \
+    && chown www-data:www-data /src/lanyard /src/lanyard-dev /ca
 
 # www-data's own home (/var/www) isn't writable, and Composer, npm and
 # PsySH (tinker) keep their caches and settings under HOME. Path repositories
-# (the IdP's packages/, and a sibling repo's) are copied into vendor/, not
-# linked: a link to the other repo's volume would dangle in a container that
-# mounts only one of them.
+# (the monorepo's packages/) are copied into vendor/, not linked: a link to the
+# monorepo's volume would dangle in the idp container, which mounts only this
+# repo.
 ENV HOME=/tmp COMPOSER_MIRROR_PATH_REPOS=1

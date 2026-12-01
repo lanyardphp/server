@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Brings the SSO demo up in docker compose: copies both repos into volumes
-# (their tracked and unignored files, so the checkouts' env files, databases,
-# vendor/ and node_modules/ are left alone), prepares, starts everything and
-# resets the demo with bin/sso-demo. The caller chooses the compose files and
-# project (COMPOSE_FILE, COMPOSE_PROJECT_NAME) and tears it all down. The
-# relying party is copied from wherever bin/ci/sso-app-path finds it.
+# Brings the SSO demo up in docker compose: copies this repo and the monorepo
+# checkout (bin/ci/monorepo-path) into volumes, at /src/lanyard and
+# /src/lanyard-dev (their tracked and unignored files, so the checkouts' env
+# files, databases, vendor/ and node_modules/ are left alone), prepares,
+# starts everything and resets the demo with bin/sso-demo. The relying party
+# is the monorepo's tests/relying-party, whose path repository for the
+# connector resolves inside that copy, as the IdP's for the packages does.
+# The caller chooses the compose files and project (COMPOSE_FILE,
+# COMPOSE_PROJECT_NAME) and tears it all down.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+monorepo=$(bin/ci/monorepo-path)
 app=$(bin/ci/sso-app-path)
 
 copy_in() {
@@ -18,7 +22,11 @@ copy_in() {
 
 docker compose build --quiet
 copy_in "$PWD" /src/lanyard
-copy_in "$app" /src/test-relying-party
+copy_in "$monorepo" /src/lanyard-dev
+# ponytail: the monorepo's relying party before its move to tests/relying-party (bin/ci/sso-app-path's fallback); drop with it.
+if [[ ${app#"$monorepo"/} != tests/relying-party ]]; then
+    docker compose run --rm php ln -s "../${app#"$monorepo"/}" /src/lanyard-dev/tests/relying-party
+fi
 docker compose run --rm php tests/e2e/compose/prepare
 docker compose up --detach --wait --wait-timeout 180
 docker compose run --rm php bin/sso-demo

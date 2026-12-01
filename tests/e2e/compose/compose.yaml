@@ -1,11 +1,13 @@
 # The SSO demo for the browser tests, in place of Valet: bin/ci/e2e runs it.
 # The identity provider and both apps answer on their Valet hostnames, as
-# aliases of a TLS proxy using a CA made for the run. Both repos are copies in
-# volumes, at the same paths in every container. No port is published.
-name: lanyard-ci-e2e
+# aliases of a TLS proxy using a CA made for the run. This repo and the
+# monorepo checkout, which holds the relying party (tests/relying-party), are
+# copies in volumes, at the same paths in every container. No port is
+# published.
+name: lanyard-server-ci-e2e
 
 x-php: &php
-    image: lanyard-ci-e2e-php
+    image: lanyard-server-ci-php
     build: .
 
 x-https-up: &https-up
@@ -22,11 +24,9 @@ services:
         working_dir: /src/lanyard
         environment:
             SSO_CA_BUNDLE: /ca/ca.crt
-            # The relying party's copy, for bin/ci/sso-app-path in here.
-            SSO_APP_PATH: /src/test-relying-party
         volumes:
             - idp:/src/lanyard
-            - app:/src/test-relying-party
+            - monorepo:/src/lanyard-dev
             - ca:/ca
 
     idp:
@@ -42,7 +42,7 @@ services:
     app:
         <<: *php
         volumes:
-            - app:/src/test-relying-party
+            - monorepo:/src/lanyard-dev
             - ca:/ca:ro
         healthcheck:
             <<: *https-up
@@ -54,9 +54,11 @@ services:
         <<: *php
         user: www-data
         command: php -S 0.0.0.0:8080 /src/lanyard/tests/e2e/compose/artisan.php
+        environment:
+            ARTISAN_REPOS: lanyard,lanyard-dev/tests/relying-party
         volumes:
             - idp:/src/lanyard
-            - app:/src/test-relying-party
+            - monorepo:/src/lanyard-dev
             - ca:/ca:ro
 
     proxy:
@@ -64,7 +66,7 @@ services:
         volumes:
             - ./Caddyfile:/etc/caddy/Caddyfile:ro
             - idp:/src/lanyard:ro
-            - app:/src/test-relying-party:ro
+            - monorepo:/src/lanyard-dev:ro
             - ca:/ca:ro
         networks:
             default:
@@ -72,12 +74,6 @@ services:
                     - lanyard.test
                     - test-relying-party.test
                     - test-relying-party-b.test
-                    - lanyard-rp.test
-                    - lanyard-breeze.test
-                    - keycloak.test
-                    - lanyard-rp-keycloak.test
-                    - authentik.test
-                    - lanyard-rp-authentik.test
 
     # The version of @playwright/test in package-lock.json.
     playwright:
@@ -90,15 +86,15 @@ services:
             E2E_IDP_URL: https://lanyard.test
             E2E_APP_A_URL: https://test-relying-party.test
             E2E_APP_B_URL: https://test-relying-party-b.test
-            E2E_SP_PATH: /src/test-relying-party
+            E2E_SP_PATH: /src/lanyard-dev/tests/relying-party
             E2E_ARTISAN_IDP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard
-            E2E_ARTISAN_SP: node /src/lanyard/tests/e2e/compose/artisan.mjs test-relying-party
+            E2E_ARTISAN_SP: node /src/lanyard/tests/e2e/compose/artisan.mjs lanyard-dev/tests/relying-party
         volumes:
             - idp:/src/lanyard
-            - app:/src/test-relying-party
+            - monorepo:/src/lanyard-dev
             - ../../../test-results:/results
 
 volumes:
     idp:
-    app:
+    monorepo:
     ca:
