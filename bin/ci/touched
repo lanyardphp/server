@@ -1,52 +1,19 @@
 #!/usr/bin/env bash
-# The SQLite suites a pull request runs (.github/workflows/ci.yml). Reads the
+# The SQLite suite a pull request runs (.github/workflows/ci.yml). Reads the
 # changed paths on stdin, one per line (git diff --name-only), and prints each
-# suite once, as the bin/ci command without its database, and "frontend"
-# (bin/ci/frontend) for the starter's resources/, package.json,
-# package-lock.json, vite.config.ts and tsconfig.json, beside their suites:
-# - packages/<p>/: package-tests <p>, and the suite of every package and app
-#   whose composer.json requires it (only <p>'s for its tests/);
-# - test-relying-party/: rp-tests; bin/ci/ and .github/: every suite and
-#   frontend;
+# suite once, as the bin/ci command without its database: php-tests, and
+# "frontend" (bin/ci/frontend) for resources/, package.json,
+# package-lock.json, vite.config.ts and tsconfig.json beside it:
+# - bin/ci/ and .github/: both;
 # - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
 #   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
-#   bin/sso-demo): none; but conformance/setup.sh, which the starter's
-#   ConformanceSetupTest runs, and any other path are the starter's: php-tests.
-# Lint runs on every pull request regardless. Try it with a sample list:
-#   printf '%s\n' packages/connect/src/Foo.php docs/x.md | bin/ci/touched
+#   bin/sso-demo): none; but conformance/setup.sh, which
+#   ConformanceSetupTest runs, and any other path: php-tests.
+# A change to the packages is the monorepo's pull request. Lint runs on every
+# pull request regardless. Needs no monorepo checkout. Try it with a sample:
+#   printf '%s\n' app/Foo.php docs/x.md | bin/ci/touched
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-app=$(bin/ci/sso-app-path)
-
-requires() {
-    jq --exit-status --arg name "$2" '(.require // {}) + (."require-dev" // {}) | has($name)' "$1/composer.json" >/dev/null
-}
-
-# ponytail: direct requirements only, enough while every package declares
-# what it uses; walk them if a suite ever leans on a package transitively.
-dependents() {
-    local name dir
-    name=$(jq --raw-output .name "packages/$1/composer.json")
-    for dir in packages/*/; do
-        if requires "$dir" "$name"; then
-            dir=${dir%/}
-            echo "package-tests ${dir#packages/}"
-        fi
-    done
-    if requires . "$name"; then echo php-tests; fi
-    if requires "$app" "$name"; then echo rp-tests; fi
-}
-
-every_suite() {
-    local dir
-    for dir in packages/*/; do
-        dir=${dir%/}
-        echo "package-tests ${dir#packages/}"
-    done
-    echo php-tests
-    echo rp-tests
-    echo frontend
-}
 
 while IFS= read -r path; do
     case $path in
@@ -55,16 +22,7 @@ while IFS= read -r path; do
     case $path in
         conformance/setup.sh) echo php-tests ;;
         *.md | LICENSE | */LICENSE | docs/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
-        bin/ci/* | .github/*) every_suite ;;
-        packages/*/*)
-            package=${path#packages/}
-            package=${package%%/*}
-            # A package the pull request removes has no suite left.
-            [[ -f packages/$package/composer.json ]] || continue
-            echo "package-tests $package"
-            [[ $path == packages/$package/tests/* ]] || dependents "$package"
-            ;;
-        test-relying-party/*) echo rp-tests ;;
+        bin/ci/* | .github/*) printf '%s\n' php-tests frontend ;;
         *) echo php-tests ;;
     esac
 done | sort -u

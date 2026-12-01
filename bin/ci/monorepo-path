@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Prints the monorepo checkout's absolute path (lanyardphp/lanyard, beside this
+# repo as ../lanyard-dev), the one place it's decided: composer.json's path
+# repository names the same folder. Resolved through links (pwd -P), so a
+# Docker bind mount of it gets the real folder. Callers assign it first
+# (m=$(bin/ci/monorepo-path)), so a missing checkout stops them.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+monorepo=../lanyard-dev
+if ! cd "$monorepo" 2>/dev/null; then
+    echo "No monorepo checkout at $PWD/$monorepo: run \`gh repo clone lanyardphp/lanyard $monorepo\`, or \`ln -s <your clone> $monorepo\`." >&2
+    exit 1
+fi
+pwd -P

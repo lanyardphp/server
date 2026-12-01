@@ -1,59 +1,36 @@
 #!/usr/bin/env bash
-# First the names packages/keyring/WHAT-KEYRING-ADDS.md cites: each row proves
-# what it says with a test or a conformance module, so every test_… it names
-# is a test method, each Class::test_… is one in a file of that class, and
-# every oidcc-… module is in a conformance baseline. A miss prints the name.
+# First the names the monorepo's packages/keyring/WHAT-KEYRING-ADDS.md cites
+# (bin/ci/monorepo-path): each row proves what it says with a test or a
+# conformance module, so every test_… it names is a test method, each
+# Class::test_… is one in a file of that class, and every oidcc-… module is in
+# a conformance baseline. The tests are this repo's and the monorepo's (its
+# packages' and the Breeze app's), the baselines both repos' conformance/. A
+# miss prints the name. It lives here because eight of its tests are this
+# repo's (tests/Feature/Oidc).
 #
-# Then the env tables: the first column of the table under each README's
-# "Environment variables" heading. Every env('…') in packages/<p>/config/*.php
-# is a row in packages/<p>/README.md, and every row is read there. For the
-# starter, every variable its config/ reads and laravel/laravel's config
-# doesn't (at the version bin/ci/breeze-app pins, fetched by Composer: the
-# rest is Laravel's own) is a row in bin/release/starter-kit.d/README.md, the
-# kit's README, and every row is read in config/. Every OIDC_… the example
-# app's README and .env.example (bin/release/example-app.d) name is a row in
-# packages/connect/README.md. A miss prints the name.
+# Then the env table of the kit's README (bin/release/starter-kit.d/README.md,
+# the first column of the table under its "Environment variables" heading):
+# every variable config/ reads and laravel/laravel's config doesn't (at the
+# version the monorepo's bin/ci/breeze-app pins, fetched by Composer: the rest
+# is Laravel's own) is a row, and every row is read in config/. A miss prints
+# the name.
 #
-# Then Pint over the IdP (its packages included), then PHPStan in the IdP, in
-# each package (installed on its own first, its siblings from packages/
-# through bin/ci/with-siblings, as bin/ci/package-tests does) and
-# in the relying party (bin/ci/sso-app-path), and Pint there.
-# One at a time: PHPStan runs in parallel share caches and fail spuriously.
+# Then Pint and PHPStan.
 #
-# Then composer-require-checker in each package and both apps: code using a
-# class, function or constant of a package or PHP extension that its
-# composer.json doesn't require fails, even when another requirement brings
-# it in. It reads the autoloaded code and bin/ci/composer-require-checker.json's
-# scan-files. That file lets twelve symbols through, for every package and app:
-#   - Pdo\Mysql, which Laravel's database config uses only when pdo_mysql is
-#     loaded, so an app on SQLite or PostgreSQL mustn't require ext-pdo_mysql;
-#   - Lanyard\Directory\Events\DirectoryCalled: lanyard/keyring's security-log
-#     listener names the event of the directory it only suggests, and only an
-#     installed directory fires it. Anything else of the directory still fails;
-#   - Laravel\Fortify\Events\TwoFactorAuthenticationChallenged,
-#     ValidTwoFactorAuthenticationCodeProvided, PasswordUpdatedViaController,
-#     TwoFactorAuthenticationEnabled, TwoFactorAuthenticationConfirmed and
-#     TwoFactorAuthenticationDisabled, Laravel\Fortify\Fortify (whether it
-#     confirms two-factor), and Laravel\Passkeys\Events\PasskeyVerified,
-#     PasskeyRegistered and PasskeyDeleted: lanyard/laravel's hooks name
-#     the events of the optional peers it only suggests, and a hook listens
-#     only while its package is installed. Anything else of theirs still
-#     fails, and PHPStan, which runs first, fails on these too anywhere the
-#     package isn't installed (only lanyard/laravel's require-dev has them).
-# The checker finds a requirement's code in vendor/ by its name and can't see
-# through "replace". So each package is checked on a copy of its files with
-# require-dev taken out before installing: there, Testbench brings
-# laravel/framework, which replaces every illuminate/* package a package
-# requires, and --no-dev alone still resolves it. A package that doesn't
-# require laravel/framework itself has its copy replace it too, since a
-# requirement can bring it back the same way (keyring/keyring requires it).
+# Then composer-require-checker, on composer.json: code using a class,
+# function or constant of a package or PHP extension that composer.json
+# doesn't require fails, even when another requirement brings it in. It reads
+# the autoloaded code and bin/ci/composer-require-checker.json's scan-files.
+# That file lets twelve symbols through, the monorepo's list for its packages
+# and apps, of which this app needs Pdo\Mysql (Laravel's database config uses
+# it only when pdo_mysql is loaded, so an app on SQLite or PostgreSQL mustn't
+# require ext-pdo_mysql); the rest are the events and classes of optional
+# peers lanyard/keyring and lanyard/laravel only suggest, which PHPStan,
+# running first, still refuses here.
 #
-# Then the test code: each package and app again, on a
-# composer.json beside its files that counts autoload-dev as autoload and
-# require-dev as require, against the vendor/ its tests run with. There
-# laravel/framework replaces illuminate/* again, and the tests use it
-# (Illuminate\Foundation's testing classes), so a package's require-dev
-# declares it; the first check already holds the shipped code to illuminate/*.
+# Then the test code, on a composer.json beside the files that counts
+# autoload-dev as autoload and require-dev as require, against the vendor/ the
+# tests run with.
 #
 # The checker misses a name used only in a nullable type (?Response): 4.24.0
 # reports Symfony's Response as a return type, not as ?Response.
@@ -67,8 +44,7 @@ if ! php -r 'exit(PHP_VERSION_ID < 80600 ? 0 : 1);'; then
     exit 1
 fi
 
-app=$(bin/ci/sso-app-path)
-with_siblings=$PWD/bin/ci/with-siblings
+monorepo=$(bin/ci/monorepo-path)
 
 # A PHAR, not a dev dependency: 4.24.0 requires PHP ~8.4.0 || ~8.5.0, so in
 # require-dev it would stop every install on 8.6, and its own requirements
@@ -79,7 +55,7 @@ require_checker=${XDG_CACHE_HOME:-$HOME/.cache}/lanyard-ci/composer-require-chec
 
 check_comparison_names() { # <page>
     local page=$1 missing=0 name pair class defined_in
-    local tests=(packages/*/tests packages/lanyard/src/Testing tests bin/ci/breeze-app.d)
+    local tests=(tests "$monorepo"/packages/*/tests "$monorepo/packages/lanyard/src/Testing" "$monorepo/bin/ci/breeze-app.d")
     printf 'the tests and modules %s names\n' "$page"
     while IFS= read -r name; do
         grep -rqE --include='*.php' "function $name\(" "${tests[@]}" && continue
@@ -87,7 +63,7 @@ check_comparison_names() { # <page>
         missing=1
     done < <(grep -oE '\btest_[a-z0-9_]+' "$page" | sort -u)
     while IFS= read -r name; do
-        grep -rqF --include='*.json' "\"$name\"" conformance && continue
+        grep -rqF --include='*.json' "\"$name\"" conformance "$monorepo/conformance" && continue
         echo "$page names $name, which no conformance baseline holds" >&2
         missing=1
     done < <(grep -oE '\boidcc-[a-z0-9-]+' "$page" | sort -u)
@@ -101,7 +77,7 @@ check_comparison_names() { # <page>
     return "$missing"
 }
 
-check_comparison_names packages/keyring/WHAT-KEYRING-ADDS.md
+check_comparison_names "$monorepo/packages/keyring/WHAT-KEYRING-ADDS.md"
 
 copies=$(mktemp -d)
 trap 'rm -rf "$copies"' EXIT
@@ -133,38 +109,18 @@ check_env_table() { # <README> <the variables it must list> <the variables read>
     return "$missing"
 }
 
-env_tables=ok
-for package in packages/*/; do
-    reads=$(env_reads "$package"config/*.php)
-    check_env_table "${package}README.md" "$reads" "$reads" || env_tables=missing
-done
-laravel=$(sed -n 's/^laravel=//p' bin/ci/breeze-app)
-printf 'one laravel/laravel pin, the laravel= in bin/ci/breeze-app\n'
+laravel=$(sed -n 's/^laravel=//p' "$monorepo/bin/ci/breeze-app")
+printf 'one laravel/laravel pin, the laravel= in the monorepo'\''s bin/ci/breeze-app\n'
 if git grep -nE 'laravel/laravel:[0-9]' -- bin tests; then
-    echo "the scripts above pin laravel/laravel themselves: read bin/ci/breeze-app's laravel= instead" >&2
+    echo "the scripts above pin laravel/laravel themselves: read the monorepo's bin/ci/breeze-app laravel= instead" >&2
     exit 1
 fi
-composer create-project "laravel/laravel:${laravel:?no laravel= pin in bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
+composer create-project "laravel/laravel:${laravel:?no laravel= pin in $monorepo/bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
 reads=$(env_reads config/*.php)
-check_env_table bin/release/starter-kit.d/README.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads" || env_tables=missing
-# The example app is configured through lanyard/connect's variables alone.
-printf 'the OIDC_ variables bin/release/example-app.d names\n'
-rows=$(env_rows packages/connect/README.md)
-while IFS= read -r name; do
-    grep -qxF "$name" <<<"$rows" && continue
-    echo "bin/release/example-app.d names $name, which packages/connect/README.md's env table doesn't list" >&2
-    env_tables=missing
-done < <(grep -ohE '\bOIDC_[A-Z0-9_]+' bin/release/example-app.d/README.md bin/release/example-app.d/.env.example | sort -u)
-[[ $env_tables == ok ]] || exit 1 # bash 3.2 (macOS) takes no errexit from [[ ]]
+check_env_table bin/release/starter-kit.d/README.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads"
 
 vendor/bin/pint --test
 vendor/bin/phpstan --no-progress
-
-for package in packages/*/; do
-    (cd "$package" && "$with_siblings" composer update --no-interaction --no-progress --quiet && vendor/bin/phpstan --no-progress)
-done
-
-(cd "$app" && vendor/bin/pint --test && vendor/bin/phpstan --no-progress)
 
 if [[ ! -f $require_checker ]]; then
     mkdir -p "${require_checker%/*}"
@@ -178,7 +134,7 @@ check_requirements() { # <composer.json> [what it checks]
     php "$require_checker" check --no-interaction --output=text --config-file=bin/ci/composer-require-checker.json "$1"
 }
 
-check_test_requirements() { # <a package's or app's directory, its dev requirements installed>
+check_test_requirements() { # <the app's directory, its dev requirements installed>
     local directory tests entry
     directory=$(cd "$1" && pwd)
     tests=$(mktemp -d "$copies/tests.XXXXXX")
@@ -194,25 +150,5 @@ check_test_requirements() { # <a package's or app's directory, its dev requireme
     check_requirements "$tests/composer.json" "$1, its tests included"
 }
 
-# The working tree's files (untracked ones too, not ignored ones). A copy's
-# siblings come from packages/ as shipped, through bin/ci/with-siblings, so
-# no two packages that replace laravel/framework meet in one install.
-git ls-files -z --cached --others --exclude-standard -- packages | tar --null -T - -cf - | tar -xf - -C "$copies"
-
-for package in packages/*/; do
-    (
-        cd "$copies/$package"
-        "$with_siblings" composer config --unset require-dev
-        # shellcheck disable=SC2016 # PHP's variables, not the shell's
-        php -r '$c = json_decode(file_get_contents("composer.json"), true); isset($c["require"]["laravel/framework"]) || file_put_contents("composer.json", json_encode([...$c, "replace" => ["laravel/framework" => "^13.0"]]));'
-        "$with_siblings" composer update --no-dev --no-interaction --no-progress --quiet
-    )
-    check_requirements "$copies/${package}composer.json"
-done
-
 check_requirements composer.json
-check_requirements "$app/composer.json"
-
-for directory in packages/*/ . "$app"; do
-    check_test_requirements "$directory"
-done
+check_test_requirements .

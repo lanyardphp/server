@@ -74,8 +74,6 @@ export default defineConfig({
             'resources/js/components/ui/*',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
-            // Laravel's empty script stub: the relying party's pages load none.
-            'test-relying-party/resources/js/app.js',
         ],
         options: {
             denyWarnings: true,
