@@ -1,0 +1,44 @@
+# docker/Caddyfile with Laravel in FrankenPHP's worker mode through Octane: the
+# app boots once per worker and serves request after request. Started by
+#   php artisan octane:frankenphp --caddyfile=../docker/Caddyfile.worker
+# (tests/e2e/serve.sh with E2E_SERVER=octane), which copies its worker script
+# into api/public and sets the admin address, the worker count and
+# MAX_REQUESTS. SERVER_NAME and LANYARD_ROOT as in docker/Caddyfile.
+{
+	skip_install_trust
+	{$CADDY_GLOBAL_OPTIONS}
+	admin {$CADDY_SERVER_ADMIN_HOST:localhost}:{$CADDY_SERVER_ADMIN_PORT:2019}
+
+	# One worker for the site, which both Laravel handles below send to.
+	frankenphp {
+		worker {
+			file {$LANYARD_ROOT:/app}/api/public/frankenphp-worker.php
+			{$CADDY_SERVER_WORKER_DIRECTIVE}
+		}
+	}
+}
+
+(laravel) {
+	root * {$LANYARD_ROOT:/app}/api/public
+	php_server {
+		index frankenphp-worker.php
+		try_files {path} frankenphp-worker.php
+	}
+}
+
+{$SERVER_NAME:localhost} {
+	import caddy/laravel-paths
+
+	handle @laravel {
+		import laravel
+	}
+
+	handle @laravel_local {
+		import laravel
+	}
+
+	handle {
+		root * {$LANYARD_ROOT:/app}/web/.output/public
+		import caddy/spa
+	}
+}

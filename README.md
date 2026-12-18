@@ -16,7 +16,7 @@ The packages come from a checkout of the monorepo beside this one, at `../lanyar
 gh repo clone lanyardphp/lanyard ../lanyard-dev   # or, with a clone elsewhere: ln -s <your clone> ../lanyard-dev
 npm ci                       # the browser suites' tools
 (cd api && composer install && npm ci && npm run build)
-(cd web && npm ci)
+(cd web && npm ci && npm run build)
 (cd ../lanyard-dev/tests/relying-party && composer install)
 bin/ci/lint                  # the keyring page's tests and the env table in docs/environment.md, then Pint, PHPStan and composer-require-checker
 bin/ci/php-tests sqlite      # this app's suite (or pgsql, mysql)
@@ -27,7 +27,7 @@ A change to the packages is a pull request on the monorepo. When one changes a p
 
 ### The SSO demo
 
-Valet serves this app as `lanyard.test`, and the relying party in the monorepo (`../lanyard-dev/tests/relying-party`, one codebase) as app A and app B, without sudo:
+Valet serves this app as `lanyard.test`, and the relying party in the monorepo (`../lanyard-dev/tests/relying-party`, one codebase) as app A and app B, without sudo. For `lanyard.test` it uses `LocalValetDriver.php`, which splits the paths as `docker/Caddyfile` does: Laravel on the ones `docker/caddy/laravel-paths` lists, the Nuxt app's build (`npm run build` in `web/`) on every other.
 
 ```bash
 ln -s "$PWD" ~/.config/valet/Sites/lanyard

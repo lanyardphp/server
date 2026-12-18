@@ -14,8 +14,8 @@
 # bin/ci/breeze-app pins, fetched by Composer: the rest is Laravel's own) is a
 # row, and every row is read in api/config/. A miss prints the name.
 #
-# Then Pint (the Laravel app, and the PHP the browser suite runs in compose)
-# and PHPStan.
+# Then Pint (the Laravel app, the PHP the browser suite runs in compose and
+# Valet's driver) and PHPStan.
 #
 # Then composer-require-checker, on api/composer.json: code using a class,
 # function or constant of a package or PHP extension that composer.json
@@ -121,7 +121,7 @@ check_env_table docs/environment.md "$(comm -23 <(echo "$reads") <(env_reads "$c
 
 (
     cd api
-    vendor/bin/pint --test . ../tests/e2e/compose
+    vendor/bin/pint --test . ../tests/e2e/compose ../LocalValetDriver.php
     vendor/bin/phpstan --no-progress
 )
 

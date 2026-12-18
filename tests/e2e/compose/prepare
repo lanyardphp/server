@@ -66,9 +66,13 @@ touch "$api/database/database.sqlite" "$sp/database/a.sqlite" "$sp/database/b.sq
 
 composer install --no-interaction --no-progress --working-dir="$sp"
 composer install --no-interaction --no-progress --working-dir="$api"
-# The root's packages for Playwright, the app's for its build.
+# The root's packages for Playwright, the app's and the Nuxt app's for their
+# builds.
 cd "$idp"
 npm ci --no-audit --no-fund
 cd "$api"
+npm ci --no-audit --no-fund
+npm run build
+cd "$idp/web"
 npm ci --no-audit --no-fund
 npm run build

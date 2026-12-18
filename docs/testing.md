@@ -11,8 +11,8 @@ bin/ci/lint                           # the tests and modules the monorepo's pac
 bin/ci/frontend                       # the frontend: npm run types:check (tsc) and npm run check (vp check: Oxfmt and Oxlint) for the specs here, then npm run build and the same two in api/, then in web/ nuxi prepare, npm run types:check (nuxi typecheck), npm run check, npm test (Vitest) and npm run build (nuxi generate and the headers with the build's script hashes)
 bin/ci/php-tests sqlite|pgsql|mysql   # this app's PHPUnit suite, in parallel (php artisan test --parallel); PostgreSQL and MySQL in a Docker container of the run's own, on a free local port
 bin/ci/touched < paths                # the suite a pull request runs for the changed paths on stdin, one per line, and frontend for the frontend
-bin/ci/browser                        # this app's own browser suite (playwright.config.ts) against a throwaway copy of the app on localhost (tests/e2e/serve.sh), its CSP enforced
-bin/ci/e2e                            # the SSO and console browser suite in docker compose (tests/e2e/compose), with this repo and the monorepo copied in, the IdP's CSP enforced
+bin/ci/browser                        # this app's own browser suite (playwright.config.ts) against a throwaway copy of the app on localhost, served by FrankenPHP on docker/Caddyfile (tests/e2e/serve.sh, which fetches a pinned FrankenPHP build into api/frankenphp once), its CSP enforced; E2E_SERVER=octane serves Laravel in Octane's workers (docker/Caddyfile.worker)
+bin/ci/e2e                            # the SSO and console browser suite in docker compose (tests/e2e/compose), with this repo and the monorepo copied in, the IdP's CSP enforced, its paths split between Laravel and the Nuxt app as docker/caddy/laravel-paths says
 bin/ci/conformance op                 # the OpenID conformance suite's four provider plans against the same compose IdP, against the baseline in conformance/
 bin/ci/conformance ssf                # the SSF transmitter plan (CAEP interop profile), push and poll, against the compose IdP, against the baseline in conformance/ssf/
 ```

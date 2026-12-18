@@ -1,16 +1,27 @@
 # TLS for the three hosts with the run's certificate (prepare), and PHP over
 # FastCGI as Valet's nginx does it, so the apps see HTTPS=on and the real Host
 # without trusting any forwarded headers. Plain http redirects to https, which
-# is how bin/sso-demo tells which scheme a host is served with.
+# is how bin/sso-demo tells which scheme a host is served with. The IdP is
+# split as docker/Caddyfile splits it: Laravel on the paths
+# docker/caddy/laravel-paths lists, the Nuxt app's build on every other.
 {
 	admin off
 }
 
 lanyard.test {
 	tls /ca/server.crt /ca/server.key
-	root * /src/lanyard/api/public
-	php_fastcgi idp:9000
-	file_server
+	import /src/lanyard/docker/caddy/laravel-paths
+
+	handle @laravel {
+		root * /src/lanyard/api/public
+		php_fastcgi idp:9000
+		file_server
+	}
+
+	handle {
+		root * /src/lanyard/web/.output/public
+		import /src/lanyard/docker/caddy/spa
+	}
 }
 
 test-relying-party.test, test-relying-party-b.test {

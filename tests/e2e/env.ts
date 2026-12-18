@@ -7,7 +7,10 @@ export const appPath = 'api';
 export const port = 8137;
 export const baseURL = `http://localhost:${port}`;
 
-/** "php" (PHP's own server) or "octane" (FrankenPHP workers). */
+/**
+ * "php" (FrankenPHP on docker/Caddyfile) or "octane" (Laravel in Octane's
+ * FrankenPHP workers, docker/Caddyfile.worker).
+ */
 export const server = process.env.E2E_SERVER === 'octane' ? 'octane' : 'php';
 
 /**
