@@ -87,10 +87,12 @@ export default defineAppConfig({
             ],
         },
         // A paper field inside a field-line border at 3:1, 36 px tall (44
-        // on person pages, size lg). A refused field gets an ink edge.
+        // on person pages, size lg). A refused field gets an ink edge, its
+        // second pixel outside the border; UFormField's error ring, drawn
+        // inside it, is off.
         input: {
             slots: {
-                base: 'min-w-0 border border-field-line bg-paper aria-invalid:border-ink aria-invalid:ring-1 aria-invalid:ring-ink',
+                base: 'min-w-0 border border-field-line bg-paper aria-invalid:border-ink aria-invalid:shadow-[0_0_0_1px_var(--color-ink)]',
             },
             variants: {
                 variant: { outline: 'ring-0' },
@@ -99,16 +101,22 @@ export default defineAppConfig({
                     lg: { base: 'h-11 px-3 py-1 text-base md:text-sm' },
                 },
             },
+            compoundVariants: [
+                { color: 'error', highlight: true, class: 'ring-0' },
+            ],
         },
         // The input's twin for longer text, such as a reason, growing with it.
         textarea: {
             slots: {
-                base: 'field-sizing-content min-h-20 min-w-0 border border-field-line bg-paper aria-invalid:border-ink aria-invalid:ring-1 aria-invalid:ring-ink',
+                base: 'field-sizing-content min-h-20 min-w-0 border border-field-line bg-paper aria-invalid:border-ink aria-invalid:shadow-[0_0_0_1px_var(--color-ink)]',
             },
             variants: {
                 variant: { outline: 'ring-0' },
                 size: { md: { base: 'px-3 py-2 text-base md:text-sm' } },
             },
+            compoundVariants: [
+                { color: 'error', highlight: true, class: 'ring-0' },
+            ],
         },
         // A paper box in a field-line border that fills ink when ticked, its
         // label centred beside it.
@@ -121,9 +129,14 @@ export default defineAppConfig({
             },
             variants: { size: { md: { container: 'h-4' } } },
         },
+        // A label over its field, 6 px apart, and the error 6 px below it. A
+        // link beside the label (the hint, such as "Forgot your password?")
+        // takes the page's line height.
         formField: {
             slots: {
                 label: 'text-[13px] leading-none text-ink/80',
+                hint: 'flex leading-normal',
+                error: 'mt-1.5',
             },
             variants: {
                 orientation: { vertical: { container: 'mt-1.5' } },
