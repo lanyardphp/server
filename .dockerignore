@@ -1,0 +1,38 @@
+# An allow-list: the image's build reads only what the Dockerfile copies, so
+# what a working tree holds beside it never reaches the image.
+*
+!api/app
+!api/artisan
+!api/bootstrap
+!api/composer.json
+!api/composer.lock
+!api/config
+!api/database
+!api/public
+!api/resources/views
+!api/routes
+!api/storage
+!docker
+!web/app
+!web/nuxt.config.ts
+!web/.npmrc
+!web/package.json
+!web/package-lock.json
+!web/public
+!web/scripts
+!web/shared
+!web/tsconfig.json
+
+# Inside those, what only a working tree holds: env files, databases, logs,
+# caches, sessions and keys, the files FrankenPHP and Octane leave, and
+# installed dependencies. Storage keeps its empty folders.
+**/.env*
+**/*.sqlite*
+**/node_modules
+api/bootstrap/cache/*
+!api/bootstrap/cache/.gitignore
+api/storage/**
+!api/storage/**/.gitignore
+api/public/frankenphp-worker.php
+api/public/hot
+api/public/storage

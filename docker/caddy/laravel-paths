@@ -1,8 +1,7 @@
 # The paths Laravel serves, from api/public; every other path is the Nuxt
-# app's (caddy/spa). docker/Caddyfile, docker/Caddyfile.worker and the SSO
-# suite's proxy (tests/e2e/compose/Caddyfile) import this file,
-# LocalValetDriver.php reads it, and api/tests/Feature/LaravelPathsTest.php
-# checks it against the routes. A path matches exactly, or by its start when
+# app's (caddy/spa). docker/Caddyfile and docker/Caddyfile.worker import this
+# file, LocalValetDriver.php reads it, docs/nginx.conf lists the same paths,
+# and api/tests/Feature/LaravelPathsTest.php checks both against the routes. A path matches exactly, or by its start when
 # it ends in *.
 @laravel {
 	# The API (/api itself is the start page's data), the protocol

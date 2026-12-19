@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
- * FrankenPHP (docker/Caddyfile), the SSO suite's proxy and Valet hand a
- * request to Laravel only when its path is in docker/caddy/laravel-paths;
- * every other path is the Nuxt app's. A route missing from that file can't be
- * reached, and a path in it that no route answers hides the Nuxt app's page
- * behind Laravel's 404.
+ * FrankenPHP (docker/Caddyfile), Valet and the nginx example
+ * (docs/nginx.conf) hand a request to Laravel only when its path is in
+ * docker/caddy/laravel-paths; every other path is the Nuxt app's. A route
+ * missing from that file can't be reached, and a path in it that no route
+ * answers hides the Nuxt app's page behind Laravel's 404.
  */
 class LaravelPathsTest extends TestCase
 {
@@ -72,6 +72,25 @@ class LaravelPathsTest extends TestCase
         $this->assertEqualsCanonicalizing(['/try/*', '/emails', '/emails/*'], $paths->whileDeveloping());
     }
 
+    /**
+     * nginx can't read Caddy's matcher, so the example writes the same paths
+     * as one case-insensitive regex location: whatever Caddy gives Laravel,
+     * it does, and nothing more.
+     */
+    public function test_the_nginx_example_sends_laravel_the_paths_caddy_does()
+    {
+        $paths = $this->laravelPaths();
+        $location = $this->nginxLaravelLocation();
+
+        foreach ($this->probePaths($paths) as $path) {
+            $this->assertSame(
+                $paths->serves($path, developing: false),
+                preg_match("#{$location}#i", $path) === 1,
+                "docs/nginx.conf and docker/caddy/laravel-paths disagree on $path.",
+            );
+        }
+    }
+
     public function test_a_path_matches_as_caddy_matches_it()
     {
         $this->assertTrue(LaravelPaths::matches('/login', '/login'));
@@ -101,6 +120,38 @@ class LaravelPathsTest extends TestCase
                 preg_replace('#/?\{\w+\?}#', '', $route->uri()),
             ])
             ->map(fn (string $uri) => '/'.ltrim(preg_replace('#\{\w+\??}#', 'x', $uri), '/'))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** The regex of the nginx example's one case-insensitive location, Laravel's. */
+    private function nginxLaravelLocation(): string
+    {
+        $config = file_get_contents(base_path('../docs/nginx.conf'));
+
+        $this->assertSame(1, preg_match_all('/^\s*location ~\* (\S+) \{$/m', $config, $locations));
+
+        return $locations[1][0];
+    }
+
+    /**
+     * Every route's path, each path the matcher lists with and without its
+     * trailing slash, with a letter more and in capitals, and the Nuxt app's
+     * pages.
+     *
+     * @return list<string>
+     */
+    private function probePaths(LaravelPaths $paths): array
+    {
+        $listed = collect($paths->everywhere())
+            ->map(fn (string $pattern) => rtrim($pattern, '*'))
+            ->flatMap(fn (string $path) => [$path, rtrim($path, '/')])
+            ->flatMap(fn (string $path) => [$path, "{$path}x", strtoupper($path)]);
+
+        return $listed
+            ->merge($this->routePaths())
+            ->merge(['/', '/login', '/interaction/consent', '/reset-password/x', '/admin/apps', '/emails', '/try/x'])
             ->unique()
             ->values()
             ->all();
