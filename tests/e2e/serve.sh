@@ -12,12 +12,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../api"
 
+# APP_ENV comes from the environment, where Laravel looks for it to choose
+# .env.e2e, and stays out of that file: before starting FrankenPHP, Octane
+# forgets the file's variables but stops at the first one set outside it,
+# and a variable it misses keeps its first value through every reload, so
+# configureApp() couldn't change it.
 export APP_ENV=e2e
 database="$PWD/database/e2e.sqlite"
 
 cat > .env.e2e <<ENV
 APP_NAME="Keyring Example"
-APP_ENV=e2e
 APP_KEY=base64:$(head -c 32 /dev/urandom | base64)
 LANYARD_SECRETS=e2e:$(head -c 32 /dev/urandom | base64)
 APP_DEBUG=true
