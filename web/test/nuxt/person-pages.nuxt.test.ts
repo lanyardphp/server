@@ -1,4 +1,4 @@
-import { mockNuxtImport } from '@nuxt/test-utils/runtime';
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { h } from 'vue';
@@ -15,6 +15,8 @@ import Welcome from '~/pages/index.vue';
 import Profile from '~/pages/settings/profile.vue';
 import Security from '~/pages/settings/security.vue';
 import type { DashboardPage, SecurityPage, Session } from '~/types/api';
+import { NuxtLayout } from '#components';
+import App from '~/app.vue';
 import { mountInApp } from './in-app';
 
 const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
@@ -516,7 +518,10 @@ describe('the profile page', () => {
                 { message: 'Profile updated.' },
             ],
         });
-        const page = await mountInApp(() => h(Profile), '/settings/profile');
+        const page = await mountInApp(
+            () => h(NuxtLayout, { name: 'person' }, () => h(Profile)),
+            '/settings/profile',
+        );
 
         await page.get('input[name=name]').setValue('Ada King');
         await page.get('form').trigger('submit');
@@ -728,6 +733,40 @@ describe('the security page', () => {
         expect(navigateTo).toHaveBeenCalledWith('/login', { external: true });
 
         page.unmount();
+    });
+});
+
+describe('a person’s own pages', () => {
+    test('keep their header from one to the next, and what’s focused in it', async () => {
+        answering({
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+            'GET /api/settings/appearance': [204, null],
+        });
+        const app = await mountSuspended(App, {
+            route: '/settings/profile',
+            attachTo: document.body,
+        });
+        const dark = () =>
+            document.querySelector<HTMLButtonElement>(
+                'header [aria-label="Dark"]',
+            );
+        const before = dark();
+        before?.focus();
+
+        await useRouter().push('/settings/appearance');
+        await flushPromises();
+
+        expect(document.querySelector('h1')?.textContent).toBe(
+            'Appearance settings',
+        );
+        expect(before).not.toBeNull();
+        expect(dark()).toBe(before);
+        expect(document.activeElement).toBe(before);
+
+        app.unmount();
     });
 });
 
