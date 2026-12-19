@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AccessRequestsController;
+use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\AppsController;
 use App\Http\Controllers\Admin\AssignmentsController;
 use App\Http\Controllers\Admin\ConsoleController;
@@ -68,15 +69,19 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::delete('apps/{client}/people/{person}', [AssignmentsController::class, 'destroyPerson'])->where('client', '.+')->name('assignments.destroy');
             Route::post('apps/{client}/groups', [AssignmentsController::class, 'storeGroup'])->where('client', '.+')->name('assignments.groups.store');
             Route::delete('apps/{client}/groups/{group}', [AssignmentsController::class, 'destroyGroup'])->where('client', '.+')->name('assignments.groups.destroy');
-            // A request, and a person's own access, under the app it's for. The requests page that
-            // posts these is still Inertia's; the app's own address is the Nuxt app's page.
+            // A request, and a person's own access, under the app it's for.
             Route::post('apps/{client}/requests/{accessRequest}/approve', [AccessRequestsController::class, 'approve'])->where('client', '.+')->name('requests.approve');
             Route::post('apps/{client}/requests/{accessRequest}/decline', [AccessRequestsController::class, 'decline'])->where('client', '.+')->name('requests.decline');
             Route::patch('apps/{client}/people/{person}/until', [AccessRequestsController::class, 'extendAssignment'])->where('client', '.+')->name('assignments.extend');
+            Route::get('requests', [AccessRequestsController::class, 'index'])->name('requests');
+            Route::patch('groups/{group}/members/{person}/until', [AccessRequestsController::class, 'extendMembership'])->name('members.extend');
             Route::get('agents', [AppsController::class, 'agents'])->name('agents');
             Route::get('keys', [SigningKeysController::class, 'index'])->name('keys');
             Route::post('keys/rotate', [SigningKeysController::class, 'rotate'])->name('keys.rotate');
             // Revoking wants a verification from the last 5 minutes.
             Route::post('keys/{kid}/revoke', [SigningKeysController::class, 'revoke'])->middleware('keyring.fresh:5m')->name('keys.revoke');
+            Route::get('activity', [ActivityController::class, 'index'])->name('activity');
+            // A plain form post, so the browser downloads the answer; it wants a verification from the last 5 minutes.
+            Route::post('activity/export', [ActivityController::class, 'export'])->middleware('keyring.fresh:5m')->name('activity.export');
         });
     });

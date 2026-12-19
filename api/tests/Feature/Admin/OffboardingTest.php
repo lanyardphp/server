@@ -68,7 +68,7 @@ class OffboardingTest extends OidcTestCase
         $this->assertSame([
             'Person offboarded · Dana Reyes · by Sam Okafor',
             'Member removed · Dana Reyes · Staff · by Sam Okafor',
-        ], array_slice(array_column($this->console()->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines'), 'text'), 0, 2));
+        ], array_slice(array_column($this->assertAppPage($this->console()->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines'), 'text'), 0, 2));
         $this->console()->get(route('admin.people.show', $this->dana->id))->assertInertia(fn (Assert $page) => $page
             ->where('person.disabledAt', '2026-11-27T10:00:00+00:00')
             ->where('canOffboard', true));
@@ -90,8 +90,8 @@ class OffboardingTest extends OidcTestCase
         $this->assertNull($this->dana->refresh()->disabled_at);
         $this->assertFalse(GroupMember::query()->where('user_id', (string) $this->dana->id)->exists(), 'No group comes back.');
         $this->assertDatabaseHas(self::TABLE, ['action' => 'person_enabled', 'user_id' => (string) $this->dana->id, 'actor_id' => (string) $this->owner->id]);
-        $this->assertSame('Person enabled · Dana Reyes · by Sam Okafor', $this->console()
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines')[0]['text']);
+        $this->assertSame('Person enabled · Dana Reyes · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
         $this->console()->post(route('admin.people.enable', $this->dana->id))->assertNotFound();
         $this->assertSame(1, DB::table(self::TABLE)->where('action', 'person_enabled')->count());
 

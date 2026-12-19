@@ -146,12 +146,13 @@ function shortId(id: string): string {
     >
         <ConsolePanel title="Waiting for you">
             <template #aside>
-                <a
-                    href="/admin/requests"
+                <ULink
+                    raw
+                    to="/admin/requests"
                     class="text-[13.5px] text-link underline-offset-3 hover:underline"
                 >
                     Review requests →
-                </a>
+                </ULink>
             </template>
             <p v-if="!page.waiting?.length" class="text-[13.5px] text-soft">
                 No access requests are waiting for you.

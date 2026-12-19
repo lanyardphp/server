@@ -120,8 +120,8 @@ class GroupsTest extends OidcTestCase
         $this->assertSame('Finance', $finance->display_name);
         $row = DB::table(self::TABLE)->where('action', 'group_created')->where('group_id', $finance->id)->sole();
         $this->assertSame((string) $this->owner->id, $row->actor_id);
-        $this->assertSame(['Group created · Finance · by Sam Okafor', 'Group created · Staff'], array_column($this->console()
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines'), 'text'));
+        $this->assertSame(['Group created · Finance · by Sam Okafor', 'Group created · Staff'], array_column($this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines'), 'text'));
     }
 
     public function test_a_new_group_wants_a_name_no_group_has_and_one_the_groups_claim_can_send(): void
@@ -170,8 +170,8 @@ class GroupsTest extends OidcTestCase
         $this->assertSame(0, DB::table('lanyard_client_assignments')->count());
         $row = DB::table(self::TABLE)->where('action', 'group_deleted')->sole();
         $this->assertSame([(string) $this->owner->id, $this->staff->id], [$row->actor_id, (int) $row->group_id]);
-        $this->assertSame('Group deleted · staff · by Sam Okafor', $this->console()
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines')[0]['text']);
+        $this->assertSame('Group deleted · staff · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
     }
 
     public function test_only_an_access_admin_over_everything_or_an_owner_creates_renames_and_deletes_groups(): void

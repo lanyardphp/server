@@ -9,12 +9,10 @@ use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response;
 use Keyring\Models\Authenticator;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
@@ -59,7 +57,7 @@ final class AccessRequestsController extends Controller
 
     public function __construct(private readonly ConsoleAuthorizer $authorizer, private readonly Assurance $assurance) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): JsonResponse
     {
         $adminId = (string) $request->user()->getAuthIdentifier();
         $state = in_array($request->query('state'), self::STATES, true) ? (string) $request->query('state') : self::STATES[0];
@@ -73,7 +71,7 @@ final class AccessRequestsController extends Controller
             'ended' => fn () => AccessRequest::query()->where('state', RequestState::Approved)->whereNot($inForce),
         ];
 
-        return Inertia::render('admin/requests', [
+        return response()->json([
             'state' => $state,
             'counts' => array_map(fn (Closure $query) => $query()->count(), $queries),
             'requests' => $this->cards($queries[$state]()->with('client')->orderByDesc('id')->limit(self::SHOWN)->get(), $adminId),
@@ -82,31 +80,27 @@ final class AccessRequestsController extends Controller
     }
 
     /** Approve a waiting request, until the moment given (the end of a day, in the viewer's zone) or for good. */
-    public function approve(Request $request, string $client, string $accessRequest, AccessRequests $requests, Expiries $expiries): RedirectResponse
+    public function approve(Request $request, string $client, string $accessRequest, AccessRequests $requests, Expiries $expiries): JsonResponse
     {
         $asked = $this->decidable($request, $client, $accessRequest);
         $until = $this->until($request, $expiries);
 
         $requests->approve($asked->id, (string) $request->user()->getAuthIdentifier(), $until);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => self::name($asked->user_id)." may use {$asked->client->name}."]);
-
-        return back();
+        return response()->json(['message' => self::name($asked->user_id)." may use {$asked->client->name}."]);
     }
 
-    public function decline(Request $request, string $client, string $accessRequest, AccessRequests $requests): RedirectResponse
+    public function decline(Request $request, string $client, string $accessRequest, AccessRequests $requests): JsonResponse
     {
         $asked = $this->decidable($request, $client, $accessRequest);
 
         $requests->deny($asked->id, (string) $request->user()->getAuthIdentifier(), null);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Declined. '.self::name($asked->user_id).' may ask again.']);
-
-        return back();
+        return response()->json(['message' => 'Declined. '.self::name($asked->user_id).' may ask again.']);
     }
 
     /** A new end for the person's own assignment to the app. */
-    public function extendAssignment(Request $request, string $client, string $person, Assignments $assignments, Expiries $expiries): RedirectResponse
+    public function extendAssignment(Request $request, string $client, string $person, Assignments $assignments, Expiries $expiries): JsonResponse
     {
         $app = Client::query()->whereKey($client)->first() ?? abort(404);
         $until = $this->until($request, $expiries);
@@ -115,13 +109,11 @@ final class AccessRequestsController extends Controller
             throw ValidationException::withMessages(['until' => 'That access has ended. Give it again from the app’s page.']);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => self::name($person)."’s access to {$app->name} is extended."]);
-
-        return back();
+        return response()->json(['message' => self::name($person)."’s access to {$app->name} is extended."]);
     }
 
     /** A new end for the person's membership of the group. */
-    public function extendMembership(Request $request, string $group, string $person, Members $members, Expiries $expiries): RedirectResponse
+    public function extendMembership(Request $request, string $group, string $person, Members $members, Expiries $expiries): JsonResponse
     {
         $group = Group::query()->find((int) $group) ?? abort(404);
         $until = $this->until($request, $expiries);
@@ -130,9 +122,7 @@ final class AccessRequestsController extends Controller
             throw ValidationException::withMessages(['until' => 'That membership has ended. Add them to the group again.']);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => self::name($person)."’s membership of {$group->display_name} is extended."]);
-
-        return back();
+        return response()->json(['message' => self::name($person)."’s membership of {$group->display_name} is extended."]);
     }
 
     /**

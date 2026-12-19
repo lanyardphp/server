@@ -414,3 +414,107 @@ export type KeysPage = {
     /** An owner: rotating and revoking. */
     canManage: boolean;
 };
+
+export type RequestState = 'waiting' | 'approved' | 'declined' | 'ended';
+
+/** An access request's card in the console. */
+export type RequestCard = {
+    id: number;
+    appId: string;
+    app: string;
+    person: string;
+    email: string | null;
+    /** The groups they're in now, by name. */
+    groups: string[];
+    reason: string | null;
+    at: string | null;
+    /** The level a sign-in there is held to by the provider and the app. */
+    level: string;
+    /** Their kinds of sign-in method beside a password, while it waits. */
+    factors: string[];
+    decidedBy: string | null;
+    decidedAt: string | null;
+    /** The end an approval gave the access; null: none. */
+    until: string | null;
+    canDecide: boolean;
+};
+
+/** A person's own access to an app, or their membership of a group, that ends in the next 30 days. */
+export type EndingAccess = {
+    personId: string;
+    person: string;
+    email: string | null;
+    /** The app, or the apps the group gives; null: none yet. */
+    app: string | null;
+    appId: string | null;
+    /** Set for a membership: the group that gives the access. */
+    group: string | null;
+    groupId: number | null;
+    givenBy: string | null;
+    why: string | null;
+    until: string;
+    canExtend: boolean;
+};
+
+/** The console's access requests, a chip's worth, and the access ending soon. */
+export type RequestsPage = {
+    state: RequestState;
+    counts: Record<RequestState, number>;
+    requests: RequestCard[];
+    ending: EndingAccess[];
+};
+
+export type ActivityKind =
+    | 'all'
+    | 'sign-ins'
+    | 'access'
+    | 'logout'
+    | 'signals'
+    | 'agents';
+
+/** A row of the audit log, as one line. */
+export type AuditLine = {
+    id: number;
+    at: string;
+    /** The chip it's under, or what it's about ("app", "admin"). */
+    key: string;
+    /** What happened, to whom, where, and who did it. */
+    text: string;
+    /** A sign-in, delivery, signal, consent or approval: the only green. */
+    wentWell: boolean;
+};
+
+/** How an app's stream of signals is going. */
+export type StreamStatus = {
+    app: string;
+    status: 'enabled' | 'paused' | 'disabled';
+    deliveredAt: string | null;
+    queued: number;
+    failed: number;
+    /** The first queued signal's last answer, once it was tried. */
+    lastAnswer: number | null;
+    triedAt: string | null;
+    nextTryAt: string | null;
+};
+
+/** A sender signals are taken from. */
+export type SignalSender = {
+    issuer: string;
+    /** The app a sender is bound to; null for a security vendor. */
+    app: string | null;
+    events: string[];
+    receivedAt: string | null;
+};
+
+/** The console's activity: a page of the audit log and the signal panels beside it. */
+export type ActivityPage = {
+    kind: ActivityKind;
+    lines: AuditLine[];
+    /** Where the next, older page starts; null on the last. */
+    before: number | null;
+    sent: StreamStatus[];
+    received: SignalSender[];
+    canExport: boolean;
+    /** For the export, a plain form post; an owner's only. */
+    csrfToken: string | null;
+};

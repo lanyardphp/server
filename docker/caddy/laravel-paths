@@ -12,7 +12,7 @@
 	path /images/emails/* /favicon.ico /favicon.svg /apple-touch-icon.png /robots.txt
 	# The console's pages Inertia still serves, its build and the forms
 	# they post.
-	path /admin/people /admin/people/* /admin/groups /admin/groups/* /admin/requests /admin/minimum-levels /admin/lockouts /admin/activity /admin/activity/* /build/*
+	path /admin/people /admin/people/* /admin/groups /admin/groups/* /admin/minimum-levels /admin/lockouts /build/*
 }
 
 # While developing (APP_ENV=local) only: the demo's links, the mail previews

@@ -1,7 +1,5 @@
 <?php
 
-use App\Http\Controllers\Admin\AccessRequestsController;
-use App\Http\Controllers\Admin\ActivityController;
 use App\Http\Controllers\Admin\GroupsController;
 use App\Http\Controllers\Admin\LockoutsController;
 use App\Http\Controllers\Admin\MinimumLevelsController;
@@ -37,9 +35,4 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m', 'adm
         Route::patch('groups/{group}/minimum', [GroupsController::class, 'setMinimum'])->name('groups.minimum');
         Route::post('groups/{group}/members', [GroupsController::class, 'addMember'])->name('members.store');
         Route::delete('groups/{group}/members/{person}', [GroupsController::class, 'removeMember'])->name('members.destroy');
-        Route::get('requests', [AccessRequestsController::class, 'index'])->name('requests');
-        Route::patch('groups/{group}/members/{person}/until', [AccessRequestsController::class, 'extendMembership'])->name('members.extend');
-        Route::get('activity', [ActivityController::class, 'index'])->name('activity');
-        // A plain form post, so the browser downloads the answer; it wants a verification from the last 5 minutes.
-        Route::post('activity/export', [ActivityController::class, 'export'])->middleware('keyring.fresh:5m')->name('activity.export');
     });

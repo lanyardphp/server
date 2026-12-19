@@ -143,13 +143,14 @@ async function takeAway(url: string) {
                     : 'Nobody may ask for access.'
             }}
             <template v-if="page.waiting > 0">
-                <a
-                    href="/admin/requests"
+                <ULink
+                    raw
+                    to="/admin/requests"
                     class="text-link underline-offset-3 hover:underline"
                     >{{
                         plural(page.waiting, 'request', 'requests')
                     }}
-                    waiting</a
+                    waiting</ULink
                 >.
             </template>
         </p>

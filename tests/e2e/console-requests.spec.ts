@@ -165,13 +165,19 @@ test('an owner approves one request until a day and declines the other, each aud
     await demo.getByLabel('Until (optional)').fill(inDays(10));
     await demo.getByRole('button', { name: 'Approve' }).click();
 
-    await expect(page.getByText(`Demo User may use ${PAYROLL}.`)).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`Demo User may use ${PAYROLL}.`),
+    ).toBeVisible();
     await expect(demo).toHaveCount(0);
 
     await card('Second User').getByRole('button', { name: 'Decline' }).click();
 
     await expect(
-        page.getByText('Declined. Second User may ask again.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Declined. Second User may ask again.'),
     ).toBeVisible();
     await expect(card('Second User')).toHaveCount(0);
 
@@ -209,7 +215,9 @@ test('the approved access ends soon, and Extend gives it a later end', async () 
     await dialog.getByRole('button', { name: 'Extend' }).click();
 
     await expect(
-        page.getByText(`Demo User’s access to ${PAYROLL} is extended.`),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`Demo User’s access to ${PAYROLL} is extended.`),
     ).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await expect(row.locator('td').nth(4)).not.toHaveText(ends ?? '');

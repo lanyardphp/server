@@ -5,13 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Admin\ConsoleAuthorizer;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
-use Inertia\Response;
 use Lanyard\Access\Events\AccessChanged;
 use Lanyard\Access\Models\Group;
 use Lanyard\Admin\Ability;
@@ -90,14 +89,14 @@ final class ActivityController extends Controller
 
     public function __construct(private readonly ConsoleAuthorizer $authorizer) {}
 
-    public function index(Request $request, AuditLog $audit): Response
+    public function index(Request $request, AuditLog $audit): JsonResponse
     {
         $kind = self::kind($request->query('kind'));
         $before = $request->query('before');
         $page = $audit->page(self::filter($kind), is_string($before) && ctype_digit($before) ? (int) $before : null, self::PAGE);
         $canExport = $this->authorizer->allows((string) $request->user()->getAuthIdentifier(), Ability::ExportAuditLog);
 
-        return Inertia::render('admin/activity', [
+        return response()->json([
             'kind' => $kind,
             'lines' => self::lines($page['events']),
             'before' => $page['before'],

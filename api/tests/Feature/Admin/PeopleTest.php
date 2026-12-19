@@ -176,8 +176,8 @@ class PeopleTest extends OidcTestCase
         $row = DB::table(self::TABLE)->where('action', 'person_invited')->sole();
         $this->assertSame([(string) $admin->id, null, ['invitation' => substr(hash('sha256', $link), 0, 16)]], [$row->actor_id, $row->user_id, json_decode((string) $row->details, true)]);
         $this->assertStringNotContainsString('new.hire', (string) json_encode($row));
-        $this->assertSame(["Person invited · by {$admin->name}"], array_column($this->flushHeaders()->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines'), 'text'));
+        $this->assertSame(["Person invited · by {$admin->name}"], array_column($this->assertAppPage($this->flushHeaders()->actingAs($admin)->withAssurance(Assurance::AAL2)
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines'), 'text'));
 
         // The link lets that address make an account, as the invite command's does.
         $this->app['auth']->forgetGuards();
