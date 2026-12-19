@@ -13,7 +13,7 @@
 # PostgreSQL, Valkey (or Redis) and signals for the queue worker. PHP's
 # production settings, and no X-Powered-By naming its version. The SSO suite
 # runs this stage with the repo mounted (tests/e2e/compose).
-FROM mirror.gcr.io/dunglas/frankenphp:1.14.0-php8.5.13-trixie@sha256:b8e0919047838ea32771ef573d74df9a9128de1e908a999366e26c11bc6e7ba4 AS base
+FROM mirror.gcr.io/dunglas/frankenphp:1.14.2-php8.5.14-trixie@sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c AS base
 RUN install-php-extensions pdo_pgsql pcntl redis-6.3.0 \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/lanyard.ini"

@@ -4,7 +4,7 @@
 # limits anonymous pulls per IP, which shared CI runners exhaust.
 FROM mirror.gcr.io/library/node:24.22.3-trixie-slim AS node
 
-FROM mirror.gcr.io/library/php:8.5.13-fpm-trixie
+FROM mirror.gcr.io/library/php:8.5.14-fpm-trixie
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends unzip \

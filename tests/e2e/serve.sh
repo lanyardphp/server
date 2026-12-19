@@ -51,14 +51,14 @@ touch "$database"
 php artisan migrate --seed --force --no-interaction >/dev/null
 npm run build --prefix ../web >/dev/null
 
-# FrankenPHP's own build of version 1.14.0 for this machine, fetched once into
-# ./frankenphp (gitignored), where Octane looks for it too, and checked against
-# the release's SHA-256 on every start.
-version=1.14.0
+# FrankenPHP's own build for this machine, of the version the Dockerfile's base
+# image runs, fetched once into ./frankenphp (gitignored), where Octane looks
+# for it too, and checked against the release's SHA-256 on every start.
+version=1.14.2
 case "$(uname -s)-$(uname -m)" in
-    Darwin-arm64) build=mac-arm64 sha256=5b923d602e18dbed8a005bfa333172c09c92d4885dc677d92d3b7b359c269757 ;;
-    Linux-x86_64) build=linux-x86_64 sha256=855bd13bfa08b73ca04179b63d0a1523271a6bf9b008c67b4aa76a99ae10d9a5 ;;
-    Linux-aarch64) build=linux-aarch64 sha256=441a275b06403d9327951d18ff0c7683240f671fd72f91819dd4da11d8e02d4c ;;
+    Darwin-arm64) build=mac-arm64 sha256=0cc857b324979d33f1f53ade8f978733dbb8c00bc18e2cb6d20a993dc99f5cb1 ;;
+    Linux-x86_64) build=linux-x86_64 sha256=351894416c08caf906f2ae890e09fd3941bf58127a0d7bba5791cd8381cdccad ;;
+    Linux-aarch64) build=linux-aarch64 sha256=ccdbacf9d2b07512c90c3353439a5e6d0758021f3d7dd11787d894b9babca7c7 ;;
     *)
         echo "FrankenPHP $version has no build for $(uname -sm)." >&2
         exit 1
