@@ -152,7 +152,7 @@ class ContentSecurityPolicyTest extends TestCase
         $this->assertFalse($inertiaVisit->headers->has('Content-Security-Policy-Report-Only'), 'A later visit\'s JSON is no page.');
 
         $lanyardPage = $this->get('/oauth/logout?post_logout_redirect_uri=https://evil.test/');
-        $this->assertStringContainsString('<meta http-equiv="Content-Security-Policy"', (string) $lanyardPage->getContent());
+        $this->assertStringStartsWith(url('/interaction/error?handle='), (string) $lanyardPage->headers->get('Location'), 'Lanyard\'s pages are the Nuxt app\'s, with its policy.');
         $this->assertFalse($lanyardPage->headers->has('Content-Security-Policy-Report-Only'), 'Lanyard\'s pages keep their own policy.');
     }
 

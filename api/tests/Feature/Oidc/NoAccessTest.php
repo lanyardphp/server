@@ -6,84 +6,88 @@ use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Models\AccessRequest;
 use Lanyard\Models\AuthCode;
 
-/** Someone this app's IdP doesn't let use an app gets this app's own page for it (config/lanyard.php, views.no_access). */
+/**
+ * Someone this IdP doesn't let use an app gets the Nuxt app's page for it
+ * (config/lanyard.php, interactions.frontend), which asks for access or
+ * goes back to the app as the answer says.
+ */
 class NoAccessTest extends OidcTestCase
 {
     public function test_someone_without_access_gets_the_page_in_this_apps_look_with_the_way_back_to_the_app(): void
     {
         $client = $this->makeClient('App B', 'http://b.test', access: ClientAccess::Assigned);
 
-        $response = $this->signedIn()->get($this->authorizeUrl(client: $client));
+        $handle = $this->handleFrom($this->signedIn()->get($this->authorizeUrl(client: $client)), 'no-access');
 
-        $response->assertForbidden()
-            ->assertViewIs('oidc.no-access')
-            ->assertSeeText('You can’t use App B')
-            ->assertSeeText('Back to App B')
-            ->assertSee('href="'.e('http://b.test/callback?'.http_build_query([
+        $this->interactionPage('no-access', $handle)
+            ->assertJsonPath('status', 403)
+            ->assertJsonPath('client', ['name' => 'App B', 'host' => null])
+            ->assertJsonPath('requestable', false)
+            ->assertJsonPath('pending', false)
+            ->assertJsonMissingPath('backUrl')
+            ->assertDontSee('access_denied');
+        $this->assertSame(0, AuthCode::query()->count());
+
+        $this->answer('no-access', $handle, ['decision' => 'leave'])
+            ->assertOk()
+            ->assertJsonPath('redirect', 'http://b.test/callback?'.http_build_query([
                 'error' => 'access_denied',
                 'error_description' => 'The signed-in person may not use this app.',
                 'state' => 'the-state',
                 'iss' => 'https://idp.example',
-            ])).'"', false);
-        $this->assertSame(0, AuthCode::query()->count());
+            ]));
     }
 
     public function test_an_app_that_takes_requests_offers_the_form_in_this_apps_look_and_then_says_the_request_is_pending(): void
     {
         $client = $this->makeClient('App B', 'http://b.test', access: ClientAccess::Assigned, requestable: true);
         $url = $this->authorizeUrl(client: $client);
+        $handle = $this->handleFrom($this->signedIn()->get($url), 'no-access');
 
-        $this->signedIn()->get($url)
-            ->assertForbidden()
-            ->assertViewIs('oidc.no-access')
-            ->assertSee('<form method="post" action="'.route('lanyard.access-requests').'">', false)
-            ->assertSee('<input type="hidden" name="_token" value="'.session()->token().'" autocomplete="off">', false)
-            ->assertSee('<input type="hidden" name="client_id" value="'.$client->id.'">', false)
-            ->assertSee('<input type="hidden" name="nonce" value="the-nonce">', false)
-            ->assertSeeText('Ask for access')
-            ->assertSeeText('Back to App B');
+        $this->interactionPage('no-access', $handle)
+            ->assertJsonPath('status', 403)
+            ->assertJsonPath('requestable', true)
+            ->assertJsonPath('pending', false)
+            ->assertJsonPath('client.name', 'App B')
+            ->assertJsonMissingPath('requestUrl')
+            ->assertJsonMissingPath('csrfToken')
+            ->assertDontSee($client->id)
+            ->assertDontSee('the-nonce');
 
-        $back = $this->post(route('lanyard.access-requests'), ['_token' => session()->token(), ...$this->queryOf($url), 'reason' => 'I look after the books']);
+        $back = $this->answer('no-access', $handle, ['reason' => 'I look after the books'])->assertOk()->json('redirect');
 
-        $back->assertStatus(303);
-        $this->assertSame($this->queryOf($url), $this->queryOf((string) $back->headers->get('Location')));
+        $this->assertSame($this->queryOf($url), $this->queryOf($back));
         $this->assertSame([(string) $this->user->id, $client->id, 'I look after the books'], array_values(AccessRequest::query()->sole()->only('user_id', 'client_id', 'reason')));
-        $this->get((string) $back->headers->get('Location'))
-            ->assertForbidden()
-            ->assertViewIs('oidc.no-access')
-            ->assertSeeText('Request pending')
-            ->assertSeeText('Back to App B')
-            ->assertDontSee('<form', false);
+        $this->interactionPageFrom($this->get($back), 'no-access')
+            ->assertJsonPath('status', 403)
+            ->assertJsonPath('pending', true)
+            ->assertJsonPath('client.name', 'App B');
     }
 
     public function test_a_refused_reason_is_shown_by_its_field_with_what_was_typed(): void
     {
         $client = $this->makeClient('App B', 'http://b.test', access: ClientAccess::Assigned, requestable: true);
-        $url = $this->authorizeUrl(client: $client);
-        $this->signedIn()->get($url)->assertForbidden();
+        $handle = $this->handleFrom($this->signedIn()->get($this->authorizeUrl(client: $client)), 'no-access');
 
-        $this->post(route('lanyard.access-requests'), ['_token' => session()->token(), ...$this->queryOf($url), 'reason' => "Two\nlines"])->assertStatus(303);
+        $this->answer('no-access', $handle, ['reason' => "Two\nlines"])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason' => 'A reason (reason) is text without control characters, such as a line break.']);
 
-        $this->get($url)
-            ->assertForbidden()
-            ->assertSee('aria-invalid="true" aria-describedby="reason-error"', false)
-            ->assertSeeText('A reason (reason) is text without control characters, such as a line break.')
-            ->assertSee('value="'.e("Two\nlines").'"', false);
+        $this->interactionPage('no-access', $handle)->assertJsonPath('pending', false);
         $this->assertSame(0, AccessRequest::query()->count());
     }
 
     public function test_only_the_form_with_this_sessions_token_asks(): void
     {
         $client = $this->makeClient('App B', 'http://b.test', access: ClientAccess::Assigned, requestable: true);
-        $url = $this->authorizeUrl(client: $client);
-        $this->signedIn()->get($url)->assertForbidden();
+        $handle = $this->handleFrom($this->signedIn()->get($this->authorizeUrl(client: $client)), 'no-access');
         $this->checkingCsrfTokens();
 
-        $this->post(route('lanyard.access-requests'), $this->queryOf($url))->assertStatus(419);
-        $this->post(route('lanyard.access-requests'), ['_token' => 'not-this-sessions', ...$this->queryOf($url)])->assertStatus(419);
+        $this->answer('no-access', $handle)->assertStatus(419);
+        $this->answer('no-access', $handle, [], ['X-CSRF-TOKEN' => 'not-this-sessions'])->assertStatus(419);
         $this->assertSame(0, AccessRequest::query()->count());
 
-        $this->post(route('lanyard.access-requests'), ['_token' => session()->token(), ...$this->queryOf($url)])->assertStatus(303);
+        $this->answer('no-access', $handle, [], ['X-CSRF-TOKEN' => session()->token()])->assertOk();
         $this->assertSame((string) $this->user->id, AccessRequest::query()->sole()->user_id);
     }
 

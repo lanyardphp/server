@@ -6,7 +6,7 @@ import {
     type Destination,
 } from '@entity/keyring/vue-headless';
 import type { Ref } from 'vue';
-import type { Session, SignInAlert } from '~/types/api';
+import type { InteractionKind, Session, SignInAlert } from '~/types/api';
 import { moveTo } from '~/utils/move';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -149,11 +149,11 @@ export async function go(to: Destination): Promise<void> {
  * `redirect`, or the login page for a guest's 401, the one answer without
  * one), as moveTo() says: this app's page, a full load, or the start page
  * for anywhere off this origin. Only an interaction decision's redirect
- * passes `offOrigin`.
+ * passes `offOrigin`; `inFull` loads even one of this app's pages in full.
  */
 export async function follow(
     to: string | Destination,
-    { offOrigin = false } = {},
+    { offOrigin = false, inFull = false } = {},
 ): Promise<void> {
     const router = useRouter();
     const move = moveTo(
@@ -167,9 +167,15 @@ export async function follow(
         { offOrigin },
     );
 
-    await ('load' in move
-        ? navigateTo(move.load, { external: true })
-        : navigateTo(move.push));
+    if ('push' in move && !inFull) {
+        await navigateTo(move.push);
+
+        return;
+    }
+
+    await navigateTo('load' in move ? move.load : move.push, {
+        external: true,
+    });
 }
 
 /**
@@ -326,6 +332,63 @@ export async function usePageData<
     await reload();
 
     return { data, reload };
+}
+
+/** Where Lanyard reads and answers its pages the app shows (lanyard.interactions.*, under routes.prefix). */
+const INTERACTIONS = '/oauth/interactions';
+
+/**
+ * The address of the Lanyard page of this kind that the browser was sent
+ * here with a handle for (its `?handle=`), which reads what the page shows
+ * and takes the person's answer.
+ */
+function interactionUrl(kind: InteractionKind): string {
+    const handle = useRouter().currentRoute.value.query.handle;
+
+    return `${INTERACTIONS}/${kind}/${encodeURIComponent(typeof handle === 'string' ? handle : '')}`;
+}
+
+/** What a Lanyard page says once its handle is unknown, or its answer no longer counts. */
+export const INTERACTION_EXPIRED =
+    'This page has expired. Go back to the app you came from and start again.';
+
+/**
+ * What the Lanyard page of this kind shows (the consent page, no access,
+ * the logout question, an error), or null for a handle Lanyard doesn't
+ * know: another session's, used, or past its ten minutes.
+ */
+export async function loadInteraction<P>(
+    kind: InteractionKind,
+): Promise<P | null> {
+    const answer = await call<P & Record<string, any>>(
+        'GET',
+        interactionUrl(kind),
+    );
+
+    return answer.ok ? answer.data : null;
+}
+
+/**
+ * Sends the person's answer to the Lanyard page of this kind and, once it
+ * counts, goes where Lanyard says, built from what it stored: back to the
+ * authorize request, to the client, or after signing out, where the logout
+ * request said. That may be another site, and it's a full page load, since
+ * what the server holds has changed. A refused answer (422, 429) or a
+ * used handle (404) comes back for the page to show. Not through call(),
+ * which would follow the `redirect` as one of Keyring's and keep the
+ * browser on this site.
+ */
+export async function decide(
+    kind: InteractionKind,
+    body: Record<string, string> = {},
+): Promise<Answer> {
+    const answer = await request('POST', interactionUrl(kind), body);
+
+    if (answer.ok && typeof answer.data.redirect === 'string') {
+        await follow(answer.data.redirect, { offOrigin: true, inFull: true });
+    }
+
+    return answer;
 }
 
 /**

@@ -54,14 +54,14 @@ return [
     // The host's guard people are signed in with.
     'guard' => 'web',
 
-    // The pages Lanyard shows: the logout question, an error page, the page
-    // for someone who may not use the app they're signing in to, and the
-    // consent page, in this app's look (resources/views/oidc).
-    'views' => [
-        'logout' => 'oidc.logout',
-        'error' => 'oidc.error',
-        'no_access' => 'oidc.no-access',
-        'consent' => 'oidc.consent',
+    // The pages Lanyard shows (the consent page, the page for someone who
+    // may not use the app they're signing in to, the logout question and an
+    // error page) are the Nuxt app's, at /interaction/{kind}: Lanyard keeps
+    // what each shows in the session and sends the browser there with a
+    // handle, which the page reads and answers through
+    // {prefix}/interactions/{kind}/{handle} (web/app/pages/interaction).
+    'interactions' => [
+        'frontend' => '/interaction',
     ],
 
     // The scopes clients may be registered for, with what each lets them do.

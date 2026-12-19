@@ -43,6 +43,8 @@ class CrossSiteRequestsTest extends OidcTestCase
         $this->assertContains('profile.destroy', $checked);
         $this->assertContains('lanyard.logout.confirm', $checked);
         $this->assertContains('lanyard.authorize', $checked);
+        $this->assertContains('lanyard.interactions.show', $checked);
+        $this->assertContains('lanyard.interactions.decide', $checked);
     }
 
     public function test_the_endpoints_other_sites_post_to_send_the_browser_on_by_get_without_a_session()
@@ -67,6 +69,7 @@ class CrossSiteRequestsTest extends OidcTestCase
             'signing out' => fn () => $this->post(route('logout')),
             'signing in' => fn () => $this->post(route('login.store'), ['email' => 'alice@example.test', 'password' => 'password']),
             'confirming a logout' => fn () => $this->post(route('lanyard.logout.confirm')),
+            'answering the logout question' => fn () => $this->post(route('lanyard.interactions.decide', ['kind' => 'logout', 'handle' => 'any'])),
             'changing the profile' => fn () => $this->post(route('profile.update'), ['_method' => 'PATCH', 'name' => 'Mallory']),
             'deleting the account' => fn () => $this->post(route('profile.destroy'), ['_method' => 'DELETE']),
         ];
