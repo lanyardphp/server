@@ -29,5 +29,7 @@ useHead({ title: () => `An invitation for ${invitation.email}` });
         <CopyButton :value="invitation.link" label="invitation link" />
     </section>
 
-    <UButton class="self-start" @click="emit('done')">Done</UButton>
+    <UButton to="/admin/people" class="self-start" @click="emit('done')">
+        Done
+    </UButton>
 </template>

@@ -319,7 +319,9 @@ describe('an invitation link, shown once', () => {
     test('"Done" shows People without it', async () => {
         await invite();
 
-        button('Done')?.click();
+        [...document.querySelectorAll('a')]
+            .find((link) => link.textContent?.trim() === 'Done')
+            ?.click();
         await flushPromises();
 
         expect(heading()).toBe('People');
