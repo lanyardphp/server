@@ -2,10 +2,11 @@
 # tagged X.Y.Z and X.Y, for linux/amd64 and linux/arm64) and a GitHub Release
 # holding the tarball for servers without Docker, compose.yaml, env.example
 # (the production .env.example, naming the release) and SHA256SUMS over the
-# three. bin/release/build makes the assets, as bin/ci/release-check builds
-# and checks them locally. Lanyard's packages come from the monorepo at the
-# tag .github/monorepo-ref names, until they're on Packagist. This repo is
-# checked out at server/ and the monorepo beside it, as in ci.yml.
+# three. bin/ci/release-check runs first, as it does locally, then
+# bin/release/build makes the assets. Lanyard's packages come from the
+# monorepo at the tag .github/monorepo-ref names, until they're on Packagist.
+# This repo is checked out at server/ and the monorepo beside it, as in
+# ci.yml.
 name: Release
 
 on:
@@ -51,7 +52,11 @@ jobs:
         with:
           token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
           tag: true
-      # Before the multi-platform builder is set up, on Docker's own.
+      # Before the multi-platform builder is set up, on Docker's own. The
+      # check builds a release as 0.0.0 and starts the image and the tarball
+      # before anything goes out; the build after it reuses its layers.
+      - name: The release check
+        run: bin/ci/release-check
       - name: The assets, and the image for this runner (not pushed)
         env:
           VERSION: ${{ steps.version.outputs.version }}
