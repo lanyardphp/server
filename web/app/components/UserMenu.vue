@@ -18,8 +18,14 @@ const items = computed<DropdownMenuItem[][]>(() => [
         },
     ],
     [{ label: 'Settings', icon: 'i-lucide-settings', to: '/settings/profile' }],
-    [{ label: 'Log out', icon: 'i-lucide-log-out' }],
+    [{ label: 'Log out', icon: 'i-lucide-log-out', onSelect: logOut }],
 ]);
+
+async function logOut() {
+    await call('POST', '/api/logout');
+    // In full, so nothing the signed-in pages held stays in memory.
+    await navigateTo('/', { external: true });
+}
 </script>
 
 <template>

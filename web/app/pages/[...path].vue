@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// follow() goes by this name: a path only this page claims is Laravel's.
+definePageMeta({ name: 'not-found' });
 useHead({ title: 'Page not found' });
 </script>
 
