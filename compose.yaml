@@ -48,8 +48,8 @@ services:
             - caddy_data:/data/caddy
             - caddy_config:/config/caddy
         # Through Caddy, as a visitor gets there. -k: the request never
-        # leaves the container, and a new site may not have its certificate
-        # yet.
+        # leaves the container, and curl doesn't trust a certificate from
+        # Caddy's own authority (localhost, or tls internal).
         healthcheck:
             test:
                 [
