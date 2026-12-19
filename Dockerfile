@@ -28,7 +28,8 @@ CMD ["frankenphp", "run", "--config", "/app/docker/Caddyfile", "--adapter", "cad
 
 # api/ with its production dependencies. api/composer.json's path repository
 # finds Lanyard's packages at ../../lanyard-dev/packages and copies them into
-# vendor/, without the installs a working checkout holds.
+# vendor/, without the installs and lock files a working checkout holds, so
+# a release built from one matches a release built from a clean clone.
 FROM base AS vendor
 USER root
 RUN apt-get update \
@@ -36,7 +37,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_MIRROR_PATH_REPOS=1
 COPY --from=mirror.gcr.io/library/composer:2.11.2@sha256:cd3a90dc5624c59a2f9ddf80dad08569f06416db31de519024f249d63bca554b /usr/bin/composer /usr/local/bin/composer
-COPY --from=monorepo --exclude=*/vendor --exclude=*/node_modules packages /lanyard-dev/packages
+COPY --from=monorepo --exclude=*/vendor --exclude=*/node_modules --exclude=*/composer.lock packages /lanyard-dev/packages
 COPY api/composer.json api/composer.lock api/
 RUN composer install --no-dev --no-autoloader --no-scripts --no-interaction --no-progress --working-dir=api
 COPY api api
