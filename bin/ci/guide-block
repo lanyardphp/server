@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Prints one fenced block of a guide in docs/, found by the name in the HTML
+# comment on the line above its opening fence:
+#
+#   <!-- check: start -->
+#   ```sh
+#   docker compose up -d --wait
+#   ```
+#
+#   bin/ci/guide-block docs/install-docker.md start
+#
+# bin/ci/compose-smoke and bin/ci/bare-metal-check run the guides' commands as
+# written this way. Fails when the guide has no such block, or the comment
+# isn't right above a fence.
+set -euo pipefail
+
+usage='usage: bin/ci/guide-block <guide> <name>'
+guide=${1:?$usage}
+name=${2:?$usage}
+
+awk -v marker="<!-- check: $name -->" '
+    state == "fenced" && /^```/ { found = 1; exit }
+    state == "fenced" { print; next }
+    state == "marked" && /^```/ { state = "fenced"; next }
+    state == "marked" { exit }
+    $0 == marker { state = "marked" }
+    END { exit !found }
+' "$guide" || {
+    echo "bin/ci/guide-block: $guide has no block marked <!-- check: $name -->" >&2
+    exit 1
+}

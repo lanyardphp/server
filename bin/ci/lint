@@ -15,7 +15,10 @@
 # row, and every row is read in api/config/. A miss prints the name.
 #
 # Then .dockerignore, which must be what bin/release/files makes from its
-# list of what a release holds.
+# list of what a release holds, and the PHP extensions in
+# docs/install-bare-metal.md, which must name each one api/composer.lock's
+# packages require (composer check-platform-reqs), since a server installed
+# from the tarball has no Composer to ask.
 #
 # Then Pint (the Laravel app, the PHP the browser suite runs in compose and
 # Valet's driver) and PHPStan.
@@ -125,6 +128,19 @@ check_env_table docs/environment.md "$(comm -23 <(echo "$reads") <(env_reads "$c
 printf '.dockerignore, as bin/release/files makes it\n'
 if ! diff -u .dockerignore <(bin/release/files dockerignore); then
     echo '.dockerignore differs from what bin/release/files makes: run bin/release/files dockerignore >.dockerignore' >&2
+    exit 1
+fi
+
+printf 'the PHP extensions docs/install-bare-metal.md lists\n'
+unlisted=$(
+    (cd api && composer check-platform-reqs --no-dev --format=json) |
+        sed -n 's/^ *"name": "ext-\(.*\)",$/\1/p' |
+        while read -r extension; do
+            grep -qF "\`$extension\`" docs/install-bare-metal.md || echo "$extension"
+        done
+)
+if [[ -n $unlisted ]]; then
+    echo "docs/install-bare-metal.md doesn't list these PHP extensions, which api/composer.lock's packages require: ${unlisted//$'\n'/ }" >&2
     exit 1
 fi
 

@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# docs/install-bare-metal.md and docs/upgrading.md's steps for a server of its
+# own, run as written in a plain container of the image's base (PHP and
+# FrankenPHP; no Composer, Node or systemd), on two releases built here with
+# bin/release/build:
+# - 0.0.1, this checkout's, is unpacked, linked, migrated with its first
+#   signing keys and started by the guide's systemd units, and answers /ready
+#   with 200;
+# - 0.0.2, from a copy of this checkout whose Nuxt app differs, so its pages
+#   carry other script hashes, goes in as upgrading.md says: unpacked beside
+#   it, current switched, FrankenPHP reloaded, migrated, the scheduler
+#   restarted. Then / answers with the new build's headers, the scheduler
+#   runs in the new release, /ready still answers once the old release's
+#   folder is gone, and in a browser the start page renders with nothing
+#   refused (tests/e2e/release-upgrade.spec.ts).
+# The blocks it runs are the ones named in the comment above them
+# (bin/ci/guide-block), with a stand-in for systemctl that runs the guide's
+# units as systemd would. The downloads are swapped for the built tarballs,
+# and .env is filled in as a reader would, for SQLite and the file cache,
+# since PostgreSQL and Valkey, and the steps that set them up, aren't here.
+# Not part of bin/ci/all. Removes its images, container and folders.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+install=docs/install-bare-metal.md
+upgrade=docs/upgrading.md
+container=lanyard-bare-metal-check
+work=$(mktemp -d)
+
+tear_down() {
+    local status=$?
+    if (( status != 0 )) && docker container inspect "$container" >/dev/null 2>&1; then
+        echo "==> the services' logs" >&2
+        docker exec "$container" sh -c 'tail -n 40 /var/log/lanyard*.log' >&2 2>&1 || true
+    fi
+    docker rm --force "$container" >/dev/null 2>&1 || true
+    docker image rm ghcr.io/lanyardphp/server:0.0.1 ghcr.io/lanyardphp/server:0.0.2 >/dev/null 2>&1 || true
+    rm -rf "$work"
+    exit "$status"
+}
+trap tear_down EXIT
+
+fail() {
+    echo "bare-metal-check: $*" >&2
+    exit 1
+}
+
+# A guide's block, run as written by root in the container, in the folder the
+# tarballs were downloaded to, with $version set as the guide sets it.
+run() { # <guide> <block> <version>
+    echo "==> $(basename "$1"): $2 ($3)" >&2
+    docker exec --workdir /root --env version="$3" "$container" bash -euo pipefail -c "$(bin/ci/guide-block "$1" "$2")"
+}
+
+# A unit file the guide says to save, with the site's address in place of the
+# guide's host name.
+save_unit() { # <path>
+    bin/ci/guide-block "$install" "$1" | sed 's/^Environment=SERVER_NAME=.*/Environment=SERVER_NAME=:8080/' >"$work/unit"
+    docker cp --quiet "$work/unit" "$container:$1"
+}
+
+# What a reader writes in /srv/lanyard/shared/.env: <name>=<value>.
+set_env() { # <name> <value>
+    docker exec "$container" sh -c 'grep -v "^$1=" "$0" >"$0.next" || true
+        printf "%s=%s\n" "$1" "$2" >>"$0.next"
+        cat "$0.next" >"$0" && rm "$0.next"' /srv/lanyard/shared/.env "$1" "$2"
+}
+
+wait_for_ready() {
+    local tries=0
+    until [[ $(curl -s -o /dev/null -w '%{http_code}' "$url/ready") == 200 ]]; do
+        (( ++tries < 60 )) || fail '/ready never answered 200'
+        sleep 2
+    done
+}
+
+# The Content-Security-Policy of a release's documents, from its tarball.
+release_policy() { # <version>
+    tar -xzOf "$work/$1/lanyard-server-$1.tar.gz" "lanyard-server-$1/web/.output/csp.json" |
+        php -r 'echo json_decode(stream_get_contents(STDIN), true)["headers"]["Content-Security-Policy"];'
+}
+
+served_policy() {
+    curl -fsS -o /dev/null -D - "$url/" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p'
+}
+
+echo '==> two releases'
+bin/release/build 0.0.1 "$work/0.0.1"
+copy=$work/copy/server
+mkdir -p "$copy"
+git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | tar -xf - -C "$copy"
+ln -s "$(bin/ci/monorepo-path)" "$work/copy/lanyard-dev"
+echo '# A second build' >>"$copy/web/public/robots.txt"
+"$copy/bin/release/build" 0.0.2 "$work/0.0.2"
+[[ $(release_policy 0.0.1) != "$(release_policy 0.0.2)" ]] || fail "both builds' pages carry the same hashes, so the upgrade's reload would go untested"
+
+echo '==> a server of its own'
+base=$(sed -n 's/^FROM \(.*\) AS base$/\1/p' Dockerfile)
+[[ -n $base ]] || fail 'no base stage in the Dockerfile'
+docker run --detach --init --name "$container" --publish 127.0.0.1::8080 "$base" sleep infinity >/dev/null
+url=http://$(docker port "$container" 8080/tcp | head -1)
+for version in 0.0.1 0.0.2; do
+    docker cp --quiet "$work/$version/lanyard-server-$version.tar.gz" "$container:/root/"
+done
+cat >"$work/systemctl" <<'EOF'
+#!/usr/bin/env bash
+# systemctl for a container without systemd: starts, stops and reloads the
+# units in /etc/systemd/system as systemd would, as their User, in their
+# WorkingDirectory, with their Environment lines and nothing else of root's.
+set -euo pipefail
+action=$1
+shift
+if [[ $action == enable && ${1:-} == --now ]]; then
+    action=start
+    shift
+fi
+
+setting() { # <unit> <key>
+    sed -n "s/^$2=//p" "/etc/systemd/system/$1.service"
+}
+
+as_unit() { # <unit> <command>
+    local user directory environment
+    user=$(setting "$1" User)
+    directory=$(setting "$1" WorkingDirectory)
+    mapfile -t environment < <(setting "$1" Environment)
+    cd "${directory:-/}"
+    exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+        HOME="$(getent passwd "$user" | cut -d: -f6)" USER="$user" "${environment[@]}" \
+        setpriv --reuid="$user" --regid="$user" --init-groups sh -c "exec $2"
+}
+
+start() { # <unit>
+    (as_unit "$1" "$(setting "$1" ExecStart)") >>"/var/log/$1.log" 2>&1 &
+    echo $! >"/run/$1.pid"
+}
+
+stop() { # <unit>
+    local pid
+    pid=$(cat "/run/$1.pid")
+    kill "$pid"
+    while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+}
+
+for unit in "$@"; do
+    unit=${unit%.service}
+    case $action in
+        start) start "$unit" ;;
+        stop) stop "$unit" ;;
+        restart) stop "$unit" && start "$unit" ;;
+        reload) (as_unit "$unit" "$(setting "$unit" ExecReload)") ;;
+        *) echo "systemctl: this stand-in can't $action" >&2 && exit 1 ;;
+    esac
+done
+EOF
+chmod 755 "$work/systemctl"
+docker cp --quiet "$work/systemctl" "$container:/usr/local/bin/systemctl"
+docker exec "$container" mkdir -p /etc/systemd/system
+
+echo '==> install-bare-metal.md, 0.0.1'
+run "$install" unpack 0.0.1
+run "$install" link 0.0.1
+secrets=$(run "$install" secrets 0.0.1)
+while read -r line; do
+    [[ $line == DB_PASSWORD=* ]] || set_env "${line%%=*}" "${line#*=}"
+done <<<"$secrets"
+set_env APP_URL http://localhost
+set_env DB_CONNECTION sqlite
+set_env DB_DATABASE /srv/lanyard/shared/database.sqlite
+set_env CACHE_STORE file
+set_env MAIL_MAILER log
+docker exec "$container" runuser -u lanyard -- touch /srv/lanyard/shared/database.sqlite
+run "$install" migrate 0.0.1
+for unit in lanyard lanyard-worker lanyard-scheduler; do
+    save_unit "/etc/systemd/system/$unit.service"
+done
+run "$install" start 0.0.1
+wait_for_ready
+[[ $(served_policy) == "$(release_policy 0.0.1)" ]] || fail "/ doesn't carry 0.0.1's policy: $(served_policy)"
+echo '/ready answers 200, and / carries the build'\''s policy'
+
+echo '==> upgrading.md, to 0.0.2'
+run "$upgrade" unpack 0.0.2
+run "$upgrade" switch 0.0.2
+[[ $(served_policy) == "$(release_policy 0.0.2)" ]] || fail "/ doesn't carry 0.0.2's policy after the upgrade: $(served_policy)"
+scheduler_folder=$(docker exec --user lanyard "$container" sh -c 'readlink "/proc/$(cat /run/lanyard-scheduler.pid)/cwd"')
+[[ $scheduler_folder == /srv/lanyard/releases/0.0.2/api ]] || fail "the scheduler runs in $scheduler_folder after the upgrade"
+docker exec "$container" mv /srv/lanyard/releases/0.0.1 /srv/lanyard/0.0.1-moved
+wait_for_ready
+echo "/ carries 0.0.2's policy, and /ready answers 200 without 0.0.1's folder"
+RELEASE_UPGRADE_URL=$url npx playwright test -c playwright.release.config.ts

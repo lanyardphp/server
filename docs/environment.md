@@ -34,3 +34,23 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads thes
 | `OCTANE_STATE_FILE` | where Octane keeps its server's state | `storage/logs/octane-server-state.json` |
 | `OCTANE_ROADRUNNER_COMMAND` | RoadRunner's worker command | `vendor/bin/roadrunner-worker` |
 | `OCTANE_ROADRUNNER_HTTP_MIDDLEWARE` | RoadRunner's HTTP middleware | `static` |
+
+## In production
+
+The values a production server runs with. The root `.env.example` has most of them, for `compose.yaml` ([install-docker.md](install-docker.md)) and, with the changes [install-bare-metal.md](install-bare-metal.md) lists, for a server of its own.
+
+| Variable | In production |
+|---|---|
+| `APP_ENV`, `APP_DEBUG` | `production` and `false`, which `compose.yaml` sets whatever `.env` says. Under `local` the server shows its mail previews and demo links, may send the session cookie without `Secure`, and trusts any proxy |
+| `APP_URL` | the site's `https://` address, which is also the issuer apps see |
+| `APP_KEY` | required: `base64:` and 32 random bytes |
+| `LANYARD_SECRETS` | required, as above |
+| `DB_CONNECTION`, `DB_*` | `pgsql`, PostgreSQL 18 |
+| `CACHE_STORE`, `REDIS_HOST` | `redis`, on Valkey (or Redis) with no `maxmemory` and an append-only file: Keyring keeps its rate limits and risk locks in the cache. Nothing clears it on a deploy (no `cache:clear` or `optimize:clear`) |
+| `SESSION_DRIVER`, `QUEUE_CONNECTION` | `database` |
+| `MAIL_MAILER`, `MAIL_*` | `smtp`, with a `MAIL_FROM_ADDRESS`: no mail goes out without one |
+| `LOG_CHANNEL` | `stderr`: the containers' output, or the journal under systemd |
+| `KEYRING_SUPPORT_CONTACT` | your own address or page, which the security emails name |
+| `TRUSTED_PROXIES` | the load balancer's addresses, only when one sits in front |
+| `SESSION_SECURE_COOKIE` | unset, so the cookie is `Secure` and `__Host-` |
+| `LANYARD_VERSION`, `SERVER_NAME`, `HTTP_PORT`, `HTTPS_PORT` | read by `compose.yaml` and Caddy, not the app: the release to run, the host name Caddy serves and gets a certificate for, and the host's ports |

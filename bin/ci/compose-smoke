@@ -4,23 +4,29 @@
 # lanyard-smoke-dev), so an install or a development setup on this machine is
 # left alone.
 #
-# compose.yaml runs as an install does: the image is built here and tagged as
-# release 0.0.0-smoke, never pulled (--pull never), and compose.yaml runs from
-# a folder holding only itself and a .env made from .env.example, with new
-# secrets, SERVER_NAME=localhost and free ports on 127.0.0.1 (Valet may hold
-# 80 and 443). It checks that `docker compose config` refuses to run without
-# each required value, waits for /ready, checks the app's user and the
-# cache's persistence, runs tests/e2e/compose-smoke.spec.ts against it
-# (headers, discovery, the session cookie, errors, the paths only development
-# serves, and an invited admin's first sign in), then restarts it and checks
-# that the JWKS still has the same keys.
+# compose.yaml runs as an install does, with docs/install-docker.md's commands
+# as written (bin/ci/guide-block): the image is built here and tagged as
+# release 0.0.0-smoke, never pulled, and the guide's download is swapped for
+# this checkout's compose.yaml and an env.example naming that release, in a
+# folder of their own. .env gets the secrets the guide's commands make,
+# SERVER_NAME=localhost and free ports on 127.0.0.1 (Valet may hold 80 and
+# 443). It checks that `docker compose config` refuses to run without each
+# required value, starts it as the guide does, waits for /ready, checks the
+# app's user and the cache's persistence, runs tests/e2e/compose-smoke.spec.ts
+# against it (headers, discovery, the session cookie, errors, the paths only
+# development serves, and invited admins' first sign in, one with the guide's
+# commands), then restarts it and checks that the JWKS still has the same
+# keys, and again once the guide's backup is restored. Every block of the
+# guide is one it, or the spec, runs.
 #
 # compose.dev.yaml runs this checkout through nuxt dev: /ready, the Nuxt app's
 # document, /api/session and Vite's client for hot reload.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-image=ghcr.io/lanyardphp/server:0.0.0-smoke
+version=0.0.0-smoke
+image=ghcr.io/lanyardphp/server:$version
+guide=docs/install-docker.md
 required=(LANYARD_VERSION APP_KEY APP_URL LANYARD_SECRETS SERVER_NAME DB_PASSWORD)
 # Compose takes the shell's variables over .env's.
 unset "${required[@]}" HTTP_PORT HTTPS_PORT COMPOSE_FILE COMPOSE_PROJECT_NAME
@@ -64,31 +70,47 @@ wait_for() { # <url> <ca>
     done
 }
 
+# A block of the guide, as written, in the install's folder; <sed> edits it
+# as a reader would (their file names).
+run_guide() { # <block> [<sed>]
+    local block
+    block=$(bin/ci/guide-block "$guide" "$1" | sed "${2:-}")
+    echo "==> install-docker.md: $1" >&2
+    (cd "$install" && bash -euo pipefail -c "$block")
+}
+
 jwks_kids() {
     curl -fsS --cacert "$install/ca.crt" "$url/oauth/jwks" |
         php -r 'echo implode(" ", array_column(json_decode(stream_get_contents(STDIN), true)["keys"], "kid"));'
 }
 
-echo '==> compose.yaml'
+echo '==> compose.yaml, as install-docker.md installs it'
+names=$(sed -n 's/^<!-- check: \(.*\) -->$/\1/p' "$guide" | sort | tr '\n' ' ')
+[[ $names == 'admin-invite admin-role backup download env logs restore start ' ]] || fail "install-docker.md's blocks are $names, not the ones this and the spec run"
+unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$guide")
+[[ -z $unnamed ]] || fail "install-docker.md has commands nothing runs: $unnamed"
 docker build --quiet --build-context monorepo="$(bin/ci/monorepo-path)" --tag "$image" . >/dev/null
 
+# The guide's download, swapped for the files a release holds.
 cp compose.yaml "$install/compose.yaml"
-cp .env.example "$install/.env"
-export COMPOSE_FILE=$install/compose.yaml COMPOSE_PROJECT_NAME=lanyard-smoke
+sed "s/^LANYARD_VERSION=\$/LANYARD_VERSION=$version/" .env.example >"$install/env.example"
+export version COMPOSE_FILE=$install/compose.yaml COMPOSE_PROJECT_NAME=lanyard-smoke
+secrets=$(run_guide env)
+[[ $(cut -d= -f1 <<<"$secrets" | tr '\n' ' ') == 'APP_KEY LANYARD_SECRETS DB_PASSWORD ' ]] || fail "the guide's commands made $secrets"
+while read -r line; do
+    set_env "${line%%=*}" "${line#*=}"
+done <<<"$secrets"
 http_port=$(free_port)
 https_port=$(free_port)
 url=https://localhost:$https_port
-set_env LANYARD_VERSION 0.0.0-smoke
 set_env SERVER_NAME localhost
 set_env APP_URL "$url"
 set_env HTTP_PORT "127.0.0.1:$http_port"
 set_env HTTPS_PORT "127.0.0.1:$https_port"
-set_env APP_KEY "base64:$(openssl rand -base64 32)"
-set_env LANYARD_SECRETS "1:$(openssl rand -base64 32)"
-set_env DB_PASSWORD "$(openssl rand -hex 24)"
 # The spec reads the address check's link from the log.
 set_env MAIL_MAILER log
 set_env MAIL_FROM_ADDRESS lanyard@example.com
+set_env KEYRING_SUPPORT_CONTACT https://example.com/help
 
 cp "$install/.env" "$install/.env.whole"
 for name in "${required[@]}"; do
@@ -103,7 +125,7 @@ mv "$install/.env.whole" "$install/.env"
 docker compose config --quiet
 
 docker compose pull --quiet db cache
-docker compose up --detach --wait --wait-timeout 300 --pull never
+run_guide start
 docker compose exec -T app cat /data/caddy/pki/authorities/local/root.crt >"$install/ca.crt"
 wait_for "$url/ready" "$install/ca.crt"
 echo "/ready answers"
@@ -124,6 +146,15 @@ docker compose up --detach --wait --wait-timeout 300 --pull never
 wait_for "$url/ready" "$install/ca.crt"
 [[ $(jwks_kids) == "$kids" ]] || fail "the JWKS's keys changed on a restart: $kids, then $(jwks_kids)"
 echo "after a restart the JWKS has the same keys: $kids"
+
+run_guide logs >/dev/null
+run_guide backup
+dump=$(cd "$install" && ls lanyard-*.dump)
+[[ -s $install/$dump ]] || fail "the backup, $dump, is empty"
+run_guide restore "s/lanyard-[0-9-]*\.dump/$dump/"
+wait_for "$url/ready" "$install/ca.crt"
+[[ $(jwks_kids) == "$kids" ]] || fail "the JWKS's keys changed when the backup was restored: $kids, then $(jwks_kids)"
+echo "with $dump restored the JWKS has the same keys"
 docker compose down --volumes --timeout 5
 
 echo '==> compose.dev.yaml'

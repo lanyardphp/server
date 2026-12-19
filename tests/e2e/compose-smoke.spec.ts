@@ -22,6 +22,33 @@ function compose(...args: string[]): string {
     }
 }
 
+/** A block of commands in docs/install-docker.md, by its name. */
+function guideBlock(name: string): string {
+    return execFileSync(
+        'bin/ci/guide-block',
+        ['docs/install-docker.md', name],
+        {
+            encoding: 'utf8',
+        },
+    );
+}
+
+/** A block of docs/install-docker.md, run as written: its output. */
+function runGuide(name: string): string {
+    try {
+        return execFileSync(
+            'bash',
+            ['-euo', 'pipefail', '-c', guideBlock(name)],
+            {
+                encoding: 'utf8',
+            },
+        );
+    } catch (error) {
+        const { stdout, stderr } = error as { stdout: string; stderr: string };
+        throw new Error(`install-docker.md's ${name}:\n${stdout}${stderr}`);
+    }
+}
+
 function artisan(...args: string[]): string {
     return compose('exec', '-T', 'app', 'php', 'api/artisan', ...args);
 }
@@ -33,26 +60,39 @@ function documentHeaders(): Record<string, string> {
     ).headers;
 }
 
-/**
- * The link to check an address with, from the mail the log mailer wrote to
- * the containers' output. Mail may be sent after the response, or by the
- * worker, so this waits for it.
- */
-async function addressCheckLink(baseURL: string): Promise<string> {
+/** The links to check an address with in the mail the log mailer wrote. */
+function addressCheckLinks(baseURL: string): string[] {
     const pattern = new RegExp(
         `${baseURL}/api/email/verify/\\d+/\\w+\\?expires=\\d+&(?:amp;)?signature=\\w+`,
+        'g',
     );
+
+    return Array.from(
+        compose('logs', '--no-color', 'app', 'worker').matchAll(pattern),
+        ([link]) => link.replaceAll('&amp;', '&'),
+    );
+}
+
+/**
+ * The link to check an address with, from the mail the log mailer wrote to
+ * the containers' output, leaving out the links of mail sent before. Mail may
+ * be sent after the response, or by the worker, so this waits for it.
+ */
+async function addressCheckLink(
+    baseURL: string,
+    sentBefore: string[] = [],
+): Promise<string> {
     let link = '';
 
     await expect(() => {
         link =
-            compose('logs', '--no-color', 'app', 'worker').match(
-                pattern,
-            )?.[0] ?? '';
+            addressCheckLinks(baseURL).find(
+                (sent) => !sentBefore.includes(sent),
+            ) ?? '';
         expect(link).not.toBe('');
     }).toPass();
 
-    return link.replaceAll('&amp;', '&');
+    return link;
 }
 
 async function signIn(
@@ -174,4 +214,39 @@ test('an invited admin makes an account, checks the address, signs in and is gra
     expect(artisan('lanyard:admin', 'grant', email, 'owner')).toContain(
         `"${email}" may now take owner over everything.`,
     );
+});
+
+test("the first admin, made with install-docker.md's commands as written", async ({
+    page,
+    baseURL,
+}) => {
+    const email = /invite (\S+)/.exec(guideBlock('admin-invite'))?.[1];
+    expect(email).toBeDefined();
+    const password = randomUUID();
+    const sentBefore = addressCheckLinks(baseURL!);
+
+    const invitation = runGuide('admin-invite').match(/^https:\S+/m)?.[0];
+    expect(invitation).toBeDefined();
+
+    await page.goto(invitation!);
+    await page.getByLabel('Name').fill('First Admin');
+    await page.getByLabel('Work email').fill(email!);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Confirm password').fill(password);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(
+        page.getByText(
+            "Thanks for registering. We've emailed that address with what to do next.",
+        ),
+    ).toBeVisible();
+
+    await page.goto(await addressCheckLink(baseURL!, sentBefore));
+    await signIn(page, email!, password);
+    await expect(
+        page.getByText('Add a second factor to carry on'),
+    ).toBeVisible();
+
+    const role = runGuide('admin-role');
+    expect(role).toContain(`"${email}" may now take owner over everything.`);
+    expect(role).toContain(`"${email}" is an owner until`);
 });
