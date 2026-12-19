@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Support\DemoLocator;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -18,6 +20,13 @@ use Tests\TestCase;
 class LocationsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
+
+        parent::tearDown();
+    }
 
     public function test_keyring_locator_picks_the_locator()
     {
@@ -74,8 +83,10 @@ class LocationsTest extends TestCase
     {
         config(['keyring.devices.locator' => HeaderLocator::class]);
         $user = User::factory()->create();
+        // Keyring reads the headers only from a request through a trusted proxy.
+        TrustProxies::at('10.0.0.5');
 
-        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'], [
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->post(route('login.store'), ['email' => $user->email, 'password' => 'password'], [
             'CF-IPCountry' => 'NL',
             'CF-IPCity' => 'Amsterdam',
         ]);

@@ -24,7 +24,7 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads thes
 | `CSP_ENFORCE` | the Inertia shell's Content Security Policy is enforced (`Content-Security-Policy`) rather than only reported (`Content-Security-Policy-Report-Only`): `true`, `1`, `yes` or `on`; anything else is off | `false` |
 | `CSP_REPORT_URI` | where browsers send that policy's violation reports (`report-uri`); sent only from pages with no route parameters and no query string, so a one-time token in a URL never reaches it | none |
 | `KEYRING_SUPPORT_CONTACT` | where people reach you about their account (a URL or an email address), named in the security emails | `support@example.com` |
-| `KEYRING_LOCATOR` | where sign ins come from, for the device list and the location risk signals: `cloudflare` (only when every request comes through Cloudflare) or `demo` (a "Pretend to be in" picker, only under `APP_ENV` `local` or `testing`) | nothing located |
+| `KEYRING_LOCATOR` | where sign ins come from, for the device list and the location risk signals: `cloudflare` (only when every request comes through Cloudflare, whose ranges `TRUSTED_PROXIES` names: the headers are read from a trusted proxy alone) or `demo` (a "Pretend to be in" picker, only under `APP_ENV` `local` or `testing`) | nothing located |
 | `KEYRING_REVEAL_TAKEN` | registration says when an address is taken and signs new users in straight away, which lets anyone check who has an account | `false` |
 | `BREACHED_PASSWORD_CHECK` | Have I Been Pwned: `true` checks new passwords everywhere and every password sign in, `false` never | Keyring's default: new passwords, in production |
 | `BREACHED_PASSWORD_REFUSE_UNCHECKED` | a new password is refused while that service can't be reached | `false` |

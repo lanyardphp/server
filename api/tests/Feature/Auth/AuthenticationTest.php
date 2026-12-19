@@ -154,7 +154,7 @@ class AuthenticationTest extends TestCase
         $key = new VirtualAuthenticator(origin: config('app.url'));
 
         $this->actingAs($user)->withAssurance(Assurance::AAL1);
-        $options = $this->postJson(route('keyring.authenticators.store', 'passkey'))->json('enrollment.options');
+        $options = $this->postJson(route('keyring.authenticators.store', 'passkey'), ['password' => 'password'])->json('enrollment.options');
         $this->postJson(route('keyring.authenticators.confirm', 'passkey'), ['credential' => $key->register($options)])->assertOk();
         $this->post(route('logout'));
 

@@ -119,7 +119,7 @@ class SecurityKeyAttestationTest extends TestCase
     private function creationOptions(string $factor): array
     {
         return $this->actingAs($this->user)->withAssurance(Assurance::AAL2)
-            ->postJson(route('keyring.authenticators.store', $factor))
+            ->postJson(route('keyring.authenticators.store', $factor), ['password' => 'password'])
             ->assertOk()
             ->json('enrollment.options');
     }

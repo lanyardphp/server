@@ -47,7 +47,9 @@ class AppServiceProvider extends ServiceProvider
             throw new RuntimeException('TRUSTED_PROXIES='.implode(',', $catchAll).' trusts every hop, so the visitor chooses the address they are counted under. Name the proxy instead (its addresses or CIDR ranges, comma-separated), or REMOTE_ADDR when exactly one proxy hop sits in front and the app cannot be reached except through it; a catch-all is only for APP_ENV=local.');
         }
 
-        TrustProxies::at($proxies === ['*'] || $proxies === ['**'] ? $proxies[0] : $proxies);
+        // Laravel reads "*" and "**" as the peer that connected (13.45 on),
+        // so the catch-all is spelled out as every address.
+        TrustProxies::at($proxies === ['*'] || $proxies === ['**'] ? ['0.0.0.0/0', '::/0'] : $proxies);
     }
 
     /**

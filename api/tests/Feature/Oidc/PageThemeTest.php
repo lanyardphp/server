@@ -51,6 +51,8 @@ class PageThemeTest extends OidcTestCase
         File::ensureDirectoryExists("{$public}/build");
         File::put("{$public}/build/fonts-manifest.json", (string) json_encode(['version' => 1, 'style' => ['inline' => $fontFace], 'families' => ['geist' => []], 'preloads' => []]));
         $this->app->usePublicPath($public);
+        // withoutVite() fakes the fonts too, from Laravel 13.46.
+        $this->withVite();
 
         try {
             $response = $this->signedIn()->get('/oauth/logout')->assertOk();

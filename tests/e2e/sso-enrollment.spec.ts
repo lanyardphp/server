@@ -61,6 +61,9 @@ test('signing in from app A without a second factor carries on to app A once one
 
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Authenticator app' }).click();
+    const password = page.getByRole('dialog', { name: 'Enter your password' });
+    await password.getByLabel('Password').fill(DEMO.password);
+    await password.getByRole('button', { name: 'Continue' }).click();
 
     const dialog = page.getByRole('dialog');
     const secret = (await dialog.locator('code').textContent())?.trim() ?? '';

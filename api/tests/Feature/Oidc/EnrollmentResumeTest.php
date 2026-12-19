@@ -67,7 +67,7 @@ class EnrollmentResumeTest extends OidcTestCase
         $this->addAuthenticatorApp()->assertJsonStructure(['continue']);
 
         $key = new VirtualAuthenticator(origin: config('app.url'));
-        $options = $this->postJson(route('keyring.authenticators.store', 'passkey'))->json('enrollment.options');
+        $options = $this->postJson(route('keyring.authenticators.store', 'passkey'), ['password' => 'password'])->json('enrollment.options');
 
         $this->postJson(route('keyring.authenticators.confirm', 'passkey'), ['credential' => $key->register($options)])
             ->assertOk()
@@ -110,7 +110,7 @@ class EnrollmentResumeTest extends OidcTestCase
         $this->get($link)->assertRedirect(self::APP_INVITE);
 
         $key = new VirtualAuthenticator(origin: config('app.url'));
-        $options = $this->postJson(route('keyring.authenticators.store', 'passkey'))->json('enrollment.options');
+        $options = $this->postJson(route('keyring.authenticators.store', 'passkey'), ['password' => 'password'])->json('enrollment.options');
 
         $this->postJson(route('keyring.authenticators.confirm', 'passkey'), ['credential' => $key->register($options)])
             ->assertOk()
@@ -141,7 +141,7 @@ class EnrollmentResumeTest extends OidcTestCase
         $this->assertAuthenticatedAs($newcomer);
 
         $this->get(route('dashboard'), self::NAVIGATION)->assertRedirect('/settings/security');
-        $continue = $this->addAuthenticatorApp()->assertOk()->json('continue');
+        $continue = $this->addAuthenticatorApp('a-long-new-passphrase')->assertOk()->json('continue');
 
         $this->assertSameUrl($link, $continue);
         $this->get($continue)->assertRedirect(self::APP_INVITE);
@@ -191,10 +191,10 @@ class EnrollmentResumeTest extends OidcTestCase
      * The starter takes a code only in its own 30 seconds, so the clock
      * stands still: a code made at the end of a step would fail in the next.
      */
-    private function addAuthenticatorApp(): TestResponse
+    private function addAuthenticatorApp(string $password = 'password'): TestResponse
     {
         $this->freezeSecond();
-        $secret = $this->postJson(route('keyring.authenticators.store', 'totp'))->assertOk()->json('enrollment.secret');
+        $secret = $this->postJson(route('keyring.authenticators.store', 'totp'), ['password' => $password])->assertOk()->json('enrollment.secret');
 
         return $this->postJson(route('keyring.authenticators.confirm', 'totp'), ['code' => $this->totpCode($secret)]);
     }

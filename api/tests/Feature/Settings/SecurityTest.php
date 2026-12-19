@@ -158,15 +158,15 @@ class SecurityTest extends TestCase
     }
 
     /**
-     * Changing sign-in methods takes the strongest proof the account has.
-     * With a security key that's the key: a password and an authenticator
-     * app's code aren't enough.
+     * Changing sign-in methods takes the strongest proof the account counts
+     * on, which is what it has had for a week. With a security key that's
+     * the key: a password and an authenticator app's code aren't enough.
      */
     public function test_someone_with_a_security_key_has_to_use_it_to_reach_the_security_page()
     {
         $user = User::factory()->create();
-        $totp = Authenticator::factory()->totp()->default()->for($user, 'authenticatable')->create();
-        $key = Authenticator::factory()->securityKey()->for($user, 'authenticatable')->create(['name' => 'YubiKey']);
+        $totp = Authenticator::factory()->totp()->default()->for($user, 'authenticatable')->create(['created_at' => now()->subMonth()]);
+        $key = Authenticator::factory()->securityKey()->for($user, 'authenticatable')->create(['name' => 'YubiKey', 'created_at' => now()->subMonth()]);
 
         $this->actingAs($user)->verifiedWith($totp)
             ->get(route('security.edit'))
@@ -183,6 +183,21 @@ class SecurityTest extends TestCase
         $this->deleteJson(route('keyring.authenticators.destroy', $totp))->assertStatus(423);
 
         $this->actingAs($user)->verifiedWith($key)
+            ->get(route('security.edit'))
+            ->assertOk();
+    }
+
+    /**
+     * A key added this week may be whoever got in's own, so it doesn't
+     * raise what changing sign-in methods takes until it's a week old.
+     */
+    public function test_a_security_key_added_this_week_doesnt_raise_what_the_security_page_takes()
+    {
+        $user = User::factory()->create();
+        $totp = Authenticator::factory()->totp()->default()->for($user, 'authenticatable')->create(['created_at' => now()->subMonth()]);
+        Authenticator::factory()->securityKey()->for($user, 'authenticatable')->create(['name' => 'YubiKey']);
+
+        $this->actingAs($user)->verifiedWith($totp)
             ->get(route('security.edit'))
             ->assertOk();
     }
