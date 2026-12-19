@@ -7,8 +7,8 @@
 # for them, so composer install and npm ci (here, in api/ and in web/) come
 # before this. Last the Nuxt app in web/: its types (nuxi typecheck, which
 # runs vue-tsc), its vp check (web/vite.config.ts), Vitest and the build,
-# after which web/scripts/csp.ts writes the build's script hashes into the
-# web server's headers.
+# after which web/scripts/csp.ts writes the build's script and style hashes
+# into the web server's headers.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 npm run types:check

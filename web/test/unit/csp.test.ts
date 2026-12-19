@@ -13,7 +13,7 @@ import { writeServerConfigs } from '../../scripts/csp.ts';
 const policy =
     "default-src 'self'; " +
     "script-src 'self' 'sha256-9t9kOTpBXQ6UK6UoTUcY2ezm5KT7oB5pbv8ZFsTUBAU=' 'sha256-NLsF158hwB4cVlqsPS6P/wZoHw6fhD93dpSHcZZxMu8=' 'sha256-URrTy+Il/Nz0lHojVUx275hWqAWhkSF0VsHbUM4/6Hw='; " +
-    "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+    "style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; " +
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 let output: string;
@@ -81,6 +81,25 @@ test('nginx gets the same headers on every response, HSTS included', () => {
             'add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;',
             '',
         ].join('\n'),
+    );
+});
+
+// Styles run only by their sha256, never 'unsafe-inline': each <style> a
+// page holds, and each the app adds while it runs, which no page holds
+// (Nuxt UI's colours), so the build hands those in.
+test('styles are allowed by hash alone, from the pages and from what the app adds while it runs', () => {
+    writeFileSync(
+        join(output, 'public/index.html'),
+        '<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body></body></html>',
+    );
+
+    writeServerConfigs(join(output, 'public'), [
+        ':root{--ui-color-primary-500:green}',
+        'body{margin:0}',
+    ]);
+
+    expect(readFileSync(join(output, 'csp.caddy'), 'utf8')).toContain(
+        "; style-src 'self' 'sha256-CDdNBLOAZUb+Dbx9lGWATdmYTb+wCOKs/VyB8IduetY=' 'sha256-IAdwN3biDCQ3brrgp1m8kBEsPQYyqfREKOEfeoREopc='; font-src",
     );
 });
 
