@@ -15,6 +15,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
 use Keyring\Facades\Keyring;
@@ -161,14 +162,14 @@ class KeyringServiceProvider extends ServiceProvider
 
             return $client === null ? null : ($client->metadataDocumentHost() ?? $client->name);
         };
-        Keyring::page('challenge', fn (array $props) => Inertia::render('auth/challenge', [...$props, 'app' => $app()]));
-        Keyring::page('confirm', fn (array $props) => Inertia::render('auth/challenge', [...$props, 'app' => $app()]));
+        Keyring::page('challenge', fn (array $props) => $this->page('challenge', 'auth/challenge', [...$props, 'app' => $app()]));
+        Keyring::page('confirm', fn (array $props) => $this->page('confirm', 'auth/challenge', [...$props, 'app' => $app()]));
 
         // Signing in for an authorize request with a login_hint starts with
         // that email address filled in (OIDC Core 3.1.2.1). The page says
         // how to get an account: by invitation only, unless anyone or an
         // allowed domain may register.
-        Keyring::page('login', fn (array $props) => Inertia::render('auth/login', [
+        Keyring::page('login', fn (array $props) => $this->page('login', 'auth/login', [
             ...$props,
             'email' => app(AuthenticationRequests::class)->loginHintFor(request()),
             'app' => $app(),
@@ -178,7 +179,7 @@ class KeyringServiceProvider extends ServiceProvider
         // Registering takes an invitation unless config/registration.php says
         // otherwise (CreateNewUser checks it), so the page says what it
         // takes instead of showing a form that can't work.
-        Keyring::page('register', fn (array $props) => Inertia::render('auth/register', [
+        Keyring::page('register', fn (array $props) => $this->page('register', 'auth/register', [
             ...$props,
             'registration' => app(WhoMayRegister::class)->forPage(request()),
         ]));
@@ -188,6 +189,22 @@ class KeyringServiceProvider extends ServiceProvider
         // Keyring's own settings, which lanyard/keyring fills in: see its
         // README, "Configuration"
         // (https://github.com/lanyardphp/lanyard/blob/main/packages/keyring/README.md).
+    }
+
+    /**
+     * One of Keyring's pages with this app's props added: for the Nuxt
+     * app's JSON request, in Keyring's own shape, which its useChallenge()
+     * loads; for anything else, the React page.
+     *
+     * @param  array<string, mixed>  $props
+     */
+    protected function page(string $name, string $component, array $props): mixed
+    {
+        $request = request();
+
+        return $request->expectsJson() && ! $request->hasHeader('X-Inertia')
+            ? new JsonResponse(['page' => $name, 'props' => $props])
+            : Inertia::render($component, $props);
     }
 
     /**

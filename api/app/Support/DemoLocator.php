@@ -68,6 +68,27 @@ class DemoLocator implements LocatesIps
         return self::allowed() && config('keyring.devices.locator') === self::class;
     }
 
+    /**
+     * What the login page's picker shows: where this browser is and the
+     * places to pick from, or null without the picker.
+     *
+     * @return array{current: string, places: array<string, array{city: string, country: string}>}|null
+     */
+    public static function picker(Request $request): ?array
+    {
+        if (! self::enabled()) {
+            return null;
+        }
+
+        return [
+            'current' => self::current($request),
+            'places' => array_map(fn (array $place) => [
+                'city' => $place['city'],
+                'country' => $place['country'],
+            ], self::PLACES),
+        ];
+    }
+
     public static function allowed(): bool
     {
         return app()->environment(self::ENVIRONMENTS);

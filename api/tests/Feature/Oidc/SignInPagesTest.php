@@ -24,6 +24,27 @@ class SignInPagesTest extends OidcTestCase
         $this->get(route('keyring.login.challenge'))->assertInertia(fn (Assert $page) => $page->component('auth/challenge')->where('purpose', 'login')->where('app', 'App A'));
     }
 
+    /**
+     * The Nuxt app asks for the pages as JSON: Keyring's page name and
+     * props, with this app's own beside them.
+     */
+    public function test_the_nuxt_app_gets_both_steps_in_keyrings_shape_with_the_app_and_the_hint()
+    {
+        $this->get($this->authorizeUrl(['login_hint' => 'alice@example.test']))->assertRedirect(route('login'));
+        $this->getJson(route('login'))->assertOk()
+            ->assertJsonPath('page', 'login')
+            ->assertJsonPath('props.canResetPassword', true)
+            ->assertJsonPath('props.app', 'App A')
+            ->assertJsonPath('props.email', 'alice@example.test')
+            ->assertJsonPath('props.registration', ['open' => false, 'invited' => false, 'domains' => []]);
+
+        $this->post(route('login'), ['email' => 'alice@example.test', 'password' => 'password'])->assertRedirect(route('keyring.login.challenge'));
+        $this->getJson(route('keyring.login.challenge'))->assertOk()
+            ->assertJsonPath('page', 'challenge')
+            ->assertJsonPath('props.purpose', 'login')
+            ->assertJsonPath('props.app', 'App A');
+    }
+
     public function test_signing_in_from_anywhere_else_names_no_app()
     {
         $this->get('/dashboard')->assertRedirect(route('login'));
@@ -55,6 +76,18 @@ class SignInPagesTest extends OidcTestCase
             ->assertRedirect(route('keyring.confirm.challenge'));
 
         $this->get(route('keyring.confirm.challenge'))->assertInertia(fn (Assert $page) => $page->component('auth/challenge')->where('purpose', 'confirm')->where('app', 'App A'));
+    }
+
+    public function test_the_nuxt_app_gets_the_recent_check_in_keyrings_shape_with_the_app()
+    {
+        $this->signedIn()->freshAt(now()->subMinutes(10))
+            ->get($this->authorizeUrl(['max_age' => '60']))
+            ->assertRedirect(route('keyring.confirm.challenge'));
+
+        $this->getJson(route('keyring.confirm.challenge'))->assertOk()
+            ->assertJsonPath('page', 'confirm')
+            ->assertJsonPath('props.purpose', 'confirm')
+            ->assertJsonPath('props.app', 'App A');
     }
 
     public function test_confirming_for_the_security_page_names_no_app()

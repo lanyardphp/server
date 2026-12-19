@@ -19,9 +19,15 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
-        // Readiness for a load balancer, beside /up's liveness: outside the
-        // web group (no session) and not throttled.
-        then: fn () => Route::get('ready', [Readiness::class, 'response'])->name('ready'),
+        then: function () {
+            // Readiness for a load balancer, beside /up's liveness: outside
+            // the web group (no session) and not throttled.
+            Route::get('ready', [Readiness::class, 'response'])->name('ready');
+
+            // The Nuxt app's API keeps the web group's session and CSRF
+            // check, which withRouting(api:)'s stateless group would drop.
+            Route::middleware('web')->prefix('api')->group(base_path('routes/api.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);

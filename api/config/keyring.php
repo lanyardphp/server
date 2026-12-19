@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\RefusePasswordRemoval;
+use App\Http\Middleware\SendPageLoadsToTheApp;
 use App\Support\DemoLocator;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
@@ -32,12 +33,14 @@ return [
     | Route Middleware
     |--------------------------------------------------------------------------
     |
-    | Keyring's own, and RefusePasswordRemoval: nothing here offers removing
-    | the password, so its route answers 404.
+    | Keyring's own, RefusePasswordRemoval (nothing here offers removing the
+    | password, so its route answers 404) and SendPageLoadsToTheApp: under
+    | a prefix, a page load of one of Keyring's routes goes to the Nuxt
+    | app's page at the same path without it.
     |
     */
 
-    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class],
+    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class, SendPageLoadsToTheApp::class],
 
     /*
     |--------------------------------------------------------------------------
@@ -100,9 +103,11 @@ return [
     'enrollment_url' => '/settings/security',
 
     // The pages anyone can open stay open to them meanwhile, and so do the
-    // local-only links into each state of the app (example:links), and
-    // signing out from a relying party (OIDC RP-initiated logout).
-    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout'],
+    // local-only links into each state of the app (example:links), signing
+    // out from a relying party (OIDC RP-initiated logout, its question's
+    // answer included) and what every page of the Nuxt app reads first
+    // (routes/api.php).
+    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended'],
 
     /*
     |--------------------------------------------------------------------------
@@ -130,6 +135,11 @@ return [
     */
 
     'password_change_url' => '/settings/security',
+
+    // As for enrollment: what's open outside the account stays open, and so
+    // does what every page of the Nuxt app reads first. Signing out from a
+    // relying party, its question's answer included, still signs them out.
+    'password_change_except' => ['well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended'],
 
     /*
     |--------------------------------------------------------------------------

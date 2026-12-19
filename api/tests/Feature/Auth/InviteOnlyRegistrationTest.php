@@ -40,6 +40,14 @@ class InviteOnlyRegistrationTest extends TestCase
             ->where('registration', ['open' => false, 'invited' => false, 'domains' => []]));
     }
 
+    /** As the Nuxt app asks for it: Keyring's page name and props, with this app's own beside them. */
+    public function test_the_nuxt_app_gets_the_page_in_keyrings_shape_with_what_registering_takes()
+    {
+        $this->getJson(route('register'))->assertOk()
+            ->assertJsonPath('page', 'register')
+            ->assertJsonPath('props.registration', ['open' => false, 'invited' => false, 'domains' => []]);
+    }
+
     public function test_posting_the_form_without_an_invitation_makes_no_account()
     {
         $this->register('someone@example.com')->assertSessionHasErrors(['email' => self::REFUSED]);
