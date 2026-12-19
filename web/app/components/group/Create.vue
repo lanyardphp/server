@@ -28,7 +28,7 @@ async function create() {
                 <div class="grid gap-2">
                     <label
                         for="new-display-name"
-                        class="text-[13px] font-medium text-ink/80"
+                        class="text-[13px] leading-none font-medium text-ink/80"
                     >
                         Display name
                     </label>
@@ -57,7 +57,7 @@ async function create() {
                 <div class="grid gap-2">
                     <label
                         for="new-name"
-                        class="text-[13px] font-medium text-ink/80"
+                        class="text-[13px] leading-none font-medium text-ink/80"
                     >
                         Name
                     </label>

@@ -61,7 +61,7 @@ async function remove(member: GroupMember) {
             <div class="grid gap-1.5">
                 <label
                     for="member-email"
-                    class="text-[13px] font-medium text-ink/80"
+                    class="text-[13px] leading-none font-medium text-ink/80"
                 >
                     Email
                 </label>

@@ -25,7 +25,7 @@ async function rename() {
             <div class="grid gap-2">
                 <label
                     for="display_name"
-                    class="text-[13px] font-medium text-ink/80"
+                    class="text-[13px] leading-none font-medium text-ink/80"
                 >
                     Display name
                 </label>

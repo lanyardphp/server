@@ -37,7 +37,10 @@ async function save() {
         @submit.prevent="save"
     >
         <div class="grid gap-2">
-            <label for="min_acr" class="text-[13px] font-medium text-ink/80">
+            <label
+                for="min_acr"
+                class="text-[13px] leading-none font-medium text-ink/80"
+            >
                 Minimum level
             </label>
             <NativeSelect

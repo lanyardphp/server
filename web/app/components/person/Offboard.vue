@@ -51,7 +51,7 @@ async function offboard() {
                     <div class="grid gap-2">
                         <label
                             for="offboard-reason"
-                            class="text-[13px] font-medium text-ink/80"
+                            class="text-[13px] leading-none font-medium text-ink/80"
                         >
                             Reason
                         </label>
