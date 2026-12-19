@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# A release of the server for this machine's architecture, as the release
+# workflow (.github/workflows/release.yml) makes one on a vX.Y.Z tag:
+#
+#   bin/release/build <version> <folder>
+#
+# Builds the image (Dockerfile) from this checkout and the monorepo beside it
+# (bin/ci/monorepo-path), tagged ghcr.io/lanyardphp/server:<version> and never
+# pushed, and writes the release's assets into <folder>, which must be empty
+# or new:
+# - lanyard-server-<version>.tar.gz: the image's /app (api/ with its vendor,
+#   web/.output and docker/) and .env.example, in lanyard-server-<version>/,
+#   owned by root. bin/release/files lists what it holds. The build stops if
+#   it holds an env file other than that example, one of this repo's tests,
+#   node_modules, a SQLite database, a log or Valet's driver.
+# - compose.yaml, and env.example: .env.example with the release in
+#   LANYARD_VERSION, which compose.yaml's image tag reads. Not .env.example:
+#   GitHub renames an asset whose name starts with a dot.
+# - SHA256SUMS of those three.
+# bin/ci/release-check runs it and checks the result.
+set -euo pipefail
+
+usage='usage: bin/release/build <version, such as 1.2.3> <folder>'
+version=${1:?$usage}
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "$usage" >&2
+    exit 64
+fi
+mkdir -p "${2:?$usage}"
+folder=$(cd "$2" && pwd)
+if [[ -n $(ls -A "$folder") ]]; then
+    echo "$folder isn't empty" >&2
+    exit 73
+fi
+cd "$(dirname "$0")/../.."
+
+image=ghcr.io/lanyardphp/server:$version
+top=lanyard-server-$version
+stage=$(mktemp -d)
+tarball=$stage/$top.tar.gz
+container=
+clean_up() {
+    [[ -z $container ]] || docker rm "$container" >/dev/null
+    rm -rf "$stage"
+}
+trap clean_up EXIT
+
+fail() {
+    echo "bin/release/build: $*" >&2
+    exit 1
+}
+
+# Whatever builder is in use, the image lands in Docker's own store, where
+# docker create finds it.
+docker build --load --build-context monorepo="$(bin/ci/monorepo-path)" --tag "$image" .
+
+container=$(docker create "$image")
+docker cp --quiet "$container:/app" "$stage/$top"
+sed "s/^LANYARD_VERSION=\$/LANYARD_VERSION=$version/" .env.example >"$stage/$top/.env.example"
+grep -qx "LANYARD_VERSION=$version" "$stage/$top/.env.example" || fail '.env.example has no empty LANYARD_VERSION= line to fill in'
+
+if [[ $(tar --version) == *'GNU tar'* ]]; then
+    owned_by_root=(--owner=0 --group=0 --numeric-owner)
+else # bsdtar, on macOS, which also leaves out extended attributes and Apple's metadata
+    owned_by_root=(--uid 0 --gid 0 --uname root --gname root --no-xattrs --no-mac-metadata)
+fi
+COPYFILE_DISABLE=1 tar "${owned_by_root[@]}" -czf "$tarball" -C "$stage" "$top"
+
+# Tests are looked for outside api/vendor: what a package ships there is the
+# package's, and some ship helpers for their users' tests (Symfony's Test/).
+entries=$(tar -tzf "$tarball" | grep -vx -e "$top/.env.example" -e "$top/api/storage/logs/.gitignore")
+forbidden=$(
+    grep -E -e '/\.env[^/]*$' -e '/node_modules(/|$)' -e '\.sqlite[^/]*$' -e "^$top/api/storage/logs/." -e '/LocalValetDriver\.php$' <<<"$entries"
+    grep -v "^$top/api/vendor/" <<<"$entries" | grep -E -e '/tests?/' -e '\.(test|spec)\.[cm]?[jt]s$' -e 'Test\.php$' -e '/phpunit\.xml' || true
+)
+[[ -z $forbidden ]] || fail "the tarball holds what a release never ships:"$'\n'"$forbidden"
+
+mv "$tarball" "$folder/"
+cp compose.yaml "$folder/compose.yaml"
+cp "$stage/$top/.env.example" "$folder/env.example"
+(cd "$folder" && sha256sum "$top.tar.gz" compose.yaml env.example >SHA256SUMS)
+
+echo "Release $version in $folder (the image is $image, not pushed):"
+cat "$folder/SHA256SUMS"

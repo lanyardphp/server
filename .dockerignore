@@ -1,5 +1,6 @@
-# An allow-list: the image's build reads only what the Dockerfile copies, so
-# what a working tree holds beside it never reaches the image.
+# Made by bin/release/files, which lists what a release holds. An allow-list:
+# the image's build reads only what the Dockerfile copies, so what a working
+# tree holds beside it never reaches the image.
 *
 !api/app
 !api/artisan

@@ -1,0 +1,83 @@
+# A release on each vX.Y.Z tag: the image on GHCR (ghcr.io/lanyardphp/server,
+# tagged X.Y.Z and X.Y, for linux/amd64 and linux/arm64) and a GitHub Release
+# holding the tarball for servers without Docker, compose.yaml, env.example
+# (the production .env.example, naming the release) and SHA256SUMS over the
+# three. bin/release/build makes the assets, as bin/ci/release-check builds
+# and checks them locally. Lanyard's packages come from the monorepo at the
+# tag .github/monorepo-ref names, until they're on Packagist. This repo is
+# checked out at server/ and the monorepo beside it, as in ci.yml.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # -o pipefail as well as -e.
+    shell: bash
+    working-directory: server
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # The glob above also matches v1.2.3-rc1 and the like.
+      - id: version
+        name: The version, from a vX.Y.Z tag
+        working-directory: .
+        run: |
+          if [[ ! $GITHUB_REF_NAME =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+            echo "::error::$GITHUB_REF_NAME isn't a vX.Y.Z tag."
+            exit 1
+          fi
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "minor=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: server
+          persist-credentials: false
+      - uses: ./server/.github/actions/monorepo
+        with:
+          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
+          tag: true
+      # Before the multi-platform builder is set up, on Docker's own.
+      - name: The assets, and the image for this runner (not pushed)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bin/release/build "$VERSION" "$RUNNER_TEMP/release"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The source label links the package to this repository on GHCR.
+      - name: The image for amd64 and arm64, pushed
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          MINOR: ${{ steps.version.outputs.minor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          docker buildx build --push --platform linux/amd64,linux/arm64 \
+            --build-context monorepo="$(bin/ci/monorepo-path)" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.version="$VERSION" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --tag "ghcr.io/lanyardphp/server:$VERSION" \
+            --tag "ghcr.io/lanyardphp/server:$MINOR" \
+            .
+      - name: The GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "$RUNNER_TEMP"/release/*

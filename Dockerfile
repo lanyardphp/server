@@ -46,8 +46,9 @@ RUN composer dump-autoload --no-dev --optimize --working-dir=api \
 
 # The Nuxt app's build, and beside it the headers its pages need, for Caddy
 # and for nginx (web/scripts/csp.ts). nuxt.config.ts takes Keyring's browser
-# helpers from the Composer package.
-FROM mirror.gcr.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS web
+# helpers from the Composer package. Static files, the same on every
+# platform, so a multi-platform build makes them once, natively.
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS web
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN npm ci --no-audit --no-fund
