@@ -530,7 +530,7 @@ describe('the profile page', () => {
         const page = await mountInApp(() => h(Profile), '/settings/profile');
 
         expect(page.text()).toContain(
-            'Your current address needs to confirm too.',
+            'Changing to new@example.test. Waiting for the new address to confirm. Your current address needs to confirm too.',
         );
         await page
             .findAll('button')

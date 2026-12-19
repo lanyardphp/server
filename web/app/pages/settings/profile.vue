@@ -51,6 +51,18 @@ async function cancelChange() {
     }
 }
 
+// Where the change stands, after the new address.
+const pendingNote = computed(() => {
+    const pending = page.value?.pendingEmail;
+    const newAddress = pending?.confirmed
+        ? 'The new address is confirmed.'
+        : 'Waiting for the new address to confirm.';
+
+    return pending?.needsCurrentConfirmation
+        ? `${newAddress} Your current address needs to confirm too.`
+        : newAddress;
+});
+
 async function resendVerification() {
     const answer = await call('POST', '/api/email/verification-notification');
 
@@ -151,19 +163,7 @@ async function resendVerification() {
                             <span class="font-medium">{{
                                 page.pendingEmail.email
                             }}</span
-                            >.
-                            {{
-                                page.pendingEmail.confirmed
-                                    ? 'The new address is confirmed.'
-                                    : 'Waiting for the new address to confirm.'
-                            }}
-                            <template
-                                v-if="
-                                    page.pendingEmail.needsCurrentConfirmation
-                                "
-                            >
-                                Your current address needs to confirm too.
-                            </template>
+                            >. {{ pendingNote }}
                         </p>
                         <UButton
                             color="neutral"
