@@ -60,6 +60,11 @@ export default defineNuxtConfig({
         mode: 'svg',
         clientBundle: { scan: { globInclude: ['app/**/*.{vue,ts}'] } },
     },
+    // "/" and "/index.html" both prerender into index.html, at the same
+    // time, and a shorter write over a longer one left the end of the
+    // longer after </html>. Every page is the same document, so the shell
+    // that "/index.html" writes is enough.
+    nitro: { prerender: { ignore: [(route) => route === '/'] } },
     typescript: {
         // Keyring's aliased source is checked with the app, under the
         // settings it ships with: strict, but without this, which Nuxt adds.
