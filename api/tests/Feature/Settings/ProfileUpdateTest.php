@@ -55,7 +55,9 @@ class ProfileUpdateTest extends TestCase
      * Whoever holds a session may have the codes an authenticator app shows,
      * so even one the account has had for a month isn't proof enough: the
      * old address has to confirm as well. Only an established key that signs
-     * the change spares it.
+     * the change spares it (Keyring's UPGRADE.md, from 0.8.1 to 0.8.2: "Email
+     * changes always need the current address unless signed by an
+     * established key").
      */
     public function test_an_established_authenticator_app_no_longer_skips_the_old_address_confirmation()
     {
@@ -134,6 +136,7 @@ class ProfileUpdateTest extends TestCase
             ->post(route('keyring.email.store'), ['email' => 'new@example.com'])
             ->assertSessionHas('status', 'email-change-requested');
 
+        // Its app doesn't spare the old address (Keyring 0.8.2, as above).
         Notification::assertSentOnDemand(EmailChangeNotice::class, fn (EmailChangeNotice $notice) => $notice->confirmUrl !== null);
 
         // Established, so adding another method takes no password, which an
