@@ -4,11 +4,12 @@ import type { SignedInUser } from '~/types/api';
 /**
  * A person's own pages: whose sign-in this is, their pages (the open one
  * underlined in Signal Blue), the theme switch and their menu, above the
- * page. On a phone the links take a row of their own.
+ * page. On a phone the links take a row of their own. The name and the
+ * menu wait for the session; the page stays where it is meanwhile.
  */
 const { tenant, user } = defineProps<{
     tenant: string;
-    user: SignedInUser;
+    user: SignedInUser | null;
 }>();
 
 // Security's data is never prefetched: the page may ask for a fresh
@@ -28,7 +29,7 @@ const route = useRoute();
             class="flex flex-wrap items-center gap-x-7 border-b border-hairline px-4 sm:px-6"
         >
             <div class="flex h-16 items-center">
-                <TenantMark :name="tenant" />
+                <TenantMark v-if="tenant" :name="tenant" />
             </div>
             <nav
                 aria-label="Account"
@@ -49,7 +50,7 @@ const route = useRoute();
             </nav>
             <div class="ml-auto flex h-16 items-center gap-3">
                 <ThemeSwitch />
-                <UserMenu :user="user" />
+                <UserMenu v-if="user" :user="user" />
             </div>
         </header>
         <main class="flex flex-1 flex-col">

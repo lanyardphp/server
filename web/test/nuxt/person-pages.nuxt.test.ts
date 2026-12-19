@@ -737,6 +737,23 @@ describe('the security page', () => {
 });
 
 describe('a person’s own pages', () => {
+    test('load once on a full load, while the header fills in around them', async () => {
+        answering({ 'GET /api/dashboard': [200, dashboard] });
+
+        const app = await mountSuspended(App, {
+            route: '/dashboard',
+            attachTo: document.body,
+        });
+        await flushPromises();
+
+        expect(sentTo('GET')).toEqual(['/api/session', '/api/dashboard']);
+        expect(document.querySelector('header')?.textContent).toContain(
+            'Ada Lovelace',
+        );
+
+        app.unmount();
+    });
+
     test('keep their header from one to the next, and what’s focused in it', async () => {
         answering({
             'GET /api/settings/profile': [
