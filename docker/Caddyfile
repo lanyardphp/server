@@ -4,7 +4,9 @@
 # HTTPS; tests/e2e/serve.sh uses http://localhost:<port>), LANYARD_ROOT the
 # folder holding api/, web/ and docker/, and CADDY_SERVER_EXTRA_DIRECTIVES
 # goes in the site as written (the SSO suite's certificate, as
-# tls /ca/server.crt /ca/server.key).
+# tls /ca/server.crt /ca/server.key). LANYARD_WEB names the snippet in caddy/
+# that serves the Nuxt app: spa, its build, unless compose.dev.yaml sets
+# nuxt-dev.
 {
 	skip_install_trust
 	{$CADDY_GLOBAL_OPTIONS}
@@ -29,6 +31,6 @@
 
 	handle {
 		root * {$LANYARD_ROOT:/app}/web/.output/public
-		import caddy/spa
+		import caddy/{$LANYARD_WEB:spa}
 	}
 }

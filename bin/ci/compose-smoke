@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# compose.yaml and compose.dev.yaml, each started from nothing, checked and
+# removed with its volumes, in projects of their own (lanyard-smoke and
+# lanyard-smoke-dev), so an install or a development setup on this machine is
+# left alone.
+#
+# compose.yaml runs as an install does: the image is built here and tagged as
+# release 0.0.0-smoke, never pulled (--pull never), and compose.yaml runs from
+# a folder holding only itself and a .env made from .env.example, with new
+# secrets, SERVER_NAME=localhost and free ports on 127.0.0.1 (Valet may hold
+# 80 and 443). It checks that `docker compose config` refuses to run without
+# each required value, waits for /ready, checks the app's user and the
+# cache's persistence, runs tests/e2e/compose-smoke.spec.ts against it
+# (headers, discovery, the session cookie, errors, the paths only development
+# serves, and an invited admin's first sign in), then restarts it and checks
+# that the JWKS still has the same keys.
+#
+# compose.dev.yaml runs this checkout through nuxt dev: /ready, the Nuxt app's
+# document, /api/session and Vite's client for hot reload.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+image=ghcr.io/lanyardphp/server:0.0.0-smoke
+required=(LANYARD_VERSION APP_KEY APP_URL LANYARD_SECRETS SERVER_NAME DB_PASSWORD)
+# Compose takes the shell's variables over .env's.
+unset "${required[@]}" HTTP_PORT HTTPS_PORT COMPOSE_FILE COMPOSE_PROJECT_NAME
+
+install=$(mktemp -d)
+tear_down() {
+    local status=$?
+    if (( status != 0 )); then
+        docker compose --project-name lanyard-smoke --file "$install/compose.yaml" logs --no-color --tail=80 >&2 || true
+        docker compose --project-name lanyard-smoke-dev --file compose.dev.yaml logs --no-color --tail=80 >&2 || true
+    fi
+    docker compose --project-name lanyard-smoke --file "$install/compose.yaml" down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+    docker compose --project-name lanyard-smoke-dev --file compose.dev.yaml down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+    docker image rm "$image" >/dev/null 2>&1 || true
+    rm -rf "$install"
+    exit "$status"
+}
+trap tear_down EXIT
+
+fail() {
+    echo "compose-smoke: $*" >&2
+    exit 1
+}
+
+free_port() {
+    php -r 'echo explode(":", stream_socket_get_name(stream_socket_server("tcp://127.0.0.1:0"), false))[1];'
+}
+
+set_env() { # <name> <value>: the install's .env line for it
+    grep -v "^$1=" "$install/.env" >"$install/.env.next" || true
+    printf '%s=%s\n' "$1" "$2" >>"$install/.env.next"
+    mv "$install/.env.next" "$install/.env"
+}
+
+# Waits for <url>'s answer, trusting Caddy's local certificate authority in <ca>.
+wait_for() { # <url> <ca>
+    local tries=0
+    until curl -fs -o /dev/null --cacert "$2" "$1"; do
+        (( ++tries < 60 )) || fail "no answer from $1"
+        sleep 2
+    done
+}
+
+jwks_kids() {
+    curl -fsS --cacert "$install/ca.crt" "$url/oauth/jwks" |
+        php -r 'echo implode(" ", array_column(json_decode(stream_get_contents(STDIN), true)["keys"], "kid"));'
+}
+
+echo '==> compose.yaml'
+docker build --quiet --build-context monorepo="$(bin/ci/monorepo-path)" --tag "$image" . >/dev/null
+
+cp compose.yaml "$install/compose.yaml"
+cp .env.example "$install/.env"
+export COMPOSE_FILE=$install/compose.yaml COMPOSE_PROJECT_NAME=lanyard-smoke
+http_port=$(free_port)
+https_port=$(free_port)
+url=https://localhost:$https_port
+set_env LANYARD_VERSION 0.0.0-smoke
+set_env SERVER_NAME localhost
+set_env APP_URL "$url"
+set_env HTTP_PORT "127.0.0.1:$http_port"
+set_env HTTPS_PORT "127.0.0.1:$https_port"
+set_env APP_KEY "base64:$(openssl rand -base64 32)"
+set_env LANYARD_SECRETS "1:$(openssl rand -base64 32)"
+set_env DB_PASSWORD "$(openssl rand -hex 24)"
+# The spec reads the address check's link from the log.
+set_env MAIL_MAILER log
+set_env MAIL_FROM_ADDRESS lanyard@example.com
+
+cp "$install/.env" "$install/.env.whole"
+for name in "${required[@]}"; do
+    grep -v "^$name=" "$install/.env.whole" >"$install/.env"
+    if docker compose config --quiet 2>"$install/refused"; then
+        fail "docker compose config ran without $name"
+    fi
+    grep -q "required variable $name is missing" "$install/refused" || fail "docker compose config failed without $name, but not for it: $(cat "$install/refused")"
+    echo "refused without $name"
+done
+mv "$install/.env.whole" "$install/.env"
+docker compose config --quiet
+
+docker compose pull --quiet db cache
+docker compose up --detach --wait --wait-timeout 300 --pull never
+docker compose exec -T app cat /data/caddy/pki/authorities/local/root.crt >"$install/ca.crt"
+wait_for "$url/ready" "$install/ca.crt"
+echo "/ready answers"
+
+app_uid=$(docker compose exec -T app awk '/^Uid:/ { print $2 }' /proc/1/status)
+[[ $app_uid != 0 ]] || fail "the app's process runs as root"
+echo "the app's process runs as UID $app_uid"
+[[ $(docker compose exec -T cache valkey-cli CONFIG GET appendonly | tail -1) == yes ]] || fail 'the cache keeps no append-only file'
+[[ $(docker compose exec -T cache valkey-cli CONFIG GET maxmemory | tail -1) == 0 ]] || fail 'the cache has a maxmemory, so it may evict'
+echo 'the cache keeps its append-only file and sets no maxmemory'
+
+COMPOSE_SMOKE_URL=$url npx playwright test -c playwright.compose.config.ts
+
+kids=$(jwks_kids)
+[[ -n $kids ]] || fail 'the JWKS has no keys'
+docker compose down --timeout 5
+docker compose up --detach --wait --wait-timeout 300 --pull never
+wait_for "$url/ready" "$install/ca.crt"
+[[ $(jwks_kids) == "$kids" ]] || fail "the JWKS's keys changed on a restart: $kids, then $(jwks_kids)"
+echo "after a restart the JWKS has the same keys: $kids"
+docker compose down --volumes --timeout 5
+
+echo '==> compose.dev.yaml'
+export COMPOSE_FILE=compose.dev.yaml COMPOSE_PROJECT_NAME=lanyard-smoke-dev
+HTTPS_PORT=$(free_port)
+export HTTPS_PORT
+dev_url=https://localhost:$HTTPS_PORT
+docker compose build --quiet
+docker compose up --detach --wait --wait-timeout 600
+docker compose exec -T app cat /data/caddy/pki/authorities/local/root.crt >"$install/dev-ca.crt"
+wait_for "$dev_url/ready" "$install/dev-ca.crt"
+echo "/ready answers"
+document=$(curl -fsS --cacert "$install/dev-ca.crt" "$dev_url/")
+[[ $document == *'id="__nuxt"'* && $document == *'/_nuxt/@vite/client'* ]] || fail "/ isn't nuxt dev's document: $document"
+echo "/ is nuxt dev's document"
+session=$(curl -fsS --cacert "$install/dev-ca.crt" "$dev_url/api/session")
+[[ $session == *'"user":null'* ]] || fail "/api/session doesn't answer a guest: $session"
+echo "/api/session answers a guest"
+client=$(curl -fsS --cacert "$install/dev-ca.crt" "$dev_url/_nuxt/@vite/client")
+[[ $client == *createHotContext* ]] || fail "Vite's client for hot reload isn't served"
+echo "Vite's client for hot reload is served"
