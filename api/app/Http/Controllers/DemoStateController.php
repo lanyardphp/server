@@ -62,16 +62,16 @@ class DemoStateController
         if ($state === 'reset') {
             Artisan::call('example:reset');
 
-            return $this->keyringPage('login');
+            return $this->appPage('login');
         }
 
         $twoFactor = fn () => User::query()->where('email', '2fa@keyring.test')->firstOrFail();
 
         return match ($state) {
-            'welcome' => to_route('home'),
-            'login' => $this->keyringPage('login'),
-            'register' => $this->keyringPage('register'),
-            'forgot-password' => $this->keyringPage('password.request'),
+            'welcome' => $this->appPage('home'),
+            'login' => $this->appPage('login'),
+            'register' => $this->appPage('register'),
+            'forgot-password' => $this->appPage('password.request'),
             'challenge-app' => $this->challenge($keyring, $attempts, $twoFactor(), Totp::KEY),
             'challenge-email' => $this->emailCode($keyring, $attempts),
             'challenge-recovery' => $this->challenge($keyring, $attempts, $twoFactor(), RecoveryCodes::KEY),
@@ -96,7 +96,7 @@ class DemoStateController
         $attempt->requirement = $requirement ?? $keyring->requirementFor($user, $attempt);
         $attempts->save($attempt);
 
-        return $this->keyringPage('keyring.login.challenge', ['factor' => $factor]);
+        return $this->appPage('keyring.login.challenge', ['factor' => $factor]);
     }
 
     /**
@@ -131,18 +131,18 @@ class DemoStateController
             $email ? $this->at(Verification::of($email), $at) : null,
         ])));
 
-        return to_route($route);
+        return $this->appPage($route);
     }
 
     /**
-     * One of Keyring's pages, which are the Nuxt app's: its route's path
-     * without Keyring's prefix.
+     * One of the Nuxt app's pages, by the route that serves its data under
+     * /api (Keyring's among them): that route's path without /api.
      *
      * @param  array<string, mixed>  $parameters
      */
-    protected function keyringPage(string $route, array $parameters = []): RedirectResponse
+    protected function appPage(string $route, array $parameters = []): RedirectResponse
     {
-        return redirect(Str::after(route($route, $parameters, absolute: false), '/'.config('keyring.prefix')));
+        return redirect(Str::after(route($route, $parameters, absolute: false), '/api') ?: '/');
     }
 
     protected function at(Verification $verification, int $at): Verification

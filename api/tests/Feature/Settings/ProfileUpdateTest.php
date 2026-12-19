@@ -20,7 +20,7 @@ class ProfileUpdateTest extends TestCase
     {
         $user = User::factory()->withSecondFactor()->create();
 
-        $this->actingAs($user)->get(route('profile.edit'))->assertOk();
+        $this->assertAppPage($this->actingAs($user)->getJson(route('profile.edit')), 'profile.edit');
     }
 
     public function test_the_name_can_be_updated_but_not_the_email()
@@ -28,9 +28,10 @@ class ProfileUpdateTest extends TestCase
         $user = User::factory()->withSecondFactor()->create(['email' => 'test@example.com']);
 
         $this->actingAs($user)
-            ->patch(route('profile.update'), ['name' => 'Test User', 'email' => 'other@example.com'])
+            ->patchJson(route('profile.update'), ['name' => 'Test User', 'email' => 'other@example.com'])
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('profile.edit'));
+            ->assertOk()
+            ->assertJsonPath('message', __('Profile updated.'));
 
         $user->refresh();
 
@@ -163,8 +164,8 @@ class ProfileUpdateTest extends TestCase
         Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
 
         $this->actingAs($user)->withAssurance(Assurance::AAL2)
-            ->delete(route('profile.destroy'))
-            ->assertRedirect('/');
+            ->deleteJson(route('profile.destroy'))
+            ->assertNoContent();
 
         $this->assertGuest();
         $this->assertNull($user->fresh());

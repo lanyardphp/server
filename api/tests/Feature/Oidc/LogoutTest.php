@@ -122,7 +122,7 @@ class LogoutTest extends OidcTestCase
         $this->post(route('logout'))->assertRedirect('/');
 
         $this->assertGuest();
-        $this->get('/dashboard')->assertRedirect('/login');
+        $this->get('/api/dashboard')->assertRedirect('/login');
         Http::assertSent(fn (HttpRequest $request) => $request->url() === 'http://a.test/backchannel');
         Http::assertSent(fn (HttpRequest $request) => $request->url() === 'http://b.test/backchannel' && $request['logout_token'] !== null);
     }

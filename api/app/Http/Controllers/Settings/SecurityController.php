@@ -4,10 +4,9 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Inertia\Inertia;
-use Inertia\Response;
 use Keyring\Contracts\Enrollable;
 use Keyring\Devices\DeviceManager;
 use Keyring\Facades\Keyring;
@@ -20,18 +19,21 @@ class SecurityController extends Controller
 {
     /**
      * Sign-in methods, devices, sessions and recent activity. Changes go
-     * straight to Keyring's routes (/user/authenticators, /user/devices,
-     * /user/sessions, /user/password).
+     * straight to Keyring's routes (/api/user/authenticators,
+     * /api/user/devices, /api/user/sessions, /api/user/password).
      *
      * This is also where Keyring sends people who have something to do
      * first: set up a second factor (keyring.enrollment_url) or choose a new
-     * password (keyring.password_change_url). The page says which.
+     * password (keyring.password_change_url). The page says which. Until the
+     * password changes, Keyring refuses listing or ending devices and
+     * sessions, so the page goes without them.
      */
-    public function edit(Request $request, DeviceManager $devices, Sessions $sessions, SessionAssurance $assurance): Response
+    public function edit(Request $request, DeviceManager $devices, Sessions $sessions, SessionAssurance $assurance): JsonResponse
     {
         $user = $request->user();
+        $mustChangePassword = Keyring::requiresPasswordChange($user);
 
-        return Inertia::render('settings/security', [
+        return response()->json([
             'authenticators' => $user->keyring->all()
                 ->reject(fn (Authenticator $authenticator) => $authenticator->isVirtual())
                 ->map(fn (Authenticator $authenticator) => [
@@ -43,13 +45,15 @@ class SecurityController extends Controller
                 ->filter(fn ($factor) => $factor instanceof Enrollable)
                 ->map(fn ($factor) => $factor->key())
                 ->values(),
-            'devices' => $devices->list($request, $user),
-            'sessions' => $sessions->list($request, $user),
+            ...$mustChangePassword ? [] : [
+                'devices' => $devices->list($request, $user),
+                'sessions' => $sessions->list($request, $user),
+            ],
             'activity' => self::activity($user),
             'assurance' => $assurance->level()->name,
             // Recovery codes and emailed codes don't count as one.
             'hasSecondFactor' => $user->keyring->hasSecondFactor(),
-            'mustChangePassword' => Keyring::requiresPasswordChange($user),
+            'mustChangePassword' => $mustChangePassword,
         ]);
     }
 

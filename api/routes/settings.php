@@ -4,9 +4,9 @@ use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth'])->group(function () {
-    Route::redirect('settings', '/settings/profile');
+// Settings, under /api with the rest of the Nuxt app's endpoints (routes/api.php).
 
+Route::middleware(['auth'])->group(function () {
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
 });
@@ -19,10 +19,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     });
 
-    Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
+    // The theme lives in a cookie the page sets itself: the endpoint only
+    // tells the page whether it may show.
+    Route::get('settings/appearance', fn () => response()->noContent())->name('appearance.edit');
 });
-
-Route::get('.well-known/passkey-endpoints', fn () => response()->json([
-    'enroll' => route('security.edit'),
-    'manage' => route('security.edit'),
-]))->name('well-known.passkeys');

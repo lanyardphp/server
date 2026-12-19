@@ -208,7 +208,7 @@ final class PeopleController extends Controller
             ['email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')]],
             ['email.unique' => ':input already has an account.'],
         )['email'];
-        $link = $invitations->link($email, route('dashboard'));
+        $link = $invitations->link($email, url(config()->string('keyring.home')));
 
         $events->dispatch(new PersonChanged(PersonChanged::INVITED, null, (string) $request->user()->getAuthIdentifier(), [
             'invitation' => substr(hash('sha256', $link), 0, 16),

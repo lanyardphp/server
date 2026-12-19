@@ -88,10 +88,13 @@ test('hovering Security in the person header fetches nothing ahead, it may ask f
     await signInWithTwoFactors(page, user);
     await page.clock.install();
 
+    // A pointer resting on a link asks for its page's data under /api.
     const prefetched: string[] = [];
     page.on('request', (request) => {
-        if (request.headers()['purpose'] === 'prefetch') {
-            prefetched.push(new URL(request.url()).pathname);
+        const path = new URL(request.url()).pathname;
+
+        if (path.startsWith('/api/')) {
+            prefetched.push(path);
         }
     });
     const nav = page.getByRole('navigation', { name: 'Account' });
@@ -102,15 +105,13 @@ test('hovering Security in the person header fetches nothing ahead, it may ask f
     // The other links still prefetch; Agents' request comes after any
     // Security one would have.
     const agentsPrefetch = page.waitForRequest(
-        (request) =>
-            request.headers()['purpose'] === 'prefetch' &&
-            new URL(request.url()).pathname === '/agents',
+        (request) => new URL(request.url()).pathname === '/api/agents',
     );
     await nav.getByRole('link', { name: 'Agents' }).hover();
     await page.clock.runFor(1000);
     await agentsPrefetch;
 
-    expect(prefetched).toEqual(['/agents']);
+    expect(prefetched).toEqual(['/api/agents']);
 });
 
 test('on a phone the person header keeps every link in reach without scrolling sideways', async ({

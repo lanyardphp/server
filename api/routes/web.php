@@ -1,18 +1,15 @@
 <?php
 
-use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoStateController;
-use App\Http\Controllers\WelcomeController;
-use App\Http\Controllers\YourAgentsController;
 use App\Support\EmailGallery;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', WelcomeController::class)->name('home');
-
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', DashboardController::class)->name('dashboard');
-    Route::get('agents', YourAgentsController::class)->name('agents');
-});
+// Where a password manager sends someone to add or manage a passkey: the
+// security page (W3C's Passkey Endpoints).
+Route::get('.well-known/passkey-endpoints', fn () => response()->json([
+    'enroll' => url(config('keyring.enrollment_url')),
+    'manage' => url(config('keyring.enrollment_url')),
+]))->name('well-known.passkeys');
 
 // While developing, see every email the app sends in the browser, with
 // sample content: /emails is a gallery of them, /emails/new_device shows one
@@ -45,5 +42,4 @@ if (app()->isLocal()) {
         ->name('emails.text');
 }
 
-require __DIR__.'/settings.php';
 require __DIR__.'/admin.php';

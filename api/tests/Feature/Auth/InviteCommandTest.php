@@ -57,7 +57,7 @@ class InviteCommandTest extends TestCase
     {
         parse_str((string) parse_url($this->invite('first@example.com'), PHP_URL_QUERY), $query);
 
-        $this->assertSame(route('dashboard'), $query['to']);
+        $this->assertSame(url('/dashboard'), $query['to']);
     }
 
     public function test_it_takes_an_email_address()

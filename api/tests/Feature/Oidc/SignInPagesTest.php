@@ -46,7 +46,7 @@ class SignInPagesTest extends OidcTestCase
 
     public function test_signing_in_from_anywhere_else_names_no_app()
     {
-        $this->get('/dashboard')->assertRedirect('/login');
+        $this->get('/api/dashboard')->assertRedirect('/login');
         $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.app', null);
     }
 

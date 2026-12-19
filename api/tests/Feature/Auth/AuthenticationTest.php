@@ -32,7 +32,7 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
     }
@@ -58,7 +58,7 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
 
         $this->post(route('keyring.login.verify', 'totp'), ['code' => app(Google2FA::class)->getCurrentOtp($totp->secret)])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
     }
@@ -81,7 +81,7 @@ class AuthenticationTest extends TestCase
             $this->assertGuest();
         }
 
-        $this->post(route('keyring.login.verify', 'totp'), ['code' => $codeFor(0)])->assertRedirect(route('dashboard', absolute: false));
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $codeFor(0)])->assertRedirect('/dashboard');
         $this->assertAuthenticatedAs($user);
 
         $this->post(route('logout'));
@@ -137,12 +137,12 @@ class AuthenticationTest extends TestCase
         });
 
         $this->post(route('keyring.login.verify', 'email-code'), ['code' => $code])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
         $this->assertSame(Assurance::AAL1, app(SessionAssurance::class)->level());
 
-        $this->get(route('dashboard'))->assertRedirect(route('security.edit', absolute: false));
+        $this->get(route('dashboard'))->assertRedirect('/settings/security');
     }
 
     public function test_users_can_sign_in_with_a_passkey_alone()
@@ -158,7 +158,7 @@ class AuthenticationTest extends TestCase
         $options = $this->getJson(route('keyring.login.options', 'passkey'))->json('options');
 
         $this->post(route('keyring.login.factor', 'passkey'), ['credential' => $key->assert($options)])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
     }

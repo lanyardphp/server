@@ -46,7 +46,7 @@ class EmailVerificationTest extends TestCase
         // so signing in goes home, the address verified.
         $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password'])
             ->assertJsonPath('status', 'authenticated')
-            ->assertJsonPath('redirect', route('dashboard'));
+            ->assertJsonPath('redirect', url('/dashboard'));
 
         Event::assertDispatched(Verified::class);
         $this->assertAuthenticatedAs($user);
@@ -101,7 +101,7 @@ class EmailVerificationTest extends TestCase
         $this->actingAs($user)->getJson($this->verificationLink($user))
             ->assertOk()
             ->assertJsonPath('status', 'email-verified')
-            ->assertJsonPath('redirect', route('dashboard'));
+            ->assertJsonPath('redirect', url('/dashboard'));
 
         Event::assertNotDispatched(Verified::class);
     }

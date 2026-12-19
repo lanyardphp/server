@@ -168,7 +168,7 @@ class HintsTest extends OidcTestCase
         $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.email', '');
 
         $this->flushSession();
-        $this->get('/dashboard?login_hint=alice@example.test')->assertRedirect('/login');
+        $this->get('/api/dashboard?login_hint=alice@example.test')->assertRedirect('/login');
         $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.email', '');
     }
 }

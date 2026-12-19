@@ -106,7 +106,11 @@ test('treats an emailed code as an extra step, not as a second factor', async ({
 
     // Added, with no recovery codes (there's no second factor to back up),
     // and the account still has to add a real one.
-    await expect(page.getByText('Sign-in method added.')).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Sign-in method added.'),
+    ).toBeVisible();
     await expect(
         page
             .getByRole('listitem')

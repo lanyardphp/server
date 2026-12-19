@@ -20,8 +20,8 @@ class ContentSecurityPolicyTest extends TestCase
 
     public function test_the_sign_in_page_reports_what_its_policy_would_block()
     {
-        // The sign-in page is the Nuxt app's now; the start page is still the shell's.
-        $response = $this->get('/')->assertOk();
+        // The sign-in page is the Nuxt app's now: a page the shell still renders.
+        $response = $this->get($this->shellPage())->assertOk();
 
         $policy = $response->headers->get('Content-Security-Policy-Report-Only');
         $this->assertSame(["frame-ancestors 'none'"], $response->headers->all('Content-Security-Policy'), 'Only reported until the host enforces it; DenyFraming\'s own policy is enforced already.');
@@ -41,7 +41,8 @@ class ContentSecurityPolicyTest extends TestCase
 
     public function test_every_response_gets_a_new_nonce()
     {
-        $nonce = fn () => $this->get('/')->headers->get('Content-Security-Policy-Report-Only');
+        $page = $this->shellPage();
+        $nonce = fn () => $this->get($page)->headers->get('Content-Security-Policy-Report-Only');
 
         $this->assertNotSame($nonce(), $nonce());
     }
@@ -50,7 +51,7 @@ class ContentSecurityPolicyTest extends TestCase
     {
         config(['app.content_security_policy' => ['enforce' => true, 'report_uri' => 'https://csp-reports.example/']]);
 
-        $response = $this->get('/')->assertOk();
+        $response = $this->get($this->shellPage())->assertOk();
 
         $this->assertFalse($response->headers->has('Content-Security-Policy-Report-Only'));
         $policies = $response->headers->all('Content-Security-Policy');
@@ -63,18 +64,19 @@ class ContentSecurityPolicyTest extends TestCase
     public function test_only_a_page_without_route_parameters_or_a_query_string_names_the_report_uri()
     {
         config(['app.content_security_policy.report_uri' => 'https://csp-reports.example/']);
-        Route::middleware('web')->get('/a-later-page/{anything}', fn () => Inertia::render('welcome'));
+        Route::middleware('web')->get('/a-later-page/{anything}', fn () => Inertia::render('admin/home'));
+        $shellPage = $this->shellPage();
 
-        $this->assertStringContainsString('report-uri https://csp-reports.example/', (string) $this->get('/')->headers->get('Content-Security-Policy-Report-Only'));
+        $this->assertStringContainsString('report-uri https://csp-reports.example/', (string) $this->get($shellPage)->headers->get('Content-Security-Policy-Report-Only'));
 
         // Keyring's pages (a password reset, an email verification) are the
         // Nuxt app's now, whose policy has no report-uri: the same URLs on a
         // page the shell still renders.
         $pages = [
             'a password reset (its token)' => fn () => $this->get('/a-later-page/a-token?email=nora%40example.com'),
-            'any signed URL' => fn () => $this->get('/?signature=a-signature'),
-            'a token in the query string' => fn () => $this->get('/?token=a-token'),
-            'any query string' => fn () => $this->get('/?code=a-code'),
+            'any signed URL' => fn () => $this->get("{$shellPage}?signature=a-signature"),
+            'a token in the query string' => fn () => $this->get("{$shellPage}?token=a-token"),
+            'any query string' => fn () => $this->get("{$shellPage}?code=a-code"),
             'a route parameter of any name' => fn () => $this->get('/a-later-page/a-token'),
             'an email verification (its hash, signed)' => fn () => $this->get('/a-later-page/a-hash?expires=1766140200&signature=a-signature'),
         ];
@@ -90,12 +92,13 @@ class ContentSecurityPolicyTest extends TestCase
     public function test_an_inertia_visit_to_a_page_that_sends_no_reports_loads_it_in_full()
     {
         config(['app.content_security_policy.report_uri' => 'https://csp-reports.example/']);
-        Route::middleware('web')->get('/a-later-page/{anything}', fn () => Inertia::render('welcome'));
+        Route::middleware('web')->get('/a-later-page/{anything}', fn () => Inertia::render('admin/home'));
+        $shellPage = $this->shellPage();
         $reset = url('/a-later-page/a-token?email=nora%40example.com');
 
         $this->inertiaVisit($reset)->assertStatus(409)->assertHeader('X-Inertia-Location', $reset);
-        $this->inertiaVisit(url('/?code=a-code'))->assertStatus(409);
-        $this->inertiaVisit(url('/'))->assertOk()->assertHeader('X-Inertia', 'true');
+        $this->inertiaVisit(url("{$shellPage}?code=a-code"))->assertStatus(409);
+        $this->inertiaVisit(url($shellPage))->assertOk()->assertHeader('X-Inertia', 'true');
 
         config(['app.content_security_policy.report_uri' => null]);
         $this->inertiaVisit($reset)->assertOk()->assertHeader('X-Inertia', 'true');
@@ -133,7 +136,7 @@ class ContentSecurityPolicyTest extends TestCase
         config(['app.asset_url' => 'https://cdn.example/assets']);
 
         try {
-            $policy = (string) $this->get('/')->assertOk()->headers->get('Content-Security-Policy-Report-Only');
+            $policy = (string) $this->get($this->shellPage())->assertOk()->headers->get('Content-Security-Policy-Report-Only');
         } finally {
             unlink($hot);
         }
@@ -145,7 +148,7 @@ class ContentSecurityPolicyTest extends TestCase
 
     public function test_only_the_shell_gets_it()
     {
-        $inertiaVisit = $this->inertiaVisit(url('/'))->assertOk();
+        $inertiaVisit = $this->inertiaVisit(url($this->shellPage()))->assertOk();
         $this->assertFalse($inertiaVisit->headers->has('Content-Security-Policy-Report-Only'), 'A later visit\'s JSON is no page.');
 
         $lanyardPage = $this->get('/oauth/logout?post_logout_redirect_uri=https://evil.test/');

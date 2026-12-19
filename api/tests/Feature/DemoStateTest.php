@@ -68,15 +68,15 @@ class DemoStateTest extends TestCase
     {
         $this->get($this->link('security'));
         $this->assertAuthenticatedAs(User::query()->where('email', '2fa@keyring.test')->sole());
-        $this->get('/settings/security')->assertOk();
+        $this->get('/api/settings/security')->assertOk();
 
         // Proved an hour ago, so changing how they sign in asks again.
         $this->get($this->link('confirm'));
-        $this->get('/settings/security')->assertRedirect('/api/confirm');
+        $this->get('/api/settings/security')->assertRedirect('/api/confirm');
 
         $this->get($this->link('add-two-factor'));
         $this->assertAuthenticatedAs(User::query()->where('email', 'demo@keyring.test')->sole());
-        $this->get('/dashboard')->assertRedirect('/settings/security');
+        $this->get('/api/dashboard')->assertRedirect('/settings/security');
     }
 
     public function test_a_link_needs_its_signature()

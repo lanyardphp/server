@@ -7,8 +7,7 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Database\Seeders\DatabaseSeeder;
-use Inertia\Inertia;
-use Inertia\Response;
+use Illuminate\Http\JsonResponse;
 use PragmaRX\Google2FA\Google2FA;
 
 class WelcomeController extends Controller
@@ -18,16 +17,16 @@ class WelcomeController extends Controller
      * in with. The two-factor account's secret comes as a QR code too, so
      * an authenticator app can scan it instead of having it typed in.
      */
-    public function __invoke(Google2FA $google2fa): Response
+    public function __invoke(Google2FA $google2fa): JsonResponse
     {
         if (! app()->environment(DatabaseSeeder::ENVIRONMENTS)) {
-            return Inertia::render('welcome');
+            return response()->json((object) []);
         }
 
         $url = $google2fa->getQRCodeUrl(config('app.name'), '2fa@keyring.test', DatabaseSeeder::TOTP_SECRET);
         $svg = new Writer(new ImageRenderer(new RendererStyle(144, 0), new SvgImageBackEnd))->writeString($url);
 
-        return Inertia::render('welcome', [
+        return response()->json([
             'demoAccounts' => [
                 'password' => 'password',
                 'totpSecret' => DatabaseSeeder::TOTP_SECRET,

@@ -1,19 +1,20 @@
-import { Head } from '@inertiajs/react';
-import ThemeSwitch from '@/components/theme-switch';
-import {
-    InsetCard,
-    InsetCardBody,
-    InsetCardDescription,
-    InsetCardHeader,
-    InsetCardTitle,
-} from '@/components/ui/inset-card';
+<script setup lang="ts">
+useHead({ title: 'Appearance settings' });
 
-export default function Appearance() {
-    return (
-        <>
-            <Head title="Appearance settings" />
+const session = await useSession();
+// Nothing to show from the server, but the page is for someone signed in
+// with a verified address, as its endpoint says.
+const { data: allowed } = await usePageData();
+</script>
 
-            <h1 className="sr-only">Appearance settings</h1>
+<template>
+    <PersonLayout
+        v-if="allowed && session.user"
+        :tenant="session.name"
+        :user="session.user"
+    >
+        <SettingsLayout>
+            <h1 class="sr-only">Appearance settings</h1>
 
             <InsetCard aria-labelledby="appearance">
                 <InsetCardHeader>
@@ -26,10 +27,10 @@ export default function Appearance() {
                         </InsetCardDescription>
                     </div>
                 </InsetCardHeader>
-                <InsetCardBody className="p-4">
+                <InsetCardBody class="p-4">
                     <ThemeSwitch label="Appearance" />
                 </InsetCardBody>
             </InsetCard>
-        </>
-    );
-}
+        </SettingsLayout>
+    </PersonLayout>
+</template>

@@ -46,6 +46,6 @@ Artisan::command('invite {email : The address that may make an account}', functi
         return 1;
     }
 
-    $this->line($invitations->link($email, route('dashboard')));
+    $this->line($invitations->link($email, url(config()->string('keyring.home'))));
     $this->comment('It lets this address alone make an account, for '.Invitations::DAYS.' days; nothing is emailed, so open or send it yourself. The address is verified as they register.');
 })->purpose('Print a link that lets an address make an account (registration takes an invitation)');

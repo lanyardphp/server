@@ -34,8 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['admin' => AdminConsole::class]);
 
-        // The Nuxt app's login page, not Keyring's route under /api.
+        // The Nuxt app's pages, not their data's routes under /api.
         $middleware->redirectGuestsTo('/login');
+        $middleware->redirectUsersTo('/dashboard');
 
         // Lanyard puts its refusal of cookieless cross-site requests in
         // front of this group itself (lanyard.cross_site_refusal).

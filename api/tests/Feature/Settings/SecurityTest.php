@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Hash;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Activity\SecurityLog;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
@@ -35,20 +34,15 @@ class SecurityTest extends TestCase
         $user = User::factory()->create();
         $totp = Authenticator::factory()->totp()->for($user, 'authenticatable')->create(['name' => '1Password']);
 
-        $this->actingAs($user)->withAssurance(Assurance::AAL2)
-            ->get(route('security.edit'))
+        $this->assertAppPage($this->actingAs($user)->withAssurance(Assurance::AAL2)->getJson(route('security.edit')), 'security.edit')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('settings/security')
-                ->where('authenticators.0.id', $totp->id)
-                ->where('authenticators.0.name', '1Password')
-                ->where('assurance', 'AAL2')
-                ->where('hasSecondFactor', true)
-                ->where('mustChangePassword', false)
-                ->has('enrollable')
-                ->has('devices')
-                ->has('sessions', 1)
-                ->has('activity'));
+            ->assertJsonPath('authenticators.0.id', $totp->id)
+            ->assertJsonPath('authenticators.0.name', '1Password')
+            ->assertJsonPath('assurance', 'AAL2')
+            ->assertJsonPath('hasSecondFactor', true)
+            ->assertJsonPath('mustChangePassword', false)
+            ->assertJsonStructure(['enrollable', 'devices', 'activity'])
+            ->assertJsonCount(1, 'sessions');
     }
 
     public function test_security_page_lists_every_session()
@@ -60,17 +54,15 @@ class SecurityTest extends TestCase
         // The list is most recently active first, and this session is.
         $this->travel(5)->minutes();
 
-        $this->actingAs($user)->withAssurance(Assurance::AAL2)
-            ->get(route('security.edit'))
+        $this->assertAppPage($this->actingAs($user)->withAssurance(Assurance::AAL2)->getJson(route('security.edit')), 'security.edit')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->has('sessions', 2)
-                ->where('sessions.0.current', true)
-                ->where('sessions.1.current', false)
-                ->where('sessions.1.name', 'Firefox on Windows')
-                ->where('sessions.1.ip', '203.0.113.7')
-                // A handle for DELETE /user/sessions/{id}, never the record's own ID.
-                ->where('sessions.1.id', fn (string $handle) => $handle !== $elsewhere->id && strlen($handle) === 64));
+            ->assertJsonCount(2, 'sessions')
+            ->assertJsonPath('sessions.0.current', true)
+            ->assertJsonPath('sessions.1.current', false)
+            ->assertJsonPath('sessions.1.name', 'Firefox on Windows')
+            ->assertJsonPath('sessions.1.ip', '203.0.113.7')
+            // A handle for DELETE /user/sessions/{id}, never the record's own ID.
+            ->assertJsonPath('sessions.1.id', fn (string $handle) => $handle !== $elsewhere->id && strlen($handle) === 64);
     }
 
     /**
@@ -88,16 +80,14 @@ class SecurityTest extends TestCase
         $this->travel(1)->minute();
         app(SecurityLog::class)->record('session_ended', $user, meta: ['reason' => 'idle', 'unlisted' => 'x']);
 
-        $this->actingAs($user)->withAssurance(Assurance::AAL2)
-            ->get(route('security.edit'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('activity.0.type', 'session_ended')
-                ->where('activity.0.meta', ['reason' => 'idle'])
-                ->where('activity', fn ($activity) => collect($activity)->contains(fn (array $event) => $event['type'] === 'signed_in'
-                    && $event['meta'] === ['factors' => ['password']]
-                    && $event['device'] === 'Firefox on Windows'))
-                ->where('activity', fn ($activity) => collect($activity)->contains(fn (array $event) => $event['type'] === 'new_device'
-                    && $event['device'] === 'Firefox on Windows')));
+        $this->assertAppPage($this->actingAs($user)->withAssurance(Assurance::AAL2)->getJson(route('security.edit')), 'security.edit')
+            ->assertJsonPath('activity.0.type', 'session_ended')
+            ->assertJsonPath('activity.0.meta', ['reason' => 'idle'])
+            ->assertJsonPath('activity', fn ($activity) => collect($activity)->contains(fn (array $event) => $event['type'] === 'signed_in'
+                && $event['meta'] === ['factors' => ['password']]
+                && $event['device'] === 'Firefox on Windows'))
+            ->assertJsonPath('activity', fn ($activity) => collect($activity)->contains(fn (array $event) => $event['type'] === 'new_device'
+                && $event['device'] === 'Firefox on Windows'));
     }
 
     public function test_one_session_can_be_ended_by_its_handle()
@@ -206,16 +196,14 @@ class SecurityTest extends TestCase
         $emailCode = Authenticator::factory()->emailCode()->for($user, 'authenticatable')->create();
 
         // Getting in takes what the account has: the password and a code.
-        $this->actingAs($user)->verifiedWith($emailCode)
-            ->get(route('security.edit'))
+        $this->assertAppPage($this->actingAs($user)->verifiedWith($emailCode)->getJson(route('security.edit')), 'security.edit')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->where('hasSecondFactor', false));
+            ->assertJsonPath('hasSecondFactor', false);
 
         Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
 
-        $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
-            ->get(route('security.edit'))
-            ->assertInertia(fn (Assert $page) => $page->where('hasSecondFactor', true));
+        $this->assertAppPage($this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)->getJson(route('security.edit')), 'security.edit')
+            ->assertJsonPath('hasSecondFactor', true);
     }
 
     /**
@@ -232,11 +220,10 @@ class SecurityTest extends TestCase
             ->assertRedirect('/settings/security')
             ->assertSessionHas('status', 'change-password');
 
-        $this->get(route('security.edit'))
+        $this->getJson(route('session'))->assertJsonPath('statusMessage', __('keyring::status.change-password'));
+        $this->getJson(route('security.edit'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('mustChangePassword', true)
-                ->where('statusMessage', __('keyring::status.change-password')));
+            ->assertJsonPath('mustChangePassword', true);
 
         $this->from(route('security.edit'))
             ->put(route('user-password.update'), [
@@ -248,6 +235,42 @@ class SecurityTest extends TestCase
 
         $this->assertFalse(Keyring::requiresPasswordChange($user->refresh()));
         $this->get(route('dashboard'))->assertOk();
+    }
+
+    /**
+     * The page's data stays open to whoever Keyring holds there, as the page
+     * itself does: someone yet to add a second factor gets all of it, and
+     * someone who has to choose a new password gets it without the devices
+     * and sessions, which Keyring won't list or end until they have.
+     */
+    public function test_someone_held_on_the_security_page_still_gets_its_data()
+    {
+        $withoutSecondFactor = User::factory()->create();
+
+        $this->actingAs($withoutSecondFactor)->withAssurance(Assurance::AAL1)
+            ->getJson(route('dashboard'))
+            ->assertForbidden()
+            ->assertJsonPath('status', 'enroll-first');
+        $this->assertAppPage($this->getJson(route('security.edit')), 'security.edit')
+            ->assertJsonPath('hasSecondFactor', false)
+            ->assertJsonCount(1, 'sessions');
+
+        $held = User::factory()->withSecondFactor()->create();
+        Keyring::requirePasswordChange($held, 'Reported phished.');
+        $this->flushSession();
+        $this->app['auth']->forgetGuards();
+
+        $this->actingAs($held)->withAssurance(Assurance::AAL2)
+            ->getJson(route('dashboard'))
+            ->assertForbidden()
+            ->assertJsonPath('status', 'change-password');
+        $this->getJson(route('security.edit'))
+            ->assertOk()
+            ->assertJsonPath('mustChangePassword', true)
+            ->assertJsonStructure(['authenticators', 'enrollable', 'activity', 'assurance', 'hasSecondFactor'])
+            ->assertJsonMissingPath('sessions')
+            ->assertJsonMissingPath('devices');
+        $this->getJson(route('keyring.sessions.index'))->assertForbidden()->assertJsonPath('status', 'change-password');
     }
 
     /**

@@ -55,7 +55,7 @@ class EmailVerificationPagesTest extends TestCase
         $this->actingAs($user)->getJson(route('verification.notice'))
             ->assertOk()
             ->assertJsonPath('status', 'email-verified')
-            ->assertJsonPath('redirect', route('dashboard'));
+            ->assertJsonPath('redirect', url('/dashboard'));
     }
 
     public function test_sends_verification_notification(): void
@@ -81,7 +81,7 @@ class EmailVerificationPagesTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('verification.send'))
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         Notification::assertNothingSent();
     }
@@ -114,7 +114,7 @@ class EmailVerificationPagesTest extends TestCase
         Event::fake([Verified::class]);
 
         $this->actingAs($user)->post(...$this->button($this->verificationLink($user)))
-            ->assertRedirect(route('dashboard', absolute: false).'?verified=1');
+            ->assertRedirect('/dashboard?verified=1');
 
         Event::assertDispatched(Verified::class);
         $this->assertTrue($user->fresh()->hasVerifiedEmail());

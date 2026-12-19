@@ -155,7 +155,7 @@ function submit() {
             class="mt-6 border-t border-hairline pt-5 text-center text-[13px] text-muted-ink"
         >
             Trying the demo? The accounts are on the
-            <TextLink to="/" external>home page</TextLink>.
+            <TextLink to="/">home page</TextLink>.
         </p>
 
         <DemoLocationPicker

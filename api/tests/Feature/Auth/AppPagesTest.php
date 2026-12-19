@@ -56,10 +56,10 @@ class AppPagesTest extends TestCase
 
     public function test_a_guest_is_sent_to_the_apps_login_page_and_back_afterwards()
     {
-        $this->get('/dashboard')->assertRedirect('/login');
-        $this->assertSame(url('/dashboard'), session('url.intended'));
+        $this->get('/admin/people')->assertRedirect('/login');
+        $this->assertSame(url('/admin/people'), session('url.intended'));
 
-        $this->getJson('/dashboard')->assertUnauthorized();
+        $this->getJson('/admin/people')->assertUnauthorized();
     }
 
     /**
@@ -133,10 +133,11 @@ class AppPagesTest extends TestCase
         Route::middleware(['web', FlashStatusForFullPageLoads::class])
             ->post('/api/probe', fn (Request $request) => new JsonResponse(['status' => 'email-changed', 'redirect' => $request->input('redirect')]));
 
-        $this->postJson('/api/probe', ['redirect' => url('/dashboard')])->assertSessionHas('status', 'email-changed');
+        $this->postJson('/api/probe', ['redirect' => url('/admin/people')])->assertSessionHas('status', 'email-changed');
         $this->flushSession();
         $this->postJson('/api/probe', ['redirect' => url('/api/login')])->assertSessionMissing('status');
         $this->postJson('/api/probe', ['redirect' => url('/register')])->assertSessionMissing('status');
+        $this->postJson('/api/probe', ['redirect' => url('/dashboard')])->assertSessionMissing('status');
     }
 
     /** The app's own page, reached without a full load, keeps the message itself. */

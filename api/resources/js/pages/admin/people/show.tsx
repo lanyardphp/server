@@ -4,7 +4,6 @@ import { useState } from 'react';
 import PeopleController from '@/actions/App/Http/Controllers/Admin/PeopleController';
 import InputError from '@/components/input-error';
 import Activity, { type ActivityRow } from '@/components/keyring/activity';
-import { ago } from '@/components/keyring/sign-in-methods';
 import Table from '@/components/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,7 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { factorName, fullDate } from '@/keyring/format';
+import { ago, factorName, fullDate } from '@/keyring/format';
 import { Panel, dateTime, when } from '@/components/console';
 import { people } from '@/routes/admin';
 import { show } from '@/routes/admin/apps';

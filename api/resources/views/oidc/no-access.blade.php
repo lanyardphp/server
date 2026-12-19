@@ -7,12 +7,12 @@
     <h1>You can’t use {{ $client->name }}</h1>
     @if ($pending)
         <p class="status">Request pending</p>
-        <p>You’ve asked for access to {{ $client->name }}. The decision shows on <a href="{{ route('dashboard') }}">your apps page</a>; once it’s approved, sign in to {{ $client->name }} again.</p>
+        <p>You’ve asked for access to {{ $client->name }}. The decision shows on <a href="{{ url(config('lanyard.launcher_path')) }}">your apps page</a>; once it’s approved, sign in to {{ $client->name }} again.</p>
         <div class="actions">
             <a href="{{ $backUrl }}">Back to {{ $client->name }}</a>
         </div>
     @elseif ($client->requestable)
-        <p>Your account hasn’t been given access to {{ $client->name }}. You can ask whoever looks after it; the decision shows on <a href="{{ route('dashboard') }}">your apps page</a>.</p>
+        <p>Your account hasn’t been given access to {{ $client->name }}. You can ask whoever looks after it; the decision shows on <a href="{{ url(config('lanyard.launcher_path')) }}">your apps page</a>.</p>
         <form method="post" action="{{ route('lanyard.access-requests') }}">
             @csrf
             @foreach ($parameters as $name => $value)

@@ -116,9 +116,9 @@ return [
     // The pages anyone can open stay open to them meanwhile, and so do the
     // local-only links into each state of the app (example:links), signing
     // out from a relying party (OIDC RP-initiated logout, its question's
-    // answer included) and what every page of the Nuxt app reads first
-    // (routes/api.php).
-    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended'],
+    // answer included), what every page of the Nuxt app reads first and the
+    // security page's own data (routes/api.php).
+    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended', 'security.edit'],
 
     /*
     |--------------------------------------------------------------------------
@@ -148,9 +148,10 @@ return [
     'password_change_url' => '/settings/security',
 
     // As for enrollment: what's open outside the account stays open, and so
-    // does what every page of the Nuxt app reads first. Signing out from a
-    // relying party, its question's answer included, still signs them out.
-    'password_change_except' => ['well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended'],
+    // do what every page of the Nuxt app reads first and the security
+    // page's own data. Signing out from a relying party, its question's
+    // answer included, still signs them out.
+    'password_change_except' => ['well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended', 'security.edit'],
 
     /*
     |--------------------------------------------------------------------------

@@ -5,6 +5,8 @@ import {
     type Answer,
     type Destination,
 } from '@entity/keyring/vue-headless';
+import type { Ref } from 'vue';
+import type { Session, SignInAlert } from '~/types/api';
 import { moveTo } from '~/utils/move';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -17,6 +19,9 @@ const HOVER_FOR = 75;
 
 /** Laravel's answer on a route behind `verified` to someone who hasn't verified their address yet. */
 const UNVERIFIED = 'Your email address is not verified.';
+
+/** Where this tab was when it was sent to add a second factor (sessionStorage). */
+const CARRY_ON = 'lanyard.carry-on';
 
 const prefetched = new Map<string, { at: number; answer: Promise<Answer> }>();
 
@@ -91,9 +96,25 @@ function redirectTo(url: string, answer: Answer): Destination {
  * signed in; a verified address shows its message; any other status takes
  * its message to the page it goes to (takeStatus()), since nothing is
  * flashed for JSON, and a sign in that ran out its errors
- * (takeFlashedErrors()).
+ * (takeFlashedErrors()). A sign in keeps its "was this you?" alerts for
+ * the dashboard (takeSignInAlerts()), and someone sent to add a second
+ * factor the page they were on (takeCarryOn()). Who is signed in may have
+ * changed, so the next page asks /api/session again.
  */
 export async function go(to: Destination): Promise<void> {
+    forgetSession();
+
+    if (to.status === 'authenticated') {
+        signInAlerts().value = Array.isArray(to.answer.alerts)
+            ? to.answer.alerts
+            : [];
+        await preloadLanding(to);
+    }
+
+    if (to.status === 'enroll-first') {
+        rememberCarryOn(to);
+    }
+
     if (to.httpStatus === 401 && to.redirect === null) {
         await request('POST', '/api/session/intended', {
             path: useRouter().currentRoute.value.fullPath,
@@ -111,6 +132,7 @@ export async function go(to: Destination): Promise<void> {
         useToast().add({ title: message });
     } else if (message !== null) {
         flashedStatus().value = message;
+        flashedStatusSlug().value = to.status;
     }
 
     if (to.httpStatus === 422) {
@@ -148,6 +170,60 @@ export async function follow(
         : navigateTo(move.push));
 }
 
+/**
+ * Who is signed in may have changed, so the next page asks /api/session
+ * again. A status it brought that no page has shown yet, such as why the
+ * session ended, stays to be shown.
+ */
+function forgetSession(): void {
+    const session = useState<Session | null>('session');
+
+    if (session.value?.statusMessage) {
+        flashedStatus().value = session.value.statusMessage;
+        flashedStatusSlug().value = session.value.status;
+    }
+
+    session.value = null;
+}
+
+function signInAlerts() {
+    return useState<SignInAlert[]>('sign-in-alerts', () => []);
+}
+
+/** The "was this you?" alerts the sign in that led here brought, once. */
+export function takeSignInAlerts(): SignInAlert[] {
+    const alerts = signInAlerts().value;
+    signInAlerts().value = [];
+
+    return alerts;
+}
+
+/**
+ * Notes the page this tab was on when an answer sent it to add a second
+ * factor, unless that's the page it's sent to. Keyring keeps such a page
+ * only for a navigation to Laravel (an authorize request), which it hands
+ * back as `continue`; the app's own pages ask in JSON, so the app keeps
+ * theirs, for the tab and across a reload.
+ */
+function rememberCarryOn(to: Destination): void {
+    const here = useRouter().currentRoute.value;
+
+    if (
+        to.redirect !== null &&
+        new URL(to.redirect, location.origin).pathname !== here.path
+    ) {
+        sessionStorage.setItem(CARRY_ON, here.fullPath);
+    }
+}
+
+/** The page to carry on to now that a second factor is added, once. */
+export function takeCarryOn(): string | null {
+    const path = sessionStorage.getItem(CARRY_ON);
+    sessionStorage.removeItem(CARRY_ON);
+
+    return path;
+}
+
 function flashedErrors() {
     return useState<Record<string, string>>('flashed-errors', () => ({}));
 }
@@ -164,19 +240,31 @@ function flashedStatus() {
     return useState<string | null>('flashed-status', () => null);
 }
 
+/** Which status the flashed message is, such as "enroll-first". */
+function flashedStatusSlug() {
+    return useState<string | null>('flashed-status-slug', () => null);
+}
+
 /**
  * The message of the status that sent the browser here, such as "check
  * your email", once: from the answer go() followed, or, when the page was
- * loaded in full, the one the server flashed for /api/session.
+ * loaded in full, the one the server flashed for /api/session. A page
+ * that says some statuses in words of its own names them in `except`.
  */
-export async function takeStatus(): Promise<string | null> {
+export async function takeStatus({ except = [] as string[] } = {}): Promise<
+    string | null
+> {
     const session = await useSession();
-    const status = flashedStatus().value ?? session.statusMessage;
+    const flashed = flashedStatus().value;
+    const message = flashed ?? session.statusMessage;
+    const status =
+        flashed === null ? session.status : flashedStatusSlug().value;
 
     flashedStatus().value = null;
+    flashedStatusSlug().value = null;
     session.statusMessage = null;
 
-    return status;
+    return except.includes(status ?? '') ? null : message;
 }
 
 /**
@@ -201,27 +289,56 @@ const SIGNED_IN_HOME = '/dashboard';
 export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
     KeyringPage<P>
 > {
-    const { path, query } = useRoute();
-
     if (forGuests && (await useSession()).user !== null) {
         await follow(SIGNED_IN_HOME);
 
         return { props: null, refused: null };
     }
 
-    const search = new URLSearchParams(
-        query as Record<string, string>,
-    ).toString();
-    const answer = await call<{ props?: P }>(
-        'GET',
-        `/api${path}${search === '' ? '' : `?${search}`}`,
-    );
+    const answer = await call<{ props?: P }>('GET', pageDataUrl());
 
     if (answer.ok && answer.data.props !== undefined) {
         return { props: answer.data.props, refused: null };
     }
 
     return { props: null, refused: answer.to === null ? answer.message : null };
+}
+
+/**
+ * The data of the app's own page the browser is on, from the same path
+ * under /api, and a way to ask for it again after a change. It's null
+ * once call() has taken the browser where a refusal sent it (a guest to
+ * sign in, someone held to the security page).
+ */
+export async function usePageData<
+    P extends Record<string, any> = Record<string, never>,
+>() {
+    const url = pageDataUrl();
+    const data = ref<P | null>(null) as Ref<P | null>;
+
+    async function reload(): Promise<void> {
+        const answer = await call<P>('GET', url);
+        data.value = answer.ok ? answer.data : null;
+    }
+
+    await reload();
+
+    return { data, reload };
+}
+
+/**
+ * The page's path under /api, with the page's query: a signed link's
+ * signature covers it. The router's own route, which moves as soon as a
+ * navigation does: useRoute() waits for the page before to finish, and a
+ * page that sends the browser on as it loads never does.
+ */
+function pageDataUrl(): string {
+    const { path, query } = useRouter().currentRoute.value;
+    const search = new URLSearchParams(
+        query as Record<string, string>,
+    ).toString();
+
+    return `/api${path}${search === '' ? '' : `?${search}`}`;
 }
 
 /**
@@ -250,6 +367,29 @@ export function prefetch(path: string): void {
     // Nothing may be waiting for it: a network failure is no error then.
     answer.catch(() => prefetched.delete(url));
     prefetched.set(url, { at: Date.now(), answer });
+}
+
+/**
+ * A sign in lands on one of the app's pages, usually the dashboard: its
+ * session and data are asked for before the address moves, as Inertia
+ * did, so the page shows at once and nothing the signed-in session sends
+ * is still on its way once the address says the page is there.
+ */
+async function preloadLanding(to: Destination): Promise<void> {
+    const landing = new URL(to.redirect ?? '/', location.origin);
+
+    if (
+        landing.origin !== location.origin ||
+        landing.pathname.startsWith('/api/') ||
+        useRouter().resolve(landing.pathname).name === 'not-found'
+    ) {
+        return;
+    }
+
+    await useSession();
+    const path = `${landing.pathname}${landing.search}`;
+    prefetch(path);
+    await prefetched.get(`/api${path}`)?.answer.catch(() => undefined);
 }
 
 function takePrefetched(url: string): Promise<Answer> | undefined {

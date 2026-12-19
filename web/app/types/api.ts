@@ -1,4 +1,10 @@
-import type { ChallengeProps, LoginProps } from '@entity/keyring/vue-headless';
+import type {
+    Authenticator,
+    ChallengeProps,
+    LoginProps,
+    Session as KeyringSession,
+} from '@entity/keyring/vue-headless';
+import type { Assurance, Place } from '~/utils/format';
 
 /** An admin role someone may take: owner, app admin or access admin. */
 export type AdminRoleTag = {
@@ -97,4 +103,154 @@ export type DeviceReportPage = {
     url: string;
     expires: string;
     signature: string;
+};
+
+/** The start page: the seeded accounts, only where they exist (DatabaseSeeder::ENVIRONMENTS). */
+export type WelcomePage = {
+    demoAccounts?: {
+        password: string;
+        totpSecret: string;
+        recoveryCode: string;
+        /** The secret as a QR code: an SVG the server made from it. */
+        totpQr: string;
+    };
+};
+
+/** One of Keyring's "was this you?" alerts, which a sign in brings once. */
+export type SignInAlert = {
+    type: string;
+    factor: string | null;
+    at: string;
+    ip: string | null;
+};
+
+/**
+ * Your apps: this session as Keyring counts it, Lanyard's launcher (the
+ * apps this account may open, each linking to the app's own sign in, and
+ * those it may ask to use, with its latest request's state), the apps it
+ * signed in to, and which of the demo's settings are on.
+ */
+export type DashboardPage = {
+    session: {
+        /** Null for a session Keyring didn't sign in itself. */
+        signedInAt: string | null;
+        /** The factors it proved, first to last, by key. */
+        factors: string[];
+        assurance: Assurance;
+    };
+    yourApps: {
+        open: { clientId: string; name: string; url: string }[];
+        requestable: {
+            clientId: string;
+            name: string;
+            requestState: 'pending' | 'approved' | 'denied' | null;
+        }[];
+    };
+    connectedApps: {
+        clientId: string;
+        name: string;
+        firstSignedInAt: string;
+        lastSignedInAt: string;
+    }[];
+    demoSettings: {
+        /** Which locator KEYRING_LOCATOR picked, if any. */
+        locator: 'demo' | 'cloudflare' | 'other' | null;
+        /**
+         * Have I Been Pwned: sign ins only with BREACHED_PASSWORD_CHECK=true,
+         * new passwords then or, left unset, in production.
+         */
+        breachCheck: { signIns: boolean; newPasswords: boolean };
+        /** The /emails previews, which only exist while running locally. */
+        emailPreviews: boolean;
+    };
+};
+
+/**
+ * Lanyard's your agents: the apps this account allowed to act for it, and
+ * those holding a live token for one of its apps (an AI agent, say).
+ */
+export type Agent = {
+    clientId: string;
+    name: string;
+    /** For an agent known by its metadata document: the host of its URL. */
+    host: string | null;
+    /** The apps it may use for this account, by name. */
+    apps: string[];
+    /** What it may do, as the consent page words it. */
+    scopes: string[];
+    consentedAt: string | null;
+    lastUsedAt: string | null;
+};
+
+export type AgentsPage = { agents: Agent[] };
+
+export type ProfilePage = {
+    mustVerifyEmail: boolean;
+    pendingEmail: {
+        email: string;
+        confirmed: boolean;
+        needsCurrentConfirmation: boolean;
+        expiresAt: string;
+    } | null;
+};
+
+/**
+ * A sign-in method as Keyring's factors present it (name, hint, when it was
+ * added and last used), plus whether it's the one asked for first.
+ */
+export type AuthenticatorRow = Authenticator & {
+    id: string;
+    isDefault: boolean;
+};
+
+/** A browser that has signed in to the account. */
+export type DeviceRow = {
+    id: string;
+    name: string | null;
+    description: string;
+    ip: string | null;
+    /** Empty until the app has a locator (KEYRING_LOCATOR). */
+    location: Place;
+    lastActiveAt: string | null;
+    trusted: boolean;
+    current: boolean;
+    sessions: number;
+};
+
+/** One entry of Keyring's security log, with what the page shows of its meta. */
+export type ActivityRow = {
+    id: string;
+    type: string;
+    severity: 'info' | 'notice' | 'warning' | 'critical';
+    factor: string | null;
+    meta: {
+        factors?: string[];
+        name?: string;
+        count?: number;
+        remaining?: number;
+        reason?: string;
+        reasons?: string[];
+        resource?: string;
+    };
+    /** The device the entry names, or the browser it came from. */
+    device: string | null;
+    ip: string | null;
+    at: string;
+};
+
+/**
+ * Settings → Security. While the password has to change, Keyring won't
+ * list or end devices and sessions, so neither comes.
+ */
+export type SecurityPage = {
+    authenticators: AuthenticatorRow[];
+    enrollable: string[];
+    devices?: DeviceRow[];
+    sessions?: KeyringSession[];
+    activity: ActivityRow[];
+    assurance: Assurance;
+    /** A passkey, security key or authenticator app. Emailed codes aren't one. */
+    hasSecondFactor: boolean;
+    /** Held by Keyring::requirePasswordChange() until the password changes. */
+    mustChangePassword: boolean;
 };

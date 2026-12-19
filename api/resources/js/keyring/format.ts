@@ -54,6 +54,27 @@ export function factorList(factors: string[]): string {
         : (names[0] ?? '');
 }
 
+const timeAgo = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+/** "5 minutes ago", "in 2 hours", "yesterday", or "never" for no time at all. */
+export function ago(iso: string | null): string {
+    if (!iso) {
+        return 'never';
+    }
+
+    const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+
+    if (Math.abs(minutes) < 60) {
+        return timeAgo.format(minutes, 'minute');
+    }
+
+    if (Math.abs(minutes) < 60 * 24) {
+        return timeAgo.format(Math.round(minutes / 60), 'hour');
+    }
+
+    return timeAgo.format(Math.round(minutes / 60 / 24), 'day');
+}
+
 const dateTime = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',

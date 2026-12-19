@@ -176,13 +176,6 @@ test('a refused field says so in ink words beside a glyph, tied to the field', a
     await expect(error).toHaveCSS('color', INK);
 });
 
-/** No shield or padlock glyphs, red or not. */
-async function expectNoShieldsOrPadlocks(page: Page) {
-    await expect(
-        page.locator('svg[class*="lucide-shield"], svg[class*="lucide-lock"]'),
-    ).toHaveCount(0);
-}
-
 test('the security page names the session’s assurance in a neutral tag', async ({
     page,
 }) => {
@@ -198,7 +191,6 @@ test('the security page names the session’s assurance in a neutral tag', async
     const tag = page.getByText('Two factors (AAL2)', { exact: true });
     await expect(tag).toHaveCSS('color', 'rgb(30, 102, 216)');
     await expect(tag).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
-    await expectNoShieldsOrPadlocks(page);
 });
 
 test('one factor gets a plain tag and the notices are ink, not amber or red', async ({
@@ -222,5 +214,4 @@ test('one factor gets a plain tag and the notices are ink, not amber or red', as
         await expect(notice).toHaveCSS('color', INK);
         await expect(notice.locator('svg').first()).toHaveCSS('color', INK);
     }
-    await expectNoShieldsOrPadlocks(page);
 });

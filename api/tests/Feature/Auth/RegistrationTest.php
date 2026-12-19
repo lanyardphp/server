@@ -147,7 +147,7 @@ class RegistrationTest extends TestCase
         $this->post(route('login.store'), ['email' => 'test@example.com', 'password' => 'a-long-new-passphrase']);
 
         $this->get(route('dashboard'))
-            ->assertRedirect(route('security.edit', absolute: false))
+            ->assertRedirect('/settings/security')
             ->assertSessionHas('status', 'enroll-first');
     }
 

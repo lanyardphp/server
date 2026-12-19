@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
 use Lanyard\Agents\YourAgent;
 use Lanyard\Agents\YourAgents;
 use Lanyard\Scopes;
@@ -15,9 +14,9 @@ class YourAgentsController extends Controller
      * The apps and AI agents acting for this account (Lanyard's your
      * agents), each with a button that takes it back.
      */
-    public function __invoke(Request $request, YourAgents $agents, Scopes $scopes): Response
+    public function __invoke(Request $request, YourAgents $agents, Scopes $scopes): JsonResponse
     {
-        return Inertia::render('agents', [
+        return response()->json([
             'agents' => array_map(fn (YourAgent $agent) => [
                 'clientId' => $agent->clientId,
                 'name' => $agent->name,
