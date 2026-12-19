@@ -5,7 +5,6 @@ namespace Tests\Feature\Admin;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
@@ -66,16 +65,13 @@ class GroupsTest extends OidcTestCase
         // Alice's Staff membership and Operations' Wiki assignment have ended.
         $this->travel(2)->minutes();
 
-        $this->console()->get(route('admin.groups'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/groups')
-                ->where('canManage', true)
-                ->where('groups', [
-                    ['id' => Group::query()->firstWhere('name', 'eng')?->id, 'name' => 'eng', 'displayName' => 'engineering', 'members' => 0, 'apps' => [], 'minAcr' => null],
-                    ['id' => Group::query()->firstWhere('name', 'ops')?->id, 'name' => 'ops', 'displayName' => 'Operations', 'members' => 1, 'apps' => [], 'minAcr' => null],
-                    ['id' => $this->staff->id, 'name' => 'staff', 'displayName' => 'Staff', 'members' => 1, 'apps' => ['Payroll', 'Wiki'], 'minAcr' => 'aal2'],
-                ]));
+        $this->assertAppPage($this->console()->getJson(route('admin.groups')), 'admin.groups')
+            ->assertJsonPath('canManage', true)
+            ->assertJsonPath('groups', [
+                ['id' => Group::query()->firstWhere('name', 'eng')?->id, 'name' => 'eng', 'displayName' => 'engineering', 'members' => 0, 'apps' => [], 'minAcr' => null],
+                ['id' => Group::query()->firstWhere('name', 'ops')?->id, 'name' => 'ops', 'displayName' => 'Operations', 'members' => 1, 'apps' => [], 'minAcr' => null],
+                ['id' => $this->staff->id, 'name' => 'staff', 'displayName' => 'Staff', 'members' => 1, 'apps' => ['Payroll', 'Wiki'], 'minAcr' => 'aal2'],
+            ]);
     }
 
     public function test_a_groups_page_shows_its_live_members_with_their_ends_and_its_apps(): void
@@ -90,33 +86,30 @@ class GroupsTest extends OidcTestCase
         app(Assignments::class)->assignGroup($wiki, 'staff', now()->addMinute(), null);
         $this->travel(2)->minutes();
 
-        $this->console()->get(route('admin.groups.show', $this->staff->id))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/groups/show')
-                ->where('group', ['id' => $this->staff->id, 'name' => 'staff', 'displayName' => 'Staff', 'minAcr' => null])
-                ->where('members', [
-                    ['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'email' => 'dana@example.com', 'until' => '2026-12-31T23:59:59+00:00', 'canRemove' => true],
-                    ['id' => (string) $this->owner->id, 'name' => 'Sam Okafor', 'email' => 'sam@example.com', 'until' => null, 'canRemove' => false],
-                ])
-                ->where('apps', [['app' => 'Payroll', 'appId' => $payroll->id, 'until' => '2026-12-31T23:59:59+00:00']])
-                ->where('canManage', true));
+        $this->assertAppPage($this->console()->getJson(route('admin.groups.show', $this->staff->id)), 'admin.groups.show')
+            ->assertJsonPath('group', ['id' => $this->staff->id, 'name' => 'staff', 'displayName' => 'Staff', 'minAcr' => null])
+            ->assertJsonPath('members', [
+                ['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'email' => 'dana@example.com', 'until' => '2026-12-31T23:59:59+00:00', 'canRemove' => true],
+                ['id' => (string) $this->owner->id, 'name' => 'Sam Okafor', 'email' => 'sam@example.com', 'until' => null, 'canRemove' => false],
+            ])
+            ->assertJsonPath('apps', [['app' => 'Payroll', 'appId' => $payroll->id, 'until' => '2026-12-31T23:59:59+00:00']])
+            ->assertJsonPath('canManage', true);
     }
 
     public function test_a_group_that_isnt_there_has_no_page(): void
     {
-        $this->console()->get(route('admin.groups.show', 999))->assertNotFound();
-        $this->console()->get(route('admin.groups.show', 'staff'))->assertNotFound();
-        $this->console()->patch(route('admin.groups.rename', 999), ['display_name' => 'Anyone'])->assertNotFound();
-        $this->console()->delete(route('admin.groups.destroy', 999))->assertNotFound();
+        $this->console()->getJson(route('admin.groups.show', 999))->assertNotFound();
+        $this->console()->getJson(route('admin.groups.show', 'staff'))->assertNotFound();
+        $this->console()->patchJson(route('admin.groups.rename', 999), ['display_name' => 'Anyone'])->assertNotFound();
+        $this->console()->deleteJson(route('admin.groups.destroy', 999))->assertNotFound();
     }
 
     public function test_creating_a_group_opens_its_page_and_is_in_the_audit_log_by_the_admin(): void
     {
-        $response = $this->console()->post(route('admin.groups.store'), ['name' => 'finance', 'display_name' => 'Finance']);
+        $response = $this->console()->postJson(route('admin.groups.store'), ['name' => 'finance', 'display_name' => 'Finance']);
 
         $finance = Group::query()->where('name', 'finance')->sole();
-        $response->assertRedirect(route('admin.groups.show', $finance->id));
+        $response->assertCreated()->assertJsonPath('id', $finance->id);
         $this->assertSame('Finance', $finance->display_name);
         $row = DB::table(self::TABLE)->where('action', 'group_created')->where('group_id', $finance->id)->sole();
         $this->assertSame((string) $this->owner->id, $row->actor_id);
@@ -128,14 +121,14 @@ class GroupsTest extends OidcTestCase
     {
         $before = DB::table(self::TABLE)->count();
 
-        $this->console()->post(route('admin.groups.store'), ['name' => 'staff', 'display_name' => 'Other staff'])
-            ->assertSessionHasErrors(['name' => 'There is already a group named "staff".']);
-        $this->console()->post(route('admin.groups.store'), ['name' => 'Big Team', 'display_name' => 'Big team'])
-            ->assertSessionHasErrors('name');
-        $this->console()->post(route('admin.groups.store'), ['name' => 'everyone', 'display_name' => 'Everyone'])
-            ->assertSessionHasErrors('name');
-        $this->console()->post(route('admin.groups.store'), ['name' => 'team', 'display_name' => ''])
-            ->assertSessionHasErrors('display_name');
+        $this->console()->postJson(route('admin.groups.store'), ['name' => 'staff', 'display_name' => 'Other staff'])
+            ->assertJsonValidationErrors(['name' => 'There is already a group named "staff".']);
+        $this->console()->postJson(route('admin.groups.store'), ['name' => 'Big Team', 'display_name' => 'Big team'])
+            ->assertJsonValidationErrors('name');
+        $this->console()->postJson(route('admin.groups.store'), ['name' => 'everyone', 'display_name' => 'Everyone'])
+            ->assertJsonValidationErrors('name');
+        $this->console()->postJson(route('admin.groups.store'), ['name' => 'team', 'display_name' => ''])
+            ->assertJsonValidationErrors('display_name');
 
         $this->assertSame('Staff', $this->staff->refresh()->display_name);
         $this->assertSame(['staff'], Group::query()->pluck('name')->all());
@@ -144,15 +137,15 @@ class GroupsTest extends OidcTestCase
 
     public function test_renaming_changes_the_display_name_alone_and_is_in_the_audit_log_by_the_admin(): void
     {
-        $this->console()->patch(route('admin.groups.rename', $this->staff->id), ['display_name' => 'Everyone at Acme'])
-            ->assertRedirect(route('admin.groups.show', $this->staff->id));
+        $this->console()->patchJson(route('admin.groups.rename', $this->staff->id), ['display_name' => 'Everyone at Acme'])
+            ->assertOk();
 
         $this->assertSame(['staff', 'Everyone at Acme'], [$this->staff->refresh()->name, $this->staff->display_name]);
         $row = DB::table(self::TABLE)->where('action', 'group_renamed')->sole();
         $this->assertSame([(string) $this->owner->id, $this->staff->id], [$row->actor_id, (int) $row->group_id]);
 
-        $this->console()->patch(route('admin.groups.rename', $this->staff->id), ['display_name' => str_repeat('x', 256)])
-            ->assertSessionHasErrors('display_name');
+        $this->console()->patchJson(route('admin.groups.rename', $this->staff->id), ['display_name' => str_repeat('x', 256)])
+            ->assertJsonValidationErrors('display_name');
         $this->assertSame('Everyone at Acme', $this->staff->refresh()->display_name);
     }
 
@@ -162,8 +155,8 @@ class GroupsTest extends OidcTestCase
         $payroll = $this->makeClient('Payroll', 'https://payroll.test', access: ClientAccess::Assigned);
         app(Assignments::class)->assignGroup($payroll, 'staff', null, null);
 
-        $this->console()->delete(route('admin.groups.destroy', $this->staff->id))
-            ->assertRedirect(route('admin.groups'));
+        $this->console()->deleteJson(route('admin.groups.destroy', $this->staff->id))
+            ->assertOk();
 
         $this->assertNull(Group::query()->find($this->staff->id));
         $this->assertSame(0, DB::table('lanyard_group_members')->count());
@@ -181,11 +174,11 @@ class GroupsTest extends OidcTestCase
             $admin = $this->activeAdmin($role, $scope);
             $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
 
-            $as()->get(route('admin.groups'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('canManage', false));
-            $as()->get(route('admin.groups.show', $this->staff->id))->assertOk()->assertInertia(fn (Assert $page) => $page->where('canManage', false));
-            $as()->post(route('admin.groups.store'), ['name' => 'finance', 'display_name' => 'Finance'])->assertForbidden();
-            $as()->patch(route('admin.groups.rename', $this->staff->id), ['display_name' => 'Renamed'])->assertForbidden();
-            $as()->delete(route('admin.groups.destroy', $this->staff->id))->assertForbidden();
+            $as()->getJson(route('admin.groups'))->assertOk()->assertJsonPath('canManage', false);
+            $as()->getJson(route('admin.groups.show', $this->staff->id))->assertOk()->assertJsonPath('canManage', false);
+            $as()->postJson(route('admin.groups.store'), ['name' => 'finance', 'display_name' => 'Finance'])->assertForbidden();
+            $as()->patchJson(route('admin.groups.rename', $this->staff->id), ['display_name' => 'Renamed'])->assertForbidden();
+            $as()->deleteJson(route('admin.groups.destroy', $this->staff->id))->assertForbidden();
         }
 
         $this->assertSame(['staff', 'Staff'], [$this->staff->refresh()->name, $this->staff->display_name]);
@@ -194,10 +187,10 @@ class GroupsTest extends OidcTestCase
         $this->flushSession();
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
         $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
-        $as()->get(route('admin.groups'))->assertInertia(fn (Assert $page) => $page->where('canManage', true));
-        $as()->post(route('admin.groups.store'), ['name' => 'finance', 'display_name' => 'Finance'])->assertRedirect();
-        $as()->patch(route('admin.groups.rename', $this->staff->id), ['display_name' => 'Renamed'])->assertRedirect();
-        $as()->delete(route('admin.groups.destroy', $this->staff->id))->assertRedirect(route('admin.groups'));
+        $as()->getJson(route('admin.groups'))->assertJsonPath('canManage', true);
+        $as()->postJson(route('admin.groups.store'), ['name' => 'finance', 'display_name' => 'Finance'])->assertCreated();
+        $as()->patchJson(route('admin.groups.rename', $this->staff->id), ['display_name' => 'Renamed'])->assertOk();
+        $as()->deleteJson(route('admin.groups.destroy', $this->staff->id))->assertOk();
         $this->assertSame(3, DB::table(self::TABLE)->whereIn('action', ['group_created', 'group_renamed', 'group_deleted'])->where('actor_id', (string) $admin->id)->count());
     }
 

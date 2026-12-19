@@ -64,6 +64,23 @@ abstract class TestCase extends BaseTestCase
             'requests' => ['*' => ['id', 'appId', 'app', 'person', 'email', 'groups', 'reason', 'at', 'level', 'factors', 'decidedBy', 'decidedAt', 'until', 'canDecide']],
             'ending' => ['*' => ['personId', 'person', 'email', 'app', 'appId', 'group', 'groupId', 'givenBy', 'why', 'until', 'canExtend']],
         ],
+        'admin.people' => ['search', 'people' => ['*' => ['id', 'name', 'email', 'groups', 'factors']], 'more', 'canInvite'],
+        'admin.people.show' => [
+            'person' => ['id', 'name', 'email', 'verified', 'joinedAt', 'disabledAt'],
+            'groups' => ['*' => ['name', 'until']],
+            'assignments' => ['*' => ['app', 'appId', 'until']],
+            'grants' => ['*' => ['app', 'appId', 'firstSignedInAt', 'lastSignedInAt']],
+            'sessions', 'factors' => ['*' => ['factor', 'name', 'createdAt', 'lastUsedAt']], 'log', 'canEndSessions', 'canOffboard',
+        ],
+        'admin.groups' => ['groups' => ['*' => ['id', 'name', 'displayName', 'members', 'apps', 'minAcr']], 'canManage'],
+        'admin.groups.show' => [
+            'group' => ['id', 'name', 'displayName', 'minAcr'],
+            'members' => ['*' => ['id', 'name', 'email', 'until', 'canRemove']],
+            'apps' => ['*' => ['app', 'appId', 'until']],
+            'canManage', 'canManageMembers', 'canChangeMinimum', 'levels',
+        ],
+        'admin.lockouts' => ['people' => ['*' => ['id', 'name', 'email', 'locks' => ['*' => ['factor', 'everywhere', 'since']], 'canUnlock']]],
+        'admin.minimums' => ['provider' => ['acr', 'variable'], 'apps' => ['*' => ['id', 'name', 'minAcr']], 'groups' => ['*' => ['id', 'displayName', 'minAcr']]],
         'admin.activity' => [
             'kind',
             'lines' => ['*' => ['id', 'at', 'key', 'text', 'wentWell']],

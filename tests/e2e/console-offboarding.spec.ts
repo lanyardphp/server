@@ -89,7 +89,9 @@ test('an owner offboards Second User, who is signed out of app A and can’t sig
     await dialog.getByRole('button', { name: 'Offboard Second User' }).click();
 
     await expect(
-        page.getByText('Second User is offboarded and can’t sign in.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User is offboarded and can’t sign in.'),
     ).toBeVisible();
     await expect(page.getByText(/^Can’t sign in since /)).toBeVisible();
     await expect(
@@ -126,7 +128,9 @@ test('the owner lets Second User sign in again, with no access back, in Activity
         .getByRole('button', { name: 'Let them sign in' })
         .click();
     await expect(
-        page.getByText('Second User can sign in again.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User can sign in again.'),
     ).toBeVisible();
     await expect(
         page.getByRole('region', { name: 'Offboard Second User' }),

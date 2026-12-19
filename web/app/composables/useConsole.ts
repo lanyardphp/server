@@ -58,16 +58,21 @@ export function showSecretOnce(secret: ShownSecret): void {
     shownSecret().value = secret;
 }
 
-/**
- * The secret waiting to be shown once on the app's page, forgotten as the
- * page moves on (another page, or this one with another tab) and when the
- * tab is hidden (pagehide): the app's HTML isn't no-store, so the page may
- * go into the back/forward cache and come back with whatever it showed.
- */
+/** The secret waiting to be shown once on the app's page (shownOnce()). */
 export function useShownSecret(): Ref<ShownSecret | null> {
-    const secret = shownSecret();
+    return shownOnce(shownSecret());
+}
+
+/**
+ * Something the page shows once, such as a secret or an invitation link,
+ * forgotten as the page moves on (another page, or this one with another
+ * tab or query) and when the tab is hidden (pagehide): the app's HTML isn't
+ * no-store, so the page may go into the back/forward cache and come back
+ * with whatever it showed.
+ */
+export function shownOnce<T>(shown: Ref<T | null>): Ref<T | null> {
     const forget = () => {
-        secret.value = null;
+        shown.value = null;
     };
 
     onBeforeRouteLeave(forget);
@@ -75,5 +80,5 @@ export function useShownSecret(): Ref<ShownSecret | null> {
     onMounted(() => addEventListener('pagehide', forget));
     onBeforeUnmount(() => removeEventListener('pagehide', forget));
 
-    return secret;
+    return shown;
 }

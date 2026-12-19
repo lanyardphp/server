@@ -49,6 +49,13 @@ export function factorName(factor: string): string {
     return factorNames[factor] ?? factor;
 }
 
+/** "Authenticator app": a factor's name heading a line. */
+export function factorTitle(factor: string): string {
+    const name = factorName(factor);
+
+    return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** "password and authenticator app" */
 export function factorList(factors: string[]): string {
     const names = factors.map(factorName);

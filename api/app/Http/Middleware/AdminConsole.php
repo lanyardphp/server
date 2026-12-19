@@ -8,7 +8,6 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Inertia\ResponseFactory;
 use Lanyard\Admin\AdminRole;
 use Lanyard\Admin\AdminRoles;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,9 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  * with no role active is sent to activate one (admin:eligible lets them
  * through, for that page), and the route must allow what an active role
  * holds (ConsoleAuthorizer). The Nuxt app asks in JSON, so it's told why
- * (a 403 with the reason "activate") and goes there itself. The console's
- * pages Inertia still renders get what the admin layout shows
- * (ConsoleContext) as shared props.
+ * (a 403 with the reason "activate") and goes there itself.
  *
  * @internal
  */
@@ -30,8 +27,6 @@ final readonly class AdminConsole
     public function __construct(
         private AdminRoles $roles,
         private ConsoleAuthorizer $authorizer,
-        private ConsoleContext $context,
-        private ResponseFactory $inertia,
     ) {}
 
     public function handle(Request $request, Closure $next, string $needs = 'active'): Response
@@ -50,12 +45,6 @@ final readonly class AdminConsole
             $this->authorizer->authorizeRoute($request, $adminId);
         }
 
-        $this->inertia->share([
-            'adminNav' => fn () => $this->context->nav($adminId),
-            'adminRoles' => fn () => $this->context->roles($adminId),
-            'breakGlass' => fn () => $this->context->breakGlass(),
-        ]);
-
         return $next($request);
     }
 
@@ -65,7 +54,7 @@ final readonly class AdminConsole
             return new JsonResponse(['message' => 'Activate an admin role first.', 'reason' => 'activate'], 403);
         }
 
-        // A full load from a page Inertia renders: the activation page is the Nuxt app's.
+        // A page load, or an Inertia visit: the activation page is the Nuxt app's, loaded in full.
         return Inertia::location(ConsoleContext::page('admin.activate'));
     }
 }

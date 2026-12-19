@@ -7,6 +7,9 @@ import type {
     AdminContext,
     AppPage,
     AppsPage,
+    GroupPage,
+    PeoplePage,
+    PersonPage,
     RequestCard,
     RequestsPage,
     Session,
@@ -212,6 +215,118 @@ async function register() {
     await vi.waitFor(() => expect(heading()).toBe('Payroll is registered'));
 }
 
+const LINK =
+    'https://lanyard.test/invitations/accept?email=a1b2c3&expires=1767225600&signature=0123456789abcdef';
+
+const people = (given: Partial<PeoplePage> = {}): PeoplePage => ({
+    search: '',
+    people: [
+        {
+            id: '4',
+            name: 'Dana Reyes',
+            email: 'dana@example.test',
+            groups: ['Staff'],
+            factors: ['totp'],
+        },
+    ],
+    more: false,
+    canInvite: true,
+    ...given,
+});
+
+/** Invites an address from People, as an owner does. */
+async function invite() {
+    answering({
+        'GET /api/admin/people': [200, people()],
+        'POST /api/admin/people/invite': [
+            200,
+            { email: 'new.hire@example.test', link: LINK, days: 7 },
+        ],
+        'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+    });
+    await open('/admin/people');
+    button('Invite person')?.click();
+    await vi.waitFor(() =>
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+    );
+    fill('invite-email', 'new.hire@example.test');
+    document
+        .querySelector('[role="dialog"] form')
+        ?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() =>
+        expect(heading()).toBe('An invitation for new.hire@example.test'),
+    );
+}
+
+describe('an invitation link, shown once', () => {
+    test('is shown on People after inviting, and kept nowhere but there', async () => {
+        await invite();
+
+        expect(sent.find(({ method }) => method === 'POST')).toEqual({
+            method: 'POST',
+            url: '/api/admin/people/invite',
+            body: { email: 'new.hire@example.test' },
+        });
+        expect(useRouter().currentRoute.value.fullPath).toBe('/admin/people');
+        expect(text()).toContain(LINK);
+        expect(location.href).not.toContain('signature');
+        expect(JSON.stringify(history.state)).not.toContain('signature');
+        expect(
+            JSON.stringify([
+                Object.entries(sessionStorage),
+                Object.entries(localStorage),
+            ]),
+        ).not.toContain('signature');
+    });
+
+    test('is gone once the tab is hidden (pagehide), for the back/forward cache', async () => {
+        await invite();
+
+        dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        await flushPromises();
+
+        expect(text()).not.toContain(LINK);
+        expect(heading()).toBe('People');
+    });
+
+    test('is gone once the page moves on, and not there on coming back', async () => {
+        await invite();
+
+        await useRouter().push('/admin/groups');
+        await flushPromises();
+        expect(text()).not.toContain(LINK);
+
+        await useRouter().push('/admin/people');
+        await flushPromises();
+
+        expect(heading()).toBe('People');
+        expect(text()).not.toContain(LINK);
+    });
+
+    test('is gone once People is searched', async () => {
+        await invite();
+        answering({
+            'GET /api/admin/people?q=dana': [200, people({ search: 'dana' })],
+        });
+
+        await useRouter().push('/admin/people?q=dana');
+        await flushPromises();
+
+        expect(heading()).toBe('People');
+        expect(text()).not.toContain(LINK);
+    });
+
+    test('"Done" shows People without it', async () => {
+        await invite();
+
+        button('Done')?.click();
+        await flushPromises();
+
+        expect(heading()).toBe('People');
+        expect(text()).not.toContain(LINK);
+    });
+});
+
 describe('an app’s secret, shown once', () => {
     test('is shown on the app’s page after registering, and kept nowhere but there', async () => {
         await register();
@@ -309,8 +424,11 @@ describe('the console', () => {
         );
     });
 
-    test('loads a page Laravel still serves in full, and its own pages in place', async () => {
-        answering({ 'GET /api/admin/apps': [200, apps(null)] });
+    test('opens each page of the nav in place', async () => {
+        answering({
+            'GET /api/admin/apps': [200, apps(null)],
+            'GET /api/admin/people': [200, people()],
+        });
 
         await open('/admin/apps');
         const link = (name: string) =>
@@ -323,9 +441,12 @@ describe('the console', () => {
         expect(link('People')?.getAttribute('href')).toBe('/admin/people');
         expect(link('People')?.hasAttribute('target')).toBe(false);
         link('People')?.click();
-        await flushPromises();
+        await vi.waitFor(() => expect(heading()).toBe('People'));
 
-        expect(useRouter().currentRoute.value.path).toBe('/admin/apps');
+        expect(useRouter().currentRoute.value.path).toBe('/admin/people');
+        expect(navigateTo).not.toHaveBeenCalledWith(expect.anything(), {
+            external: true,
+        });
     });
 
     test('keeps a list and what’s focused in it when a filter opens, and asks for its data again', async () => {
@@ -639,5 +760,210 @@ describe('activity', () => {
                 .find((link) => link.textContent?.trim() === 'Older →')
                 ?.getAttribute('href'),
         ).toBe('/admin/activity?before=1');
+    });
+});
+
+const dana = (given: Partial<PersonPage> = {}): PersonPage => ({
+    person: {
+        id: '4',
+        name: 'Dana Reyes',
+        email: 'dana@example.test',
+        verified: true,
+        joinedAt: '2026-11-27T10:00:00+00:00',
+        disabledAt: null,
+    },
+    groups: [{ name: 'Staff', until: null }],
+    assignments: [],
+    grants: [],
+    sessions: [
+        {
+            id: 'laptop',
+            name: 'Firefox on macOS',
+            ip: '203.0.113.9',
+            device: null,
+            remembered: false,
+            signedInAt: '2026-12-19T09:00:00+00:00',
+            lastActiveAt: '2026-12-19T11:00:00+00:00',
+            expiresAt: '2026-12-19T13:00:00+00:00',
+            current: false,
+            impersonated: false,
+            impersonator: null,
+        },
+    ],
+    factors: [
+        {
+            factor: 'totp',
+            name: null,
+            createdAt: '2026-11-27T10:00:00+00:00',
+            lastUsedAt: null,
+        },
+    ],
+    log: [
+        {
+            id: '1',
+            type: 'signed_in',
+            severity: 'info',
+            factor: null,
+            meta: { factors: ['password', 'totp'] },
+            device: null,
+            ip: null,
+            at: '2026-12-19T09:00:00+00:00',
+        },
+    ],
+    canEndSessions: true,
+    canOffboard: true,
+    ...given,
+});
+
+describe('people', () => {
+    test('a person’s log reads as theirs, and ending a session sends it and reads the page again', async () => {
+        answering({
+            'GET /api/admin/people/4': [
+                [200, dana()],
+                [200, dana({ sessions: [] })],
+            ],
+            'DELETE /api/admin/people/4/sessions/laptop': [
+                200,
+                { message: 'Dana Reyes is signed out of that browser.' },
+            ],
+        });
+        await open('/admin/people/4');
+        const log = document.querySelector(
+            '[aria-labelledby="recent-activity"]',
+        );
+
+        expect(log?.textContent).toContain('Keyring log');
+        expect(log?.textContent).toContain('on Dana Reyes’s account');
+        expect(log?.textContent).toContain(
+            'With their password and authenticator app.',
+        );
+
+        button('End session on Firefox on macOS')?.click();
+        await vi.waitFor(() =>
+            expect(text()).toContain('Signed in nowhere right now.'),
+        );
+
+        expect(sentTo('DELETE')).toEqual([
+            '/api/admin/people/4/sessions/laptop',
+        ]);
+        expect(text()).toContain('Dana Reyes is signed out of that browser.');
+    });
+
+    test('a refused reason for offboarding is said beside its field', async () => {
+        answering({
+            'GET /api/admin/people/4': [200, dana()],
+            'POST /api/admin/people/4/offboard': [
+                422,
+                {
+                    message:
+                        'The reason field must not be greater than 500 characters.',
+                    errors: {
+                        reason: [
+                            'The reason field must not be greater than 500 characters.',
+                        ],
+                    },
+                },
+            ],
+        });
+        await open('/admin/people/4');
+
+        button('Offboard…')?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        fill('offboard-reason', 'Left');
+        document
+            .querySelector('[role="dialog"] form')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(field('offboard-reason')?.getAttribute('aria-invalid')).toBe(
+                'true',
+            ),
+        );
+
+        const described = field('offboard-reason')
+            ?.getAttribute('aria-describedby')
+            ?.split(' ');
+        expect(described).toEqual([
+            'offboard-reason-hint',
+            'offboard-reason-error',
+        ]);
+        expect(
+            document.getElementById('offboard-reason-error')?.textContent,
+        ).toContain('must not be greater than 500 characters');
+    });
+});
+
+const staff: GroupPage = {
+    group: { id: 7, name: 'staff', displayName: 'Staff', minAcr: null },
+    members: [],
+    apps: [],
+    canManage: true,
+    canManageMembers: true,
+    canChangeMinimum: true,
+    levels: ['aal1', 'aal2'],
+};
+
+describe('groups', () => {
+    test('a new group opens its page, which says so', async () => {
+        answering({
+            'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+            'POST /api/admin/groups': [
+                201,
+                { message: 'Staff is created.', id: 7 },
+            ],
+            'GET /api/admin/groups/7': [200, staff],
+        });
+        await open('/admin/groups');
+
+        button('New group')?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        fill('new-display-name', 'Staff');
+        fill('new-name', 'staff');
+        document
+            .querySelector('[role="dialog"] form')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(heading()).toBe('Staff'));
+
+        expect(useRouter().currentRoute.value.path).toBe('/admin/groups/7');
+        expect(sent.find(({ method }) => method === 'POST')?.body).toEqual({
+            display_name: 'Staff',
+            name: 'staff',
+        });
+        expect(text()).toContain('Staff is created.');
+        expect(text()).toContain('Nobody is in Staff.');
+    });
+
+    test('a member is added until the end of the day chosen, and the page read again', async () => {
+        answering({
+            'GET /api/admin/groups/7': [
+                [200, staff],
+                [200, staff],
+            ],
+            'POST /api/admin/groups/7/members': [
+                200,
+                { message: 'Dana Reyes is in Staff.' },
+            ],
+        });
+        await open('/admin/groups/7');
+
+        fill('member-email', 'dana@example.test');
+        fill('member-until', '2026-12-24');
+        document
+            .querySelector('form[aria-label="Add someone to Staff"]')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(text()).toContain('Dana Reyes is in Staff.'),
+        );
+
+        expect(sent.find(({ method }) => method === 'POST')?.body).toEqual({
+            email: 'dana@example.test',
+            until: new Date(2026, 11, 24, 23, 59, 59).toISOString(),
+        });
+        expect(
+            sentTo('GET').filter((url) => url === '/api/admin/groups/7'),
+        ).toHaveLength(2);
     });
 });

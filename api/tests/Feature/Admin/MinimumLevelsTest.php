@@ -5,7 +5,6 @@ namespace Tests\Feature\Admin;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
@@ -57,20 +56,17 @@ class MinimumLevelsTest extends OidcTestCase
         $wiki = $this->makeClient('Wiki', 'https://wiki.test');
         app(Clients::class)->retire($this->makeClient('Old wiki', 'https://old-wiki.test'));
 
-        $this->console()->get(route('admin.minimums'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/minimum-levels')
-                ->where('provider', ['acr' => 'aal1', 'variable' => 'LANYARD_MINIMUM_ACR'])
-                ->where('apps', [
-                    ['id' => $this->client->id, 'name' => 'App A', 'minAcr' => null],
-                    ['id' => $this->payroll->id, 'name' => 'Payroll', 'minAcr' => 'aal2'],
-                    ['id' => $wiki->id, 'name' => 'Wiki', 'minAcr' => null],
-                ])
-                ->where('groups', [
-                    ['id' => $this->engineering->id, 'displayName' => 'Engineering', 'minAcr' => null],
-                    ['id' => $this->staff->id, 'displayName' => 'Staff', 'minAcr' => 'aal2'],
-                ]));
+        $this->assertAppPage($this->console()->getJson(route('admin.minimums')), 'admin.minimums')
+            ->assertJsonPath('provider', ['acr' => 'aal1', 'variable' => 'LANYARD_MINIMUM_ACR'])
+            ->assertJsonPath('apps', [
+                ['id' => $this->client->id, 'name' => 'App A', 'minAcr' => null],
+                ['id' => $this->payroll->id, 'name' => 'Payroll', 'minAcr' => 'aal2'],
+                ['id' => $wiki->id, 'name' => 'Wiki', 'minAcr' => null],
+            ])
+            ->assertJsonPath('groups', [
+                ['id' => $this->engineering->id, 'displayName' => 'Engineering', 'minAcr' => null],
+                ['id' => $this->staff->id, 'displayName' => 'Staff', 'minAcr' => 'aal2'],
+            ]);
     }
 
     public function test_raising_a_groups_minimum_with_apply_now_signs_its_members_out_of_their_apps_and_is_in_the_audit_log(): void
@@ -78,9 +74,9 @@ class MinimumLevelsTest extends OidcTestCase
         app(Members::class)->add('staff', 'dana@example.com', null, null);
         app(Subjects::class)->grant($this->payroll, $this->dana);
 
-        $this->console()->patch(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal2', 'apply_now' => '1'])
-            ->assertRedirect(route('admin.groups.show', $this->staff->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Saved, and its members are signed out of 1 app.');
+        $this->console()->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal2', 'apply_now' => '1'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Saved, and its members are signed out of 1 app.');
 
         $this->assertSame('aal2', $this->staff->fresh()?->min_acr);
         $this->assertDatabaseHas('lanyard_security_events', ['type' => 'minimum.raised', 'user_id' => (string) $this->dana->id, 'client_id' => $this->payroll->id]);
@@ -95,9 +91,9 @@ class MinimumLevelsTest extends OidcTestCase
         app(Members::class)->add('staff', 'dana@example.com', null, null);
         app(Subjects::class)->grant($this->payroll, $this->dana);
 
-        $this->console()->patch(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal2'])
-            ->assertRedirect(route('admin.groups.show', $this->staff->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Saved.');
+        $this->console()->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal2'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Saved.');
 
         $this->assertSame('aal2', $this->staff->fresh()?->min_acr);
         $this->assertDatabaseMissing('lanyard_security_events', ['type' => 'minimum.raised']);
@@ -108,12 +104,12 @@ class MinimumLevelsTest extends OidcTestCase
         app(Groups::class)->setMinimumAcr('staff', 'aal2', null);
         $before = DB::table('lanyard_audit_events')->count();
 
-        $this->console()->patch(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal9'])->assertSessionHasErrors('min_acr');
-        $this->console()->patch(route('admin.groups.minimum', 999), ['min_acr' => 'aal2'])->assertNotFound();
+        $this->console()->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal9'])->assertJsonValidationErrors('min_acr');
+        $this->console()->patchJson(route('admin.groups.minimum', 999), ['min_acr' => 'aal2'])->assertNotFound();
         $this->assertSame('aal2', $this->staff->fresh()?->min_acr);
         $this->assertSame($before, DB::table('lanyard_audit_events')->count());
 
-        $this->console()->patch(route('admin.groups.minimum', $this->staff->id), ['min_acr' => ''])->assertSessionHasNoErrors();
+        $this->console()->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => ''])->assertJsonMissingValidationErrors();
         $this->assertNull($this->staff->fresh()?->min_acr);
     }
 
@@ -122,10 +118,10 @@ class MinimumLevelsTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($this->staff->id));
         $as = fn (User $who) => $this->actingAs($who)->withAssurance(Assurance::AAL2);
 
-        $as($admin)->patch(route('admin.groups.minimum', $this->engineering->id), ['min_acr' => 'aal2'])->assertForbidden();
-        $as($admin)->patch(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal2'])->assertRedirect(route('admin.groups.show', $this->staff->id));
+        $as($admin)->patchJson(route('admin.groups.minimum', $this->engineering->id), ['min_acr' => 'aal2'])->assertForbidden();
+        $as($admin)->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal2'])->assertOk();
         $this->flushSession();
-        $as($this->activeAdmin(Role::AppAdmin, RoleScope::everything()))->patch(route('admin.groups.minimum', $this->staff->id), ['min_acr' => null])->assertForbidden();
+        $as($this->activeAdmin(Role::AppAdmin, RoleScope::everything()))->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => null])->assertForbidden();
 
         $this->assertSame('aal2', $this->staff->fresh()?->min_acr);
         $this->assertNull($this->engineering->fresh()?->min_acr);
@@ -136,10 +132,10 @@ class MinimumLevelsTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($this->staff->id));
         $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
 
-        $as()->get(route('admin.groups.show', $this->staff->id))
-            ->assertInertia(fn (Assert $page) => $page->where('canChangeMinimum', true)->where('levels', ['aal1', 'aal2', 'aal3']));
-        $as()->get(route('admin.groups.show', $this->engineering->id))
-            ->assertInertia(fn (Assert $page) => $page->where('canChangeMinimum', false));
+        $as()->getJson(route('admin.groups.show', $this->staff->id))
+            ->assertJsonPath('canChangeMinimum', true)->assertJsonPath('levels', ['aal1', 'aal2', 'aal3']);
+        $as()->getJson(route('admin.groups.show', $this->engineering->id))
+            ->assertJsonPath('canChangeMinimum', false);
     }
 
     private function console(): static

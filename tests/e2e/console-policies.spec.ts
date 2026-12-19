@@ -173,7 +173,9 @@ test('an owner ends Second User’s session, then signs them out everywhere, eac
     await expect(sessions.getByRole('row')).toHaveCount(2);
     await sessions.getByRole('button', { name: /^End session/ }).click();
     await expect(
-        page.getByText('Second User is signed out of that browser.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User is signed out of that browser.'),
     ).toBeVisible();
     await expect(page.getByText('Signed in nowhere right now.')).toBeVisible();
     await expectSecondSignedOutOfIdp();
@@ -186,7 +188,9 @@ test('an owner ends Second User’s session, then signs them out everywhere, eac
     });
     await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
     await expect(
-        page.getByText('Second User is signed out everywhere.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User is signed out everywhere.'),
     ).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText('Signed in nowhere right now.')).toBeVisible();
@@ -226,7 +230,9 @@ test('an owner unlocks Second User, who then signs in, in Activity', async () =>
     const dialog = page.getByRole('dialog', { name: 'Unlock Second User?' });
     await dialog.getByRole('button', { name: 'Unlock Second User' }).click();
     await expect(
-        page.getByText('Second User can sign in again.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User can sign in again.'),
     ).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await expect(row).toHaveCount(0);

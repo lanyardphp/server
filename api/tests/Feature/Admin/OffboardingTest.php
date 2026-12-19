@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\DB;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Keyring\Sessions\Sessions;
 use Lanyard\Access\Groups;
@@ -55,9 +54,9 @@ class OffboardingTest extends OidcTestCase
     {
         $this->registerSession($this->dana);
 
-        $this->console()->post(route('admin.people.offboard', $this->dana->id), ['reason' => 'Left the company'])
-            ->assertRedirect(route('admin.people.show', $this->dana->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes is offboarded and can’t sign in.');
+        $this->console()->postJson(route('admin.people.offboard', $this->dana->id), ['reason' => 'Left the company'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes is offboarded and can’t sign in.');
 
         $this->assertEquals(now(), $this->dana->refresh()->disabled_at);
         $this->assertCount(0, app(Sessions::class)->active($this->dana));
@@ -69,9 +68,9 @@ class OffboardingTest extends OidcTestCase
             'Person offboarded · Dana Reyes · by Sam Okafor',
             'Member removed · Dana Reyes · Staff · by Sam Okafor',
         ], array_slice(array_column($this->assertAppPage($this->console()->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines'), 'text'), 0, 2));
-        $this->console()->get(route('admin.people.show', $this->dana->id))->assertInertia(fn (Assert $page) => $page
-            ->where('person.disabledAt', '2026-11-27T10:00:00+00:00')
-            ->where('canOffboard', true));
+        $this->console()->getJson(route('admin.people.show', $this->dana->id))
+            ->assertJsonPath('person.disabledAt', '2026-11-27T10:00:00+00:00')
+            ->assertJsonPath('canOffboard', true);
 
         $this->signOutOfConsole();
         $this->post(route('login.store'), ['email' => 'dana@example.com', 'password' => 'password'])->assertSessionHasErrors('email');
@@ -80,19 +79,19 @@ class OffboardingTest extends OidcTestCase
 
     public function test_letting_them_sign_in_again_gives_no_access_back_and_is_in_the_audit_log(): void
     {
-        $this->console()->post(route('admin.people.offboard', $this->dana->id), ['reason' => 'Left the company']);
+        $this->console()->postJson(route('admin.people.offboard', $this->dana->id), ['reason' => 'Left the company']);
         $this->travel(1)->hour();
 
-        $this->console()->post(route('admin.people.enable', $this->dana->id))
-            ->assertRedirect(route('admin.people.show', $this->dana->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes can sign in again.');
+        $this->console()->postJson(route('admin.people.enable', $this->dana->id))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes can sign in again.');
 
         $this->assertNull($this->dana->refresh()->disabled_at);
         $this->assertFalse(GroupMember::query()->where('user_id', (string) $this->dana->id)->exists(), 'No group comes back.');
         $this->assertDatabaseHas(self::TABLE, ['action' => 'person_enabled', 'user_id' => (string) $this->dana->id, 'actor_id' => (string) $this->owner->id]);
         $this->assertSame('Person enabled · Dana Reyes · by Sam Okafor', $this->assertAppPage($this->console()
             ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
-        $this->console()->post(route('admin.people.enable', $this->dana->id))->assertNotFound();
+        $this->console()->postJson(route('admin.people.enable', $this->dana->id))->assertNotFound();
         $this->assertSame(1, DB::table(self::TABLE)->where('action', 'person_enabled')->count());
 
         $this->signOutOfConsole();
@@ -103,13 +102,13 @@ class OffboardingTest extends OidcTestCase
     public function test_offboarding_wants_a_reason(): void
     {
         foreach (['', str_repeat('a', 501)] as $reason) {
-            $this->console()->post(route('admin.people.offboard', $this->dana->id), ['reason' => $reason])->assertSessionHasErrors('reason');
+            $this->console()->postJson(route('admin.people.offboard', $this->dana->id), ['reason' => $reason])->assertJsonValidationErrors('reason');
         }
 
         $this->assertNull($this->dana->refresh()->disabled_at);
         $this->assertTrue(GroupMember::query()->where('user_id', (string) $this->dana->id)->exists());
         $this->assertDatabaseMissing(self::TABLE, ['action' => 'person_offboarded']);
-        $this->console()->post(route('admin.people.offboard', 999), ['reason' => 'Left the company'])->assertNotFound();
+        $this->console()->postJson(route('admin.people.offboard', 999), ['reason' => 'Left the company'])->assertNotFound();
     }
 
     public function test_offboarding_and_letting_them_back_want_a_verification_from_the_last_five_minutes(): void
@@ -120,8 +119,8 @@ class OffboardingTest extends OidcTestCase
         $this->assertNull($this->dana->refresh()->disabled_at);
 
         $this->console()->freshAt(now()->subMinutes(4))
-            ->post(route('admin.people.offboard', $this->dana->id), ['reason' => 'Left the company'])
-            ->assertRedirect(route('admin.people.show', $this->dana->id));
+            ->postJson(route('admin.people.offboard', $this->dana->id), ['reason' => 'Left the company'])
+            ->assertOk();
         $this->console()->freshAt(now()->subMinutes(6))
             ->post(route('admin.people.enable', $this->dana->id))
             ->assertRedirect(route('keyring.confirm.challenge'));
@@ -133,21 +132,21 @@ class OffboardingTest extends OidcTestCase
         $groupAdmin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($this->staff->id));
         $appAdmin = $this->activeAdmin(Role::AppAdmin, RoleScope::everything());
         $accessAdmin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
-        $offboard = fn (User $admin, User $person) => $this->as($admin)->post(route('admin.people.offboard', $person->id), ['reason' => 'Left the company']);
+        $offboard = fn (User $admin, User $person) => $this->as($admin)->postJson(route('admin.people.offboard', $person->id), ['reason' => 'Left the company']);
 
         $offboard($groupAdmin, $this->dana)->assertForbidden();
-        $this->as($groupAdmin)->get(route('admin.people.show', $this->dana->id))->assertInertia(fn (Assert $page) => $page->where('canOffboard', false));
+        $this->as($groupAdmin)->getJson(route('admin.people.show', $this->dana->id))->assertJsonPath('canOffboard', false);
         $offboard($appAdmin, $this->dana)->assertForbidden();
         $offboard($accessAdmin, $appAdmin)->assertForbidden();
         $offboard($accessAdmin, $accessAdmin)->assertForbidden();
         $offboard($this->owner, $this->owner)->assertForbidden();
         $this->assertSame(0, User::query()->whereNotNull('disabled_at')->count());
 
-        $offboard($accessAdmin, $this->dana)->assertRedirect(route('admin.people.show', $this->dana->id));
-        $this->as($groupAdmin)->post(route('admin.people.enable', $this->dana->id))->assertForbidden();
+        $offboard($accessAdmin, $this->dana)->assertOk();
+        $this->as($groupAdmin)->postJson(route('admin.people.enable', $this->dana->id))->assertForbidden();
         $this->assertNotNull($this->dana->refresh()->disabled_at);
 
-        $offboard($this->owner, $appAdmin)->assertRedirect(route('admin.people.show', $appAdmin->id));
+        $offboard($this->owner, $appAdmin)->assertOk();
         $this->assertSame([], app(AdminRoles::class)->of((string) $appAdmin->id), 'An offboarded admin may take no role.');
     }
 
@@ -156,7 +155,7 @@ class OffboardingTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
 
         foreach (["0{$this->owner->id}", "{$this->owner->id}abc"] as $person) {
-            $this->as($admin)->post("/admin/people/{$person}/offboard", ['reason' => 'Left the company'])->assertNotFound();
+            $this->as($admin)->postJson("/api/admin/people/{$person}/offboard", ['reason' => 'Left the company'])->assertNotFound();
         }
 
         $this->assertNull($this->owner->refresh()->disabled_at);

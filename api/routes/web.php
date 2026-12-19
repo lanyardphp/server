@@ -41,5 +41,3 @@ if (app()->isLocal()) {
         ->whereIn('type', $gallery->types())
         ->name('emails.text');
 }
-
-require __DIR__.'/admin.php';

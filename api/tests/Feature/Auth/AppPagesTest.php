@@ -56,10 +56,10 @@ class AppPagesTest extends TestCase
 
     public function test_a_guest_is_sent_to_the_apps_login_page_and_back_afterwards()
     {
-        $this->get('/admin/people')->assertRedirect('/login');
-        $this->assertSame(url('/admin/people'), session('url.intended'));
+        $this->get('/api/admin/people')->assertRedirect('/login');
+        $this->assertSame(url('/api/admin/people'), session('url.intended'));
 
-        $this->getJson('/admin/people')->assertUnauthorized();
+        $this->getJson('/api/admin/people')->assertUnauthorized();
     }
 
     /**
@@ -133,7 +133,7 @@ class AppPagesTest extends TestCase
         Route::middleware(['web', FlashStatusForFullPageLoads::class])
             ->post('/api/probe', fn (Request $request) => new JsonResponse(['status' => 'email-changed', 'redirect' => $request->input('redirect')]));
 
-        $this->postJson('/api/probe', ['redirect' => url('/admin/people')])->assertSessionHas('status', 'email-changed');
+        $this->postJson('/api/probe', ['redirect' => url('/oauth/authorize')])->assertSessionHas('status', 'email-changed');
         $this->flushSession();
         $this->postJson('/api/probe', ['redirect' => url('/api/login')])->assertSessionMissing('status');
         $this->postJson('/api/probe', ['redirect' => url('/register')])->assertSessionMissing('status');

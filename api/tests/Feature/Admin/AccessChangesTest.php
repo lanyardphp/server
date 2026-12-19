@@ -5,7 +5,6 @@ namespace Tests\Feature\Admin;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
@@ -58,9 +57,9 @@ class AccessChangesTest extends OidcTestCase
 
     public function test_adding_a_member_until_a_day_puts_them_in_the_group_and_is_in_the_audit_log_by_the_admin(): void
     {
-        $this->console()->post(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com', 'until' => '2026-12-10T22:59:59.000Z'])
-            ->assertRedirect(route('admin.groups.show', $this->staff->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes is in Staff.');
+        $this->console()->postJson(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com', 'until' => '2026-12-10T22:59:59.000Z'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes is in Staff.');
 
         $membership = GroupMember::query()->where(['group_id' => $this->staff->id, 'user_id' => (string) $this->dana->id])->sole();
         $this->assertSame('2026-12-10T22:59:59+00:00', $membership->expires_at?->toIso8601String());
@@ -75,13 +74,13 @@ class AccessChangesTest extends OidcTestCase
     {
         $before = DB::table(self::TABLE)->count();
 
-        $this->console()->post(route('admin.members.store', $this->staff->id), ['email' => 'nobody@example.com'])
-            ->assertSessionHasErrors(['email' => 'Nobody signs in as nobody@example.com.']);
-        $this->console()->post(route('admin.members.store', $this->staff->id), ['email' => ''])
-            ->assertSessionHasErrors('email');
-        $this->console()->post(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com', 'until' => '2026-11-27T09:00:00Z'])
-            ->assertSessionHasErrors('until');
-        $this->console()->post(route('admin.members.store', 999), ['email' => 'dana@example.com'])->assertNotFound();
+        $this->console()->postJson(route('admin.members.store', $this->staff->id), ['email' => 'nobody@example.com'])
+            ->assertJsonValidationErrors(['email' => 'Nobody signs in as nobody@example.com.']);
+        $this->console()->postJson(route('admin.members.store', $this->staff->id), ['email' => ''])
+            ->assertJsonValidationErrors('email');
+        $this->console()->postJson(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com', 'until' => '2026-11-27T09:00:00Z'])
+            ->assertJsonValidationErrors('until');
+        $this->console()->postJson(route('admin.members.store', 999), ['email' => 'dana@example.com'])->assertNotFound();
 
         $this->assertSame(0, DB::table('lanyard_group_members')->count());
         $this->assertSame($before, DB::table(self::TABLE)->count());
@@ -91,16 +90,16 @@ class AccessChangesTest extends OidcTestCase
     {
         app(Members::class)->add('staff', 'dana@example.com', null, null);
 
-        $this->console()->delete(route('admin.members.destroy', [$this->staff->id, $this->dana->id]))
-            ->assertRedirect(route('admin.groups.show', $this->staff->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes is no longer in Staff.');
+        $this->console()->deleteJson(route('admin.members.destroy', [$this->staff->id, $this->dana->id]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes is no longer in Staff.');
 
         $this->assertSame(0, DB::table('lanyard_group_members')->count());
         $row = DB::table(self::TABLE)->where('action', 'member_removed')->sole();
         $this->assertSame([(string) $this->dana->id, (string) $this->owner->id, $this->staff->id], [$row->user_id, $row->actor_id, (int) $row->group_id]);
 
-        $this->console()->delete(route('admin.members.destroy', [$this->staff->id, $this->dana->id]))->assertNotFound();
-        $this->console()->delete(route('admin.members.destroy', [$this->staff->id, 999]))->assertNotFound();
+        $this->console()->deleteJson(route('admin.members.destroy', [$this->staff->id, $this->dana->id]))->assertNotFound();
+        $this->console()->deleteJson(route('admin.members.destroy', [$this->staff->id, 999]))->assertNotFound();
     }
 
     public function test_a_groups_page_offers_the_member_changes_the_admin_may_make(): void
@@ -113,19 +112,17 @@ class AccessChangesTest extends OidcTestCase
         $members->add('staff', $admin->email, null, null);
         $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
 
-        $as()->get(route('admin.groups.show', $this->staff->id))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('canManageMembers', true)
-                ->where('members.0.name', 'Dana Reyes')
-                ->where('members.0.canRemove', true)
-                ->where('members.1.name', 'Ruben Vos')
-                ->where('members.1.canRemove', false)
-                ->where('members.2.name', 'Sam Okafor')
-                ->where('members.2.canRemove', false));
-        $as()->get(route('admin.groups.show', $this->engineering->id))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('canManageMembers', false)
-                ->where('members.0.canRemove', false));
+        $as()->getJson(route('admin.groups.show', $this->staff->id))
+            ->assertJsonPath('canManageMembers', true)
+            ->assertJsonPath('members.0.name', 'Dana Reyes')
+            ->assertJsonPath('members.0.canRemove', true)
+            ->assertJsonPath('members.1.name', 'Ruben Vos')
+            ->assertJsonPath('members.1.canRemove', false)
+            ->assertJsonPath('members.2.name', 'Sam Okafor')
+            ->assertJsonPath('members.2.canRemove', false);
+        $as()->getJson(route('admin.groups.show', $this->engineering->id))
+            ->assertJsonPath('canManageMembers', false)
+            ->assertJsonPath('members.0.canRemove', false);
     }
 
     public function test_an_access_admin_over_one_group_changes_its_members_and_not_another_groups(): void
@@ -134,12 +131,12 @@ class AccessChangesTest extends OidcTestCase
         $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
         app(Members::class)->add('engineering', 'dana@example.com', null, null);
 
-        $as()->post(route('admin.members.store', $this->engineering->id), ['email' => 'alice@example.test'])->assertForbidden();
-        $as()->delete(route('admin.members.destroy', [$this->engineering->id, $this->dana->id]))->assertForbidden();
+        $as()->postJson(route('admin.members.store', $this->engineering->id), ['email' => 'alice@example.test'])->assertForbidden();
+        $as()->deleteJson(route('admin.members.destroy', [$this->engineering->id, $this->dana->id]))->assertForbidden();
         $this->assertSame(['dana@example.com'], app(Members::class)->of('engineering')->map(fn ($member) => User::query()->find($member->user_id)?->email)->all());
 
-        $as()->post(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com'])->assertRedirect(route('admin.groups.show', $this->staff->id));
-        $as()->delete(route('admin.members.destroy', [$this->staff->id, $this->dana->id]))->assertRedirect(route('admin.groups.show', $this->staff->id));
+        $as()->postJson(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com'])->assertOk();
+        $as()->deleteJson(route('admin.members.destroy', [$this->staff->id, $this->dana->id]))->assertOk();
         $this->assertSame(2, DB::table(self::TABLE)->whereIn('action', ['member_added', 'member_removed'])->where('actor_id', (string) $admin->id)->count());
     }
 
@@ -154,17 +151,17 @@ class AccessChangesTest extends OidcTestCase
         $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
         $before = DB::table(self::TABLE)->count();
 
-        $as()->post(route('admin.members.store', $this->engineering->id), ['email' => $admin->email])
-            ->assertSessionHasErrors(['email' => 'You can’t change your own access.']);
-        $as()->post(route('admin.members.store', $this->engineering->id), ['email' => 'priya@example.com'])
-            ->assertSessionHasErrors(['email' => 'Only an owner changes an admin’s access.']);
-        $as()->delete(route('admin.members.destroy', [$this->staff->id, $admin->id]))->assertForbidden();
-        $as()->delete(route('admin.members.destroy', [$this->staff->id, $appAdmin->id]))->assertForbidden();
+        $as()->postJson(route('admin.members.store', $this->engineering->id), ['email' => $admin->email])
+            ->assertJsonValidationErrors(['email' => 'You can’t change your own access.']);
+        $as()->postJson(route('admin.members.store', $this->engineering->id), ['email' => 'priya@example.com'])
+            ->assertJsonValidationErrors(['email' => 'Only an owner changes an admin’s access.']);
+        $as()->deleteJson(route('admin.members.destroy', [$this->staff->id, $admin->id]))->assertForbidden();
+        $as()->deleteJson(route('admin.members.destroy', [$this->staff->id, $appAdmin->id]))->assertForbidden();
         $this->assertSame($before, DB::table(self::TABLE)->count());
 
         $this->flushSession();
-        $this->console()->post(route('admin.members.store', $this->engineering->id), ['email' => 'priya@example.com'])->assertRedirect();
-        $this->console()->delete(route('admin.members.destroy', [$this->staff->id, $appAdmin->id]))->assertRedirect();
+        $this->console()->postJson(route('admin.members.store', $this->engineering->id), ['email' => 'priya@example.com'])->assertOk();
+        $this->console()->deleteJson(route('admin.members.destroy', [$this->staff->id, $appAdmin->id]))->assertOk();
         $this->assertSame(2, DB::table(self::TABLE)->whereIn('action', ['member_added', 'member_removed'])->where('actor_id', (string) $this->owner->id)->count());
     }
 
@@ -282,10 +279,10 @@ class AccessChangesTest extends OidcTestCase
 
         foreach (["0{$this->owner->id}", "{$this->owner->id}abc"] as $person) {
             $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-                ->delete("/admin/groups/{$this->staff->id}/members/{$person}")
+                ->deleteJson("/api/admin/groups/{$this->staff->id}/members/{$person}")
                 ->assertNotFound();
             $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-                ->delete("/admin/apps/{$this->payroll->id}/people/{$person}")
+                ->deleteJson("/api/admin/apps/{$this->payroll->id}/people/{$person}")
                 ->assertNotFound();
         }
 

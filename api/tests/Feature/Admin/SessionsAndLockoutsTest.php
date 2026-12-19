@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\DB;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Keyring\Models\FailureCount;
 use Keyring\Risk\RiskLocks;
@@ -56,9 +55,9 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->registerSession($this->dana, '198.51.100.7');
         $handle = app(Sessions::class)->handle($laptop);
 
-        $this->console()->delete(route('admin.sessions.destroy', [$this->dana->id, $handle]))
-            ->assertRedirect(route('admin.people.show', $this->dana->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes is signed out of that browser.');
+        $this->console()->deleteJson(route('admin.sessions.destroy', [$this->dana->id, $handle]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes is signed out of that browser.');
 
         $this->assertSame(['198.51.100.7'], app(Sessions::class)->active($this->dana)->pluck('ip')->all());
         $row = DB::table(self::TABLE)->where('action', 'sessions_ended')->sole();
@@ -66,9 +65,9 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->assertSame('Sessions ended · Dana Reyes · one browser · by Sam Okafor', $this->assertAppPage($this->console()
             ->getJson(route('admin.activity', ['kind' => 'logout'])), 'admin.activity')->json('lines')[0]['text']);
 
-        $this->console()->delete(route('admin.sessions.destroy', [$this->dana->id, $handle]))->assertNotFound();
-        $this->console()->delete(route('admin.sessions.destroy', [$this->dana->id, 'x']))->assertNotFound();
-        $this->console()->delete(route('admin.sessions.destroy', [999, $handle]))->assertNotFound();
+        $this->console()->deleteJson(route('admin.sessions.destroy', [$this->dana->id, $handle]))->assertNotFound();
+        $this->console()->deleteJson(route('admin.sessions.destroy', [$this->dana->id, 'x']))->assertNotFound();
+        $this->console()->deleteJson(route('admin.sessions.destroy', [999, $handle]))->assertNotFound();
         $this->assertSame(1, DB::table(self::TABLE)->where('action', 'sessions_ended')->count());
     }
 
@@ -77,9 +76,9 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->registerSession($this->dana, '203.0.113.9');
         $this->registerSession($this->dana, '198.51.100.7');
 
-        $this->console()->delete(route('admin.sessions.destroy-all', $this->dana->id))
-            ->assertRedirect(route('admin.people.show', $this->dana->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes is signed out everywhere.');
+        $this->console()->deleteJson(route('admin.sessions.destroy-all', $this->dana->id))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes is signed out everywhere.');
 
         $this->assertCount(0, app(Sessions::class)->active($this->dana));
         $this->assertDatabaseHas(self::TABLE, ['action' => 'sessions_ended', 'user_id' => (string) $this->dana->id, 'actor_id' => (string) $this->owner->id, 'details' => '{"sessions":"all"}']);
@@ -91,11 +90,11 @@ class SessionsAndLockoutsTest extends OidcTestCase
     {
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($this->staff->id));
 
-        $this->console()->get(route('admin.people.show', $this->dana->id))->assertInertia(fn (Assert $page) => $page->where('canEndSessions', true));
-        $this->console()->get(route('admin.people.show', $this->owner->id))->assertInertia(fn (Assert $page) => $page->where('canEndSessions', false));
+        $this->console()->getJson(route('admin.people.show', $this->dana->id))->assertJsonPath('canEndSessions', true);
+        $this->console()->getJson(route('admin.people.show', $this->owner->id))->assertJsonPath('canEndSessions', false);
         $this->flushSession();
         $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->get(route('admin.people.show', $this->dana->id))->assertInertia(fn (Assert $page) => $page->where('canEndSessions', false));
+            ->getJson(route('admin.people.show', $this->dana->id))->assertJsonPath('canEndSessions', false);
     }
 
     public function test_the_lockouts_page_lists_who_is_locked_out_and_of_what(): void
@@ -106,20 +105,17 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $failing = User::factory()->create(['name' => 'Ruben Vos']);
         FailureCount::query()->forceCreate(['authenticatable_type' => $failing->getMorphClass(), 'authenticatable_id' => $failing->id, 'factor' => 'password', 'authenticator' => 'password', 'failures' => 3]);
 
-        $this->console()->get(route('admin.lockouts'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/lockouts')
-                ->where('people', [[
-                    'id' => (string) $this->dana->id,
-                    'name' => 'Dana Reyes',
-                    'email' => 'dana@example.com',
-                    'locks' => [
-                        ['factor' => 'password', 'everywhere' => false, 'since' => '2026-11-27T10:00:00+00:00'],
-                        ['factor' => 'totp', 'everywhere' => true, 'since' => '2026-11-27T10:05:00+00:00'],
-                    ],
-                    'canUnlock' => true,
-                ]]));
+        $this->assertAppPage($this->console()->getJson(route('admin.lockouts')), 'admin.lockouts')
+            ->assertJsonPath('people', [[
+                'id' => (string) $this->dana->id,
+                'name' => 'Dana Reyes',
+                'email' => 'dana@example.com',
+                'locks' => [
+                    ['factor' => 'password', 'everywhere' => false, 'since' => '2026-11-27T10:00:00+00:00'],
+                    ['factor' => 'totp', 'everywhere' => true, 'since' => '2026-11-27T10:05:00+00:00'],
+                ],
+                'canUnlock' => true,
+            ]]);
     }
 
     public function test_unlocking_lets_them_sign_in_again_and_is_in_the_audit_log(): void
@@ -128,9 +124,9 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->lock($this->dana, 'totp', (string) $this->dana->authenticators()->where('factor', 'totp')->value('id'), everywhere: true);
         app(RiskLocks::class)->lock($this->dana, 600);
 
-        $this->console()->post(route('admin.people.unlock', $this->dana->id))
-            ->assertRedirect(route('admin.lockouts'))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes can sign in again.');
+        $this->console()->postJson(route('admin.people.unlock', $this->dana->id))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes can sign in again.');
 
         $this->assertSame(0, FailureCount::query()->where('authenticatable_id', $this->dana->id)->count());
         $this->assertFalse(app(RiskLocks::class)->locked($this->dana));
@@ -138,9 +134,9 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->assertSame([(string) $this->dana->id, (string) $this->owner->id, '{"factors":["password","totp"]}'], [$row->user_id, $row->actor_id, $row->details]);
         $this->assertSame('Account unlocked · Dana Reyes · password totp · by Sam Okafor', $this->assertAppPage($this->console()
             ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
-        $this->console()->get(route('admin.lockouts'))->assertInertia(fn (Assert $page) => $page->where('people', []));
+        $this->console()->getJson(route('admin.lockouts'))->assertJsonPath('people', []);
 
-        $this->console()->post(route('admin.people.unlock', 999))->assertNotFound();
+        $this->console()->postJson(route('admin.people.unlock', 999))->assertNotFound();
     }
 
     public function test_a_group_scoped_access_admin_adds_a_person_and_may_end_their_sessions_but_is_refused_their_unlock(): void
@@ -150,11 +146,11 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->registerSession($this->dana, '203.0.113.9');
         $this->lock($this->dana, 'password', 'password');
 
-        $as()->delete(route('admin.sessions.destroy-all', $this->dana->id))->assertForbidden();
-        $as()->post(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com'])->assertRedirect(route('admin.groups.show', $this->staff->id));
-        $as()->post(route('admin.people.unlock', $this->dana->id))->assertForbidden();
-        $as()->get(route('admin.lockouts'))->assertInertia(fn (Assert $page) => $page->where('people.0.canUnlock', false));
-        $as()->delete(route('admin.sessions.destroy-all', $this->dana->id))->assertRedirect(route('admin.people.show', $this->dana->id));
+        $as()->deleteJson(route('admin.sessions.destroy-all', $this->dana->id))->assertForbidden();
+        $as()->postJson(route('admin.members.store', $this->staff->id), ['email' => 'dana@example.com'])->assertOk();
+        $as()->postJson(route('admin.people.unlock', $this->dana->id))->assertForbidden();
+        $as()->getJson(route('admin.lockouts'))->assertJsonPath('people.0.canUnlock', false);
+        $as()->deleteJson(route('admin.sessions.destroy-all', $this->dana->id))->assertOk();
 
         $this->assertCount(0, app(Sessions::class)->active($this->dana));
         $this->assertSame(1, FailureCount::query()->where('authenticatable_id', $this->dana->id)->count());
@@ -170,20 +166,20 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
         $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
 
-        $as()->post(route('admin.people.unlock', $ruben->id))->assertForbidden();
-        $as()->delete(route('admin.sessions.destroy-all', $ruben->id))->assertForbidden();
+        $as()->postJson(route('admin.people.unlock', $ruben->id))->assertForbidden();
+        $as()->deleteJson(route('admin.sessions.destroy-all', $ruben->id))->assertForbidden();
         $this->assertCount(1, app(Sessions::class)->active($ruben));
         $this->assertSame(1, FailureCount::query()->where('authenticatable_id', $ruben->id)->count());
 
         $this->flushSession();
-        $this->console()->post(route('admin.people.unlock', $ruben->id))->assertRedirect(route('admin.lockouts'));
+        $this->console()->postJson(route('admin.people.unlock', $ruben->id))->assertOk();
         $this->assertSame(0, FailureCount::query()->where('authenticatable_id', $ruben->id)->count());
     }
 
     public function test_nobody_ends_their_own_sessions_or_unlocks_themselves(): void
     {
-        $this->console()->delete(route('admin.sessions.destroy-all', $this->owner->id))->assertForbidden();
-        $this->console()->post(route('admin.people.unlock', $this->owner->id))->assertForbidden();
+        $this->console()->deleteJson(route('admin.sessions.destroy-all', $this->owner->id))->assertForbidden();
+        $this->console()->postJson(route('admin.people.unlock', $this->owner->id))->assertForbidden();
         $this->assertDatabaseMissing(self::TABLE, ['action' => 'sessions_ended']);
     }
 
@@ -195,11 +191,11 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->lock($admin, 'password', 'password');
 
         foreach (["0{$this->owner->id}", "{$this->owner->id}abc"] as $person) {
-            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->delete("/admin/people/{$person}/sessions/{$handle}")->assertNotFound();
-            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->delete("/admin/people/{$person}/sessions")->assertNotFound();
-            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->post("/admin/people/{$person}/unlock")->assertNotFound();
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->deleteJson("/api/admin/people/{$person}/sessions/{$handle}")->assertNotFound();
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->deleteJson("/api/admin/people/{$person}/sessions")->assertNotFound();
+            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->postJson("/api/admin/people/{$person}/unlock")->assertNotFound();
         }
-        $this->actingAs($admin)->withAssurance(Assurance::AAL2)->post("/admin/people/0{$admin->id}/unlock")->assertNotFound();
+        $this->actingAs($admin)->withAssurance(Assurance::AAL2)->postJson("/api/admin/people/0{$admin->id}/unlock")->assertNotFound();
 
         $this->assertCount(1, app(Sessions::class)->active($this->owner));
         $this->assertSame(2, FailureCount::query()->whereNotNull('locked_at')->count());

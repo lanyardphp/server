@@ -149,6 +149,12 @@ const PAGES: Record<string, [path: string, visitor: Visitor]> = {
     'admin/requests.vue': ['/admin/requests', 'owner'],
     'admin/activity.vue': ['/admin/activity', 'owner'],
     'admin/keys.vue': ['/admin/keys', 'owner'],
+    'admin/people/index.vue': ['/admin/people', 'owner'],
+    'admin/people/[person].vue': ['/admin/people/1', 'owner'],
+    'admin/groups/index.vue': ['/admin/groups', 'owner'],
+    'admin/groups/[group].vue': ['/admin/groups/1', 'owner'],
+    'admin/minimum-levels.vue': ['/admin/minimum-levels', 'owner'],
+    'admin/lockouts.vue': ['/admin/lockouts', 'owner'],
 };
 
 function pageFiles(): string[] {
