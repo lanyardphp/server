@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\RefusePasswordRemoval;
 use App\Support\DemoLocator;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
 use Keyring\Features;
+use Keyring\Http\Middleware\AddSecurityHeaders;
 
 return [
 
@@ -24,6 +26,18 @@ return [
     'username' => 'email',
 
     'home' => '/dashboard',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Route Middleware
+    |--------------------------------------------------------------------------
+    |
+    | Keyring's own, and RefusePasswordRemoval: nothing here offers removing
+    | the password, so its route answers 404.
+    |
+    */
+
+    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class],
 
     /*
     |--------------------------------------------------------------------------

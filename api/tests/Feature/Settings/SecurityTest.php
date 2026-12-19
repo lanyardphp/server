@@ -282,6 +282,23 @@ class SecurityTest extends TestCase
         $this->assertTrue(Hash::check('a-long-new-passphrase', $user->refresh()->password));
     }
 
+    /**
+     * Keyring lets someone whose passkey signs in without it remove their
+     * password. Nothing here offers that, and from a stolen session it
+     * would leave the account passwordless, so the route isn't there.
+     */
+    public function test_the_password_cant_be_removed()
+    {
+        $user = User::factory()->create();
+        $passkey = Authenticator::factory()->passkey()->for($user, 'authenticatable')->create(['created_at' => now()->subMonth()]);
+
+        $this->actingAs($user)->verifiedWith($passkey)
+            ->deleteJson(route('user-password.destroy'), ['current_password' => 'password'])
+            ->assertNotFound();
+
+        $this->assertTrue(Hash::check('password', (string) $user->refresh()->password));
+    }
+
     public function test_correct_password_must_be_provided_to_update_password()
     {
         $user = User::factory()->create();
