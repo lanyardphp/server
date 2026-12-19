@@ -3,12 +3,12 @@
 # sessions and the cache), no queue, and mail written to the log, where the
 # tests read the links it carries. Registration is open to anyone, which is
 # what registration.spec.ts covers (the IdP's default, by invitation, is
-# tests/Feature/Auth/InviteOnlyRegistrationTest.php's). The shell's CSP is
-# enforced, as a host that turned it on serves it. Builds both apps, starts
-# the database from scratch, then serves them as production does: FrankenPHP
-# on docker/Caddyfile, Laravel on the paths docker/caddy/laravel-paths lists
-# and the Nuxt app's build on every other, or Laravel in Octane's workers
-# (docker/Caddyfile.worker) when E2E_SERVER=octane. Playwright runs this.
+# tests/Feature/Auth/InviteOnlyRegistrationTest.php's). Builds the Nuxt
+# app, starts the database from scratch, then serves both as production
+# does: FrankenPHP on docker/Caddyfile, Laravel on the paths
+# docker/caddy/laravel-paths lists and the Nuxt app's build on every other,
+# or Laravel in Octane's workers (docker/Caddyfile.worker) when
+# E2E_SERVER=octane. Playwright runs this.
 set -euo pipefail
 cd "$(dirname "$0")/../../api"
 
@@ -33,7 +33,6 @@ ARGON_MEMORY=1024
 ARGON_TIME=1
 LOG_CHANNEL=single
 OIDC_REGISTRATION=open
-CSP_ENFORCE=true
 ENV
 
 # Never point the browser tests at a real database: ask the app itself.
@@ -43,10 +42,9 @@ if [[ "$actual" != "sqlite|$database" ]]; then
     exit 1
 fi
 
-rm -f "$database" public/hot
+rm -f "$database"
 touch "$database"
 php artisan migrate --seed --force --no-interaction >/dev/null
-npm run build >/dev/null
 npm run build --prefix ../web >/dev/null
 
 # FrankenPHP's own build of version 1.14.0 for this machine, fetched once into

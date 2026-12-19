@@ -1,5 +1,5 @@
 # PHP-FPM for the identity provider and both apps, with Composer, and Node for
-# the identity provider's assets (its Vite build runs artisan for Wayfinder).
+# the Nuxt app's build and Playwright's packages.
 # Docker's official images through Google's Docker Hub mirror: Docker Hub
 # limits anonymous pulls per IP, which shared CI runners exhaust.
 FROM mirror.gcr.io/library/node:24.22.3-trixie-slim AS node

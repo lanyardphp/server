@@ -1,41 +1,21 @@
 #!/usr/bin/env bash
 # The frontend. First the types (tsc) and vp check (Oxfmt's formatting and
-# Oxlint) of the browser specs and the conformance scripts, as the root's
-# vite.config.ts sets them up; then the Laravel app's production build, its
-# types and its vp check (api/vite.config.ts). Its build comes before its
-# other two: Wayfinder writes the route helpers they read, and runs artisan
-# for them, so composer install and npm ci (here, in api/ and in web/) come
-# before this. Last the Nuxt app in web/: its types (nuxi typecheck, which
-# runs vue-tsc), its vp check (web/vite.config.ts), Vitest and the build,
-# after which web/scripts/csp.ts writes the build's script and style hashes
-# into the web server's headers.
+# Oxlint) of the browser specs, the conformance scripts and the emails' build
+# in api/, as the root's vite.config.ts sets them up; then the Nuxt app in
+# web/: its types (nuxi typecheck, which runs vue-tsc), its vp check
+# (web/vite.config.ts), Vitest and the build, after which web/scripts/csp.ts
+# writes the build's script and style hashes into the web server's headers.
+# composer install in api/ comes first, for the Keyring JS the Nuxt app
+# imports from api/vendor, and npm ci here, in api/ and in web/.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 npm run types:check
 npm run check
 
-cd api
-npm run build
-npm run types:check
-npm run check
-
-# Every page is an entry of its own in Vite's manifest, where the server looks
-# it up: one that another page imports can drop out of it, with the build,
-# tsc and vp check all passing.
-missing=$(find resources/js -path 'resources/js/pages/*' -name '*.tsx' | sort | node -e '
-    const manifest = require("./public/build/manifest.json");
-    const pages = require("node:fs").readFileSync(0, "utf8").split("\n").filter(Boolean);
-    console.log(pages.filter((page) => !(page in manifest)).join("\n"));
-')
-if [[ -n $missing ]]; then
-    printf 'Not in api/public/build/manifest.json, so the server can'\''t find them (import what pages share from a component, not a page):\n%s\n' "$missing" >&2
-    exit 1
-fi
-
 # nuxi prepare writes the types and tsconfigs in web/.nuxt/ that the type
 # check, vp check and Vitest read. A Nuxt app usually runs it on install,
 # which web/.npmrc's ignore-scripts rules out.
-cd ../web
+cd web
 npx --no nuxi prepare
 npm run types:check
 npm run check

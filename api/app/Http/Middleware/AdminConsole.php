@@ -6,8 +6,8 @@ use App\Admin\ConsoleAuthorizer;
 use App\Admin\ConsoleContext;
 use Closure;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Lanyard\Admin\AdminRole;
 use Lanyard\Admin\AdminRoles;
 use Symfony\Component\HttpFoundation\Response;
@@ -54,7 +54,6 @@ final readonly class AdminConsole
             return new JsonResponse(['message' => 'Activate an admin role first.', 'reason' => 'activate'], 403);
         }
 
-        // A page load, or an Inertia visit: the activation page is the Nuxt app's, loaded in full.
-        return Inertia::location(ConsoleContext::page('admin.activate'));
+        return new RedirectResponse(ConsoleContext::page('admin.activate'));
     }
 }

@@ -8,9 +8,7 @@
 # rather than one per core, since the three share the cores. Each job's output
 # is printed whole once the last one is done.
 #
-# Lint and the frontend check run first, side by side. The frontend check never
-# runs beside the PHP suite: its build empties api/public/build, and the pages
-# read the build's fonts (@fonts) even with Vite faked.
+# Lint and the frontend check run first, side by side.
 #
 # The browser suites (e2e, the server's own) then run one after another, and
 # last the two conformance plans at the same time, each in a compose project

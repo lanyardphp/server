@@ -3,8 +3,8 @@
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -14,9 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
  * its query untouched (a signed link's signature covers it) before the
  * controller runs, so nothing is done for the load that the page's own
  * JSON request then does again, like presenting a challenge, and anything
- * flashed for the page is kept for that request. While the
- * console is still React, an Inertia visit gets a full load (409) instead,
- * since Inertia can't show the Nuxt app's page.
+ * flashed for the page is kept for that request.
  */
 class SendPageLoadsToTheApp
 {
@@ -41,6 +39,6 @@ class SendPageLoadsToTheApp
         // is for the app's first request there, not for this redirect.
         $request->session()->reflash();
 
-        return Inertia::location(url($page).($query ? '?'.$query : ''));
+        return new RedirectResponse(url($page).($query ? '?'.$query : ''));
     }
 }

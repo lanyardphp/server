@@ -4,9 +4,13 @@ export default defineConfig({
     lint: {
         ignorePatterns: [
             'node_modules/**',
-            // The Laravel app and the Nuxt app check their own
-            // (api/vite.config.ts, web/vite.config.ts).
+            // The Nuxt app checks its own (web/vite.config.ts). Of the
+            // Laravel app, only the emails' build is JavaScript.
             'api/**',
+            '!api/maizzle.config.js',
+            '!api/resources/',
+            '!api/resources/emails/',
+            '!api/resources/emails/*.mjs',
             'web/**',
         ],
         options: {
@@ -23,7 +27,13 @@ export default defineConfig({
         htmlWhitespaceSensitivity: 'css',
         ignorePatterns: [
             '.github/**',
+            // As for lint, with the emails' templates and api/package.json.
             'api/**',
+            '!api/maizzle.config.js',
+            '!api/resources/',
+            '!api/resources/emails/',
+            '!api/resources/emails/**',
+            '!api/package.json',
             'web/**',
             // Kept as recorded with the conformance baselines.
             'conformance/**',

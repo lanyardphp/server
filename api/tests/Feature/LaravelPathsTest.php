@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Support\LaravelPaths;
 use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Facades\Route;
-use Inertia\DevTools\DevToolsServiceProvider;
 use Tests\TestCase;
 
 /**
@@ -18,7 +17,7 @@ use Tests\TestCase;
 class LaravelPathsTest extends TestCase
 {
     /** Files in public/, which no route answers. */
-    private const FILES = ['/build/*', '/images/emails/*', '/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/robots.txt'];
+    private const FILES = ['/images/emails/*'];
 
     public function test_every_route_is_on_a_path_laravel_serves()
     {
@@ -55,6 +54,22 @@ class LaravelPathsTest extends TestCase
         foreach ($paths->whileDeveloping() as $pattern) {
             $this->assertTrue($this->anyMatches($pattern, $developing), "No route answers $pattern while developing.");
         }
+    }
+
+    /**
+     * Laravel serves the API, the protocol, invitation links, the health
+     * checks and the emails' images; every page and every other file is the
+     * Nuxt app's, the favicons and robots.txt included.
+     */
+    public function test_laravel_serves_only_the_api_the_protocol_and_the_emails_images()
+    {
+        $paths = $this->laravelPaths();
+
+        $this->assertEqualsCanonicalizing(
+            ['/api', '/api/*', '/oauth/*', '/.well-known/*', '/invitations/*', '/up', '/ready', '/images/emails/*'],
+            $paths->everywhere(),
+        );
+        $this->assertEqualsCanonicalizing(['/try/*', '/emails', '/emails/*'], $paths->whileDeveloping());
     }
 
     public function test_a_path_matches_as_caddy_matches_it()
@@ -97,14 +112,10 @@ class LaravelPathsTest extends TestCase
         return array_any($paths, fn (string $path) => LaravelPaths::matches($pattern, $path));
     }
 
-    /**
-     * The routes routes/web.php and Inertia's devtools only register while
-     * running locally, registered again as they'd be there.
-     */
+    /** The routes routes/web.php only registers while running locally, registered again as they'd be there. */
     private function registerTheRoutesForDeveloping(): void
     {
         $this->app['env'] = 'local';
         Route::middleware('web')->group(base_path('routes/web.php'));
-        $this->app->register(DevToolsServiceProvider::class, force: true);
     }
 }

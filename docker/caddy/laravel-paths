@@ -8,15 +8,13 @@
 	# The API (/api itself is the start page's data), the protocol
 	# endpoints, invitation links and the health checks.
 	path /api /api/* /oauth/* /.well-known/* /invitations/* /up /ready
-	# Files in api/public: the emails' images and the favicons.
-	path /images/emails/* /favicon.ico /favicon.svg /apple-touch-icon.png /robots.txt
-	# The Inertia shell's build.
-	path /build/*
+	# The emails' images, files in api/public.
+	path /images/emails/*
 }
 
-# While developing (APP_ENV=local) only: the demo's links, the mail previews
-# and Inertia's devtools. Anywhere else these paths are the Nuxt app's.
+# While developing (APP_ENV=local) only: the demo's links and the mail
+# previews. Anywhere else these paths are the Nuxt app's.
 @laravel_local {
-	path /try/* /emails /emails/* /_inertia/devtools/*
+	path /try/* /emails /emails/*
 	expression {env.APP_ENV} == 'local'
 }

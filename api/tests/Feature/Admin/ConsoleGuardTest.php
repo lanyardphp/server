@@ -3,7 +3,6 @@
 namespace Tests\Feature\Admin;
 
 use App\Admin\ConsoleAuthorizer;
-use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -90,7 +89,7 @@ class ConsoleGuardTest extends TestCase
 
     /**
      * The Nuxt app asks in JSON and is told why, to go to the activation
-     * page itself; a page Inertia renders loads it in full.
+     * page itself; a page load of the same address is sent there.
      */
     public function test_the_app_is_told_someone_eligible_with_no_role_active_must_activate_one(): void
     {
@@ -109,9 +108,9 @@ class ConsoleGuardTest extends TestCase
         }
 
         $this->actingAs($person)->withAssurance(Assurance::AAL2)
-            ->get(route('admin.people'), ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
-            ->assertStatus(409)
-            ->assertHeader('X-Inertia-Location', '/admin/activate');
+            ->get(route('admin.people'))
+            ->assertFound()
+            ->assertRedirect('/admin/activate');
     }
 
     public function test_the_activation_page_shows_what_they_may_activate(): void

@@ -1,13 +1,9 @@
 <?php
 
 use App\Http\Middleware\AdminConsole;
-use App\Http\Middleware\ContentSecurityPolicy;
-use App\Http\Middleware\HandleAppearance;
-use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Lanyard\Health\Readiness;
@@ -30,8 +26,6 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
-
         $middleware->alias(['admin' => AdminConsole::class]);
 
         // The Nuxt app's pages, not their data's routes under /api.
@@ -41,12 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Lanyard puts its refusal of cookieless cross-site requests in
         // front of this group itself (lanyard.cross_site_refusal).
         $middleware->web(append: [
-            HandleAppearance::class,
-            HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
             DenyFraming::class,
             NoSniff::class,
-            ContentSecurityPolicy::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
