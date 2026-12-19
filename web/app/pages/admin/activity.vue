@@ -136,10 +136,13 @@ function senderItem(sender: SignalSender) {
     <ConsoleRefused v-if="refused" :status="refused" />
     <template v-else-if="page">
         <div class="flex flex-wrap items-end justify-between gap-4">
-            <ConsoleHeading title="Activity">
-                What changed, who signed in where and what went to and from
-                other services, newest first.
-            </ConsoleHeading>
+            <div class="flex flex-col gap-1.5">
+                <h1 class="text-[34px] leading-[1.08]">Activity</h1>
+                <p class="max-w-[64ch] text-[15px] text-muted-ink">
+                    What changed, who signed in where and what went to and from
+                    other services, newest first.
+                </p>
+            </div>
             <form
                 v-if="page.canExport && page.csrfToken"
                 method="post"
