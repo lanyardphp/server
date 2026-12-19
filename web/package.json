@@ -31,8 +31,20 @@
         "vue-tsc": "3.3.14"
     },
     "overrides": {
+        "@mapbox/node-pre-gyp": {
+            "tar": "^8.0.2"
+        },
         "@nuxt/ui": {
             "reka-ui": "$reka-ui"
+        },
+        "editorconfig": {
+            "minimatch": "^11.0.10"
+        },
+        "js-beautify": {
+            "glob": "^14.0.6"
+        },
+        "readdir-glob": {
+            "minimatch": "^11.0.10"
         }
     }
 }
