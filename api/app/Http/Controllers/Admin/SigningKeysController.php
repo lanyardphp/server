@@ -5,10 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Admin\ConsoleAuthorizer;
 use App\Http\Controllers\Controller;
 use Carbon\CarbonInterface;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
 use Lanyard\Admin\Ability;
 use Lanyard\Http\Controllers\JwksController;
 use Lanyard\Models\SigningKey;
@@ -29,9 +27,9 @@ final class SigningKeysController extends Controller
 {
     public function __construct(private readonly SigningKeys $keys) {}
 
-    public function index(Request $request, ConsoleAuthorizer $authorizer): Response
+    public function index(Request $request, ConsoleAuthorizer $authorizer): JsonResponse
     {
-        return Inertia::render('admin/keys', [
+        return response()->json([
             'keys' => $this->keys->published()->values()->map(fn (SigningKey $key) => [
                 'kid' => $key->kid,
                 'state' => $key->state->value,
@@ -41,36 +39,31 @@ final class SigningKeysController extends Controller
         ]);
     }
 
-    public function rotate(Request $request): RedirectResponse
+    /** A rotation too soon is refused with a 409, saying when it may happen. */
+    public function rotate(Request $request): JsonResponse
     {
         $next = SigningKey::query()->where('state', SigningKeyState::Next)->first();
         $safeAt = $next?->created_at->addSeconds(JwksController::MAX_AGE_SECONDS);
 
         if ($safeAt?->isFuture()) {
-            Inertia::flash('toast', ['type' => 'error', 'message' => sprintf(
+            return response()->json(['message' => sprintf(
                 'Not rotated: the next key was published %s, and relying parties may keep the key set they have for an hour. Rotate again in %s.',
                 $next->created_at->diffForHumans(),
                 now()->diffForHumans($safeAt, CarbonInterface::DIFF_ABSOLUTE, parts: 2),
-            )]);
-
-            return to_route('admin.keys');
+            )], 409);
         }
 
         $this->keys->rotate((string) $request->user()->getAuthIdentifier());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Rotated. The key that was next signs from now on.']);
-
-        return to_route('admin.keys');
+        return response()->json(['message' => 'Rotated. The key that was next signs from now on.']);
     }
 
-    public function revoke(Request $request, string $kid): RedirectResponse
+    public function revoke(Request $request, string $kid): JsonResponse
     {
         $key = SigningKey::query()->where('state', SigningKeyState::Retired)->findOrFail($kid);
 
         $this->keys->revoke($key->kid, (string) $request->user()->getAuthIdentifier());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Revoked. The key is no longer published.']);
-
-        return to_route('admin.keys');
+        return response()->json(['message' => 'Revoked. The key is no longer published.']);
     }
 }

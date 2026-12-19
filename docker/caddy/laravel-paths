@@ -10,8 +10,9 @@
 	path /api /api/* /oauth/* /.well-known/* /invitations/* /up /ready
 	# Files in api/public: the emails' images and the favicons.
 	path /images/emails/* /favicon.ico /favicon.svg /apple-touch-icon.png /robots.txt
-	# The pages Inertia still serves, its build and the forms they post.
-	path /admin /admin/* /build/*
+	# The console's pages Inertia still serves, its build and the forms
+	# they post.
+	path /admin/people /admin/people/* /admin/groups /admin/groups/* /admin/requests /admin/minimum-levels /admin/lockouts /admin/activity /admin/activity/* /build/*
 }
 
 # While developing (APP_ENV=local) only: the demo's links, the mail previews

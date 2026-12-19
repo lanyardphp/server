@@ -5,10 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Admin\ConsoleAuthorizer;
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\Expiries;
 use Lanyard\Access\Models\Group;
@@ -31,7 +30,7 @@ final class AssignmentsController extends Controller
 {
     public function __construct(private readonly Assignments $assignments, private readonly Expiries $expiries) {}
 
-    public function storePerson(Request $request, string $client, People $people, ConsoleAuthorizer $authorizer): RedirectResponse
+    public function storePerson(Request $request, string $client, People $people, ConsoleAuthorizer $authorizer): JsonResponse
     {
         $app = self::app($client);
         $adminId = (string) $request->user()->getAuthIdentifier();
@@ -42,11 +41,11 @@ final class AssignmentsController extends Controller
 
         $this->assignments->assignPerson($app, $given['email'], $this->expiries->parse($given['until'] ?? null, 'until'), $adminId);
 
-        return $this->done($app, ($person instanceof User ? $person->name : $given['email'])." may use {$app->name}.");
+        return response()->json(['message' => ($person instanceof User ? $person->name : $given['email'])." may use {$app->name}."]);
     }
 
     /** They're signed out of the app, unless they may use it another way (Assignments::unassignPerson()). */
-    public function destroyPerson(Request $request, string $client, string $person): RedirectResponse
+    public function destroyPerson(Request $request, string $client, string $person): JsonResponse
     {
         $app = self::app($client);
         $assigned = User::query()->find((int) $person) ?? abort(404);
@@ -55,10 +54,10 @@ final class AssignmentsController extends Controller
             abort(404);
         }
 
-        return $this->done($app, "{$assigned->name} may no longer use {$app->name}.");
+        return response()->json(['message' => "{$assigned->name} may no longer use {$app->name}."]);
     }
 
-    public function storeGroup(Request $request, string $client): RedirectResponse
+    public function storeGroup(Request $request, string $client): JsonResponse
     {
         $app = self::app($client);
         $given = $request->validate(['group' => ['required', 'integer'], 'until' => ['nullable', 'string']]);
@@ -66,11 +65,11 @@ final class AssignmentsController extends Controller
 
         $this->assignments->assignGroup($app, $group->name, $this->expiries->parse($given['until'] ?? null, 'until'), (string) $request->user()->getAuthIdentifier());
 
-        return $this->done($app, "{$group->display_name} may use {$app->name}.");
+        return response()->json(['message' => "{$group->display_name} may use {$app->name}."]);
     }
 
     /** Its members are signed out of the app, each unless they may use it another way (Assignments::unassignGroup()). */
-    public function destroyGroup(Request $request, string $client, string $group): RedirectResponse
+    public function destroyGroup(Request $request, string $client, string $group): JsonResponse
     {
         $app = self::app($client);
         $group = (ctype_digit($group) ? Group::query()->find((int) $group) : null) ?? abort(404);
@@ -79,14 +78,7 @@ final class AssignmentsController extends Controller
             abort(404);
         }
 
-        return $this->done($app, "{$group->display_name} may no longer use {$app->name}.");
-    }
-
-    private function done(Client $app, string $message): RedirectResponse
-    {
-        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
-
-        return to_route('admin.apps.show', ['client' => $app->id, 'tab' => 'access']);
+        return response()->json(['message' => "{$group->display_name} may no longer use {$app->name}."]);
     }
 
     /** The app with exactly this ID, unless it's retired: a retired app admits nobody, whoever is assigned. */

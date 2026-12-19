@@ -160,7 +160,7 @@ export async function follow(
         typeof to === 'string' ? to : (to.redirect ?? routes.login),
         {
             origin: location.origin,
-            isAppPage: (path) => router.resolve(path).name !== 'not-found',
+            isAppPage,
             onEmailedLinkPage:
                 router.currentRoute.value.meta.emailedLink === true,
         },
@@ -176,6 +176,11 @@ export async function follow(
     await navigateTo('load' in move ? move.load : move.push, {
         external: true,
     });
+}
+
+/** Whether this app shows the page at `path`, rather than Laravel. */
+export function isAppPage(path: string): boolean {
+    return useRouter().resolve(path).name !== 'not-found';
 }
 
 /**
@@ -316,22 +321,36 @@ export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
  * The data of the app's own page the browser is on, from the same path
  * under /api, and a way to ask for it again after a change. It's null
  * once call() has taken the browser where a refusal sent it (a guest to
- * sign in, someone held to the security page).
+ * sign in, someone held to the security page), or while the page shows a
+ * refusal, whose status is `refused` (403, 404). Asked again while the
+ * browser is still on the page, it's for the page's query now, which a
+ * link to another of its filters or tabs changes.
  */
 export async function usePageData<
     P extends Record<string, any> = Record<string, never>,
 >() {
-    const url = pageDataUrl();
+    const router = useRouter();
+    const { path } = router.currentRoute.value;
+    let url = pageDataUrl();
     const data = ref<P | null>(null) as Ref<P | null>;
+    const refused = ref<number | null>(null);
 
     async function reload(): Promise<void> {
+        if (router.currentRoute.value.path === path) {
+            url = pageDataUrl();
+        }
+
         const answer = await call<P>('GET', url);
         data.value = answer.ok ? answer.data : null;
+        refused.value =
+            answer.ok || leavingFor(answer) !== null
+                ? null
+                : (answer.error?.status ?? null);
     }
 
     await reload();
 
-    return { data, reload };
+    return { data, reload, refused };
 }
 
 /** Where Lanyard reads and answers its pages the app shows (lanyard.interactions.*, under routes.prefix). */

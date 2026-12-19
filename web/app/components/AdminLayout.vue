@@ -17,7 +17,7 @@ const { nav, roles, breakGlass, user } = defineProps<{
     nav: AdminNavGroup[];
     roles: AdminRoleTag[];
     breakGlass: BreakGlass[];
-    user: SignedInUser;
+    user: SignedInUser | null;
 }>();
 
 const host = location.host;
@@ -65,7 +65,7 @@ const activeRoleLabels = computed(() =>
             }}</UBadge>
             <div class="flex-1" />
             <ThemeSwitch />
-            <UserMenu :user="user" />
+            <UserMenu v-if="user" :user="user" />
         </header>
 
         <div class="flex flex-1 items-start">

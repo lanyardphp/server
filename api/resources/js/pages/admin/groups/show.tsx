@@ -17,9 +17,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import UntilField, { untilEndOfDay } from '@/components/until-field';
-import { CheckboxField, Panel, dateTime } from '@/components/console';
+import { CheckboxField, Panel, appPage, dateTime } from '@/components/console';
 import { groups } from '@/routes/admin';
-import { show as app } from '@/routes/admin/apps';
 import { show as person } from '@/routes/admin/people';
 
 type Group = {
@@ -116,12 +115,12 @@ export default function Show() {
                         <ul className="flex flex-col gap-1.5 text-[13.5px] text-soft">
                             {apps.map((assignment) => (
                                 <li key={assignment.appId}>
-                                    <Link
-                                        href={app(assignment.appId)}
+                                    <a
+                                        href={appPage(assignment.appId)}
                                         className={link}
                                     >
                                         {assignment.app}
-                                    </Link>{' '}
+                                    </a>{' '}
                                     <Until until={assignment.until} />
                                 </li>
                             ))}

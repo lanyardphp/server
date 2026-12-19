@@ -4,7 +4,6 @@ namespace Tests\Feature\Admin;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\Assignments;
@@ -62,20 +61,17 @@ class AppsListTest extends OidcTestCase
         app(Subjects::class)->grant($this->client, $this->user);
         $this->travel(30)->minutes();
 
-        $this->console()->get(route('admin.apps'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/apps')
-                ->where('agents', false)
-                ->where('kind', null)
-                ->where('counts', ['all' => 5, 'confidential' => 2, 'metadata-document' => 1, 'public' => 1, 'retired' => 1])
-                ->where('apps', [
-                    $this->row($this->client, 'App A', 'a.test', 'Confidential', access: 'Everyone', signals: 'Back-channel only', lastSignInAt: '2026-11-27T09:30:00+00:00'),
-                    $this->row($mobile, 'Mobile', 'mobile.test', 'Public, with PKCE', access: 'Everyone', signals: 'Refresh tokens only'),
-                    $this->row($old, 'Old intranet', 'intranet.test', 'Confidential', access: 'Nobody', signals: null, retiredAt: '2026-11-25T10:00:00+00:00'),
-                    $this->row($payroll, 'Payroll', 'payroll.test', 'Confidential', level: 'aal2', access: 'Finance, 1 person', signals: 'Stream on'),
-                    $this->row($agent, 'Research assistant', 'agent · agent.example', 'Metadata document', access: 'Asked per person · 1 allowed', signals: 'None'),
-                ]));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('agents', false)
+            ->assertJsonPath('kind', null)
+            ->assertJsonPath('counts', ['all' => 5, 'confidential' => 2, 'public' => 1, 'retired' => 1, 'metadata-document' => 1])
+            ->assertJsonPath('apps', [
+                $this->row($this->client, 'App A', 'a.test', 'Confidential', access: 'Everyone', signals: 'Back-channel only', lastSignInAt: '2026-11-27T09:30:00+00:00'),
+                $this->row($mobile, 'Mobile', 'mobile.test', 'Public, with PKCE', access: 'Everyone', signals: 'Refresh tokens only'),
+                $this->row($old, 'Old intranet', 'intranet.test', 'Confidential', access: 'Nobody', signals: null, retiredAt: '2026-11-25T10:00:00+00:00'),
+                $this->row($payroll, 'Payroll', 'payroll.test', 'Confidential', level: 'aal2', access: 'Finance, 1 person', signals: 'Stream on'),
+                $this->row($agent, 'Research assistant', 'agent · agent.example', 'Metadata document', access: 'Asked per person · 1 allowed', signals: 'None'),
+            ]);
     }
 
     public function test_each_chip_lists_only_its_kind(): void
@@ -85,23 +81,22 @@ class AppsListTest extends OidcTestCase
         app(Clients::class)->retire($this->makeClient('Old intranet', 'https://intranet.test'));
 
         foreach (['confidential' => ['App A'], 'public' => ['Mobile'], 'metadata-document' => ['Research assistant'], 'retired' => ['Old intranet']] as $kind => $names) {
-            $this->console()->get(route('admin.apps', ['kind' => $kind]))
-                ->assertInertia(fn (Assert $page) => $page
-                    ->where('kind', $kind)
-                    ->where('counts.all', 4)
-                    ->where('apps', fn ($apps) => collect($apps)->pluck('name')->all() === $names));
+            $this->assertAppPage($this->console()->getJson(route('admin.apps', ['kind' => $kind])), 'admin.apps')
+                ->assertJsonPath('kind', $kind)
+                ->assertJsonPath('counts.all', 4)
+                ->assertJsonPath('apps', fn ($apps) => collect($apps)->pluck('name')->all() === $names);
         }
 
-        $this->console()->get(route('admin.apps', ['kind' => 'nonsense']))
-            ->assertInertia(fn (Assert $page) => $page->where('kind', null)->has('apps', 4));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps', ['kind' => 'nonsense'])), 'admin.apps')
+            ->assertJsonPath('kind', null)->assertJsonCount(4, 'apps');
     }
 
     public function test_with_no_apps_the_list_is_empty(): void
     {
         Client::query()->delete();
 
-        $this->console()->get(route('admin.apps'))
-            ->assertInertia(fn (Assert $page) => $page->where('counts', ['all' => 0])->where('apps', []));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('counts', ['all' => 0])->assertJsonPath('apps', []);
     }
 
     public function test_agents_lists_the_apps_known_by_their_metadata_document_with_how_many_allowed_each(): void
@@ -113,69 +108,63 @@ class AppsListTest extends OidcTestCase
         $retired = $this->agent('https://old-agent.example/client.json');
         app(Clients::class)->retire($retired);
 
-        $this->console()->get(route('admin.agents'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/apps')
-                ->where('agents', true)
-                ->where('apps', [$this->row($agent, 'Research assistant', 'agent · agent.example', 'Metadata document', access: 'Asked per person · 2 allowed', signals: 'None')])
-                ->missing('counts')
-                ->missing('waiting'));
+        $this->assertAppPage($this->console()->getJson(route('admin.agents')), 'admin.agents')
+            ->assertJsonPath('agents', true)
+            ->assertJsonPath('apps', [$this->row($agent, 'Research assistant', 'agent · agent.example', 'Metadata document', access: 'Asked per person · 2 allowed', signals: 'None')])
+            ->assertJsonMissingPath('counts')
+            ->assertJsonMissingPath('waiting');
     }
 
     public function test_waiting_for_you_lists_the_requests_waiting_for_a_decision_newest_first(): void
     {
         $this->requests();
 
-        $this->console()->get(route('admin.apps'))
-            ->assertInertia(fn (Assert $page) => $page->where('waiting', [
+        $this->assertAppPage($this->console()->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('waiting', [
                 ['name' => 'Iris Lund', 'app' => 'Billing', 'at' => '2026-11-27T10:10:00+00:00'],
                 ['name' => 'Iris Lund', 'app' => 'Wiki', 'at' => '2026-11-27T10:05:00+00:00'],
                 ['name' => 'Dana Reyes', 'app' => 'Billing', 'at' => '2026-11-27T10:00:00+00:00'],
-            ]));
+            ]);
     }
 
     public function test_an_access_admin_over_one_app_waits_only_for_its_requests(): void
     {
         $wiki = $this->requests();
 
-        $this->actingAs($this->activeAdmin(Role::AccessAdmin, RoleScope::client($wiki->id)))->withAssurance(Assurance::AAL2)
-            ->get(route('admin.apps'))
-            ->assertInertia(fn (Assert $page) => $page->where('waiting', [
+        $this->assertAppPage($this->actingAs($this->activeAdmin(Role::AccessAdmin, RoleScope::client($wiki->id)))->withAssurance(Assurance::AAL2)->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('waiting', [
                 ['name' => 'Iris Lund', 'app' => 'Wiki', 'at' => '2026-11-27T10:05:00+00:00'],
-            ]));
+            ]);
     }
 
     public function test_the_signing_key_panel_says_which_key_signs_and_when_it_last_changed(): void
     {
-        $this->console()->get(route('admin.apps'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('signingKey.kid', app(SigningKeys::class)->current()->kid)
-                ->where('signingKey.rotatedAt', null));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('signingKey.kid', app(SigningKeys::class)->current()->kid)
+            ->assertJsonPath('signingKey.rotatedAt', null);
 
         app(SigningKeys::class)->rotate();
 
-        $this->console()->get(route('admin.apps'))
-            ->assertInertia(fn (Assert $page) => $page->where('signingKey', [
+        $this->assertAppPage($this->console()->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('signingKey', [
                 'kid' => app(SigningKeys::class)->current()->kid,
                 'rotatedAt' => '2026-11-27T10:00:00+00:00',
-            ]));
+            ]);
     }
 
     public function test_an_admin_who_may_register_apps_is_offered_add_app(): void
     {
-        $this->console()->get(route('admin.apps'))->assertInertia(fn (Assert $page) => $page->where('canAddApp', true));
-        $this->console()->get(route('admin.apps.create'))->assertOk()->assertInertia(fn (Assert $page) => $page->component('admin/apps/create'));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps')), 'admin.apps')->assertJsonPath('canAddApp', true);
+        $this->assertAppPage($this->console()->getJson(route('admin.apps.create')), 'admin.apps.create');
     }
 
     public function test_an_access_admin_is_not_offered_add_app_nor_let_in(): void
     {
         $accessAdmin = $this->activeAdmin(Role::AccessAdmin, RoleScope::everything());
 
-        $this->actingAs($accessAdmin)->withAssurance(Assurance::AAL2)
-            ->get(route('admin.apps'))
-            ->assertInertia(fn (Assert $page) => $page->where('canAddApp', false));
-        $this->actingAs($accessAdmin)->withAssurance(Assurance::AAL2)->get(route('admin.apps.create'))->assertForbidden();
+        $this->assertAppPage($this->actingAs($accessAdmin)->withAssurance(Assurance::AAL2)->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('canAddApp', false);
+        $this->actingAs($accessAdmin)->withAssurance(Assurance::AAL2)->getJson(route('admin.apps.create'))->assertForbidden();
     }
 
     /** Billing and Wiki take requests: Dana asks for Billing at 10:00, Iris for Wiki at 10:05 and for Billing at 10:10. Wiki. */

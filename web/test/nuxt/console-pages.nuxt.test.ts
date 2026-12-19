@@ -1,0 +1,364 @@
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import App from '~/app.vue';
+import type { AdminContext, AppPage, AppsPage, Session } from '~/types/api';
+
+const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
+mockNuxtImport('navigateTo', () => navigateTo);
+
+type Sent = { method: string; url: string; body: unknown };
+
+const SECRET = 'sEcReT0123456789abcdefghijklmnopqrstuvwxyzABCDEF';
+
+const signedIn: Session = {
+    user: {
+        name: 'Sam Okafor',
+        email: 'sam@example.test',
+        emailVerified: true,
+    },
+    name: 'Lanyard',
+    now: '2026-12-19T12:00:00+00:00',
+    status: null,
+    statusMessage: null,
+    replaceRecoveryCodes: false,
+    demoLocation: null,
+};
+
+const context: AdminContext = {
+    adminNav: [
+        { title: 'Console', items: [{ title: 'Overview', href: '/admin' }] },
+        {
+            title: 'Directory',
+            items: [{ title: 'People', href: '/admin/people' }],
+        },
+        { title: 'Apps', items: [{ title: 'Apps', href: '/admin/apps' }] },
+    ],
+    adminRoles: [
+        {
+            role: 'Owner',
+            scope: null,
+            activeUntil: '2026-12-19T13:00:00+00:00',
+        },
+    ],
+    breakGlass: [],
+};
+
+const row = {
+    id: 'payroll',
+    name: 'Payroll',
+    host: 'payroll.test',
+    kind: 'Confidential',
+    retired: false,
+    retiredAt: null,
+    minimumLevel: 'aal1',
+    minimumRaised: false,
+    access: 'Everyone',
+    signals: 'None',
+    lastSignInAt: null,
+};
+
+const payroll: AppPage = {
+    tab: 'overview',
+    app: {
+        ...row,
+        confidential: true,
+        metadataDocument: false,
+        redirectUris: ['https://payroll.test/callback'],
+        postLogoutRedirectUris: [],
+        backchannelLogoutUri: null,
+        scopes: ['openid'],
+        claims: [],
+        sector: null,
+        minAcr: null,
+        initiateLoginUri: null,
+        refreshTokens: false,
+        firstParty: true,
+        everyone: true,
+        requestable: false,
+        previousSecretUntil: null,
+    },
+    levels: ['aal1', 'aal2'],
+    who: { groups: [], people: [] },
+    groups: [],
+    waiting: 0,
+    stream: null,
+    deliveries: [],
+    activity: [],
+    can: {
+        changeSettings: true,
+        manageAccess: true,
+        makeFirstParty: true,
+        rotateSecret: true,
+        retire: true,
+    },
+};
+
+const apps = (kind: string | null): AppsPage => ({
+    agents: false,
+    kind,
+    counts: { all: 1, confidential: 1 },
+    apps: kind === 'public' ? [] : [row],
+    waiting: [],
+    signingKey: null,
+    canAddApp: true,
+});
+
+let sent: Sent[] = [];
+let mounted: { unmount: () => void }[] = [];
+let answers: Record<string, [number, unknown] | [number, unknown][]> = {};
+
+/** What the server answers, by method and path; a list answers in turn. */
+function answering(given: typeof answers) {
+    answers = {
+        'GET /api/session': [200, signedIn],
+        'GET /api/admin/context': [200, context],
+        ...given,
+    };
+}
+
+const sentTo = (method: string) =>
+    sent.filter((request) => request.method === method).map(({ url }) => url);
+const text = () => document.body.textContent ?? '';
+const heading = () => document.querySelector('h1')?.textContent?.trim();
+
+beforeEach(() => {
+    sent = [];
+    answering({});
+    navigateTo.mockReset();
+    navigateTo.mockImplementation(
+        (to: string, options?: { external?: boolean }) =>
+            options?.external ? undefined : useRouter().push(to),
+    );
+    useState('session').value = null;
+    useState('admin-context').value = null;
+    useState('shown-secret').value = null;
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init: RequestInit) => {
+            const method = init.method ?? 'GET';
+            sent.push({
+                method,
+                url,
+                body: init.body ? JSON.parse(init.body as string) : undefined,
+            });
+            const answer = answers[`${method} ${url}`] ?? [404, {}];
+            const [status, body] = Array.isArray(answer[0])
+                ? ((answer as [number, unknown][]).shift() ?? [404, {}])
+                : (answer as [number, unknown]);
+
+            return new Response(JSON.stringify(body), {
+                status,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }),
+    );
+});
+
+afterEach(() => {
+    mounted.forEach((app) => app.unmount());
+    mounted = [];
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+});
+
+async function open(route: string) {
+    const app = await mountSuspended(App, { route, attachTo: document.body });
+    mounted.push(app);
+    await flushPromises();
+
+    return app;
+}
+
+/** Registers a confidential app from its form, as the console's admin does. */
+async function register() {
+    answering({
+        'GET /api/admin/apps/new': [200, []],
+        'POST /api/admin/apps': [
+            201,
+            {
+                id: 'payroll',
+                app: { id: 'payroll', name: 'Payroll' },
+                secret: SECRET,
+                created: true,
+                previousSecretUntil: null,
+            },
+        ],
+        'GET /api/admin/apps/payroll': [200, payroll],
+    });
+    await open('/admin/apps/new');
+    const field = (label: string) =>
+        [...document.querySelectorAll('label')]
+            .find((element) => element.textContent?.trim() === label)
+            ?.getAttribute('for');
+    const input = (label: string) =>
+        document.getElementById(field(label) ?? '') as HTMLInputElement;
+
+    input('Name').value = 'Payroll';
+    input('Name').dispatchEvent(new Event('input'));
+    input('Redirect URIs').value = 'https://payroll.test/callback';
+    input('Redirect URIs').dispatchEvent(new Event('input'));
+    document
+        .querySelector('form')
+        ?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(heading()).toBe('Payroll is registered'));
+}
+
+describe('an app’s secret, shown once', () => {
+    test('is shown on the app’s page after registering, and kept nowhere but there', async () => {
+        await register();
+
+        expect(useRouter().currentRoute.value.fullPath).toBe(
+            '/admin/apps/payroll',
+        );
+        expect(heading()).toBe('Payroll is registered');
+        expect(text()).toContain(SECRET);
+        expect(location.href).not.toContain(SECRET);
+        expect(JSON.stringify(history.state)).not.toContain(SECRET);
+        expect(
+            JSON.stringify([
+                Object.entries(sessionStorage),
+                Object.entries(localStorage),
+            ]),
+        ).not.toContain(SECRET);
+    });
+
+    test('is gone once the tab is hidden (pagehide), for the back/forward cache', async () => {
+        await register();
+        expect(text()).toContain(SECRET);
+
+        dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        await flushPromises();
+
+        expect(text()).not.toContain(SECRET);
+        expect(heading()).toBe('Payroll');
+        expect(useState('shown-secret').value).toBeNull();
+    });
+
+    test('is gone once the page moves on, and not there on coming back', async () => {
+        answering({
+            'GET /api/admin/apps/new': [200, []],
+            'POST /api/admin/apps': [
+                201,
+                {
+                    id: 'payroll',
+                    app: { id: 'payroll', name: 'Payroll' },
+                    secret: SECRET,
+                    created: true,
+                    previousSecretUntil: null,
+                },
+            ],
+            'GET /api/admin/apps/payroll': [200, payroll],
+            'GET /api/admin/apps': [200, apps(null)],
+        });
+        await register();
+        expect(text()).toContain(SECRET);
+
+        await useRouter().push('/admin/apps');
+        await flushPromises();
+
+        expect(useState('shown-secret').value).toBeNull();
+        expect(text()).not.toContain(SECRET);
+
+        await useRouter().push('/admin/apps/payroll');
+        await flushPromises();
+
+        expect(heading()).toBe('Payroll');
+        expect(text()).not.toContain(SECRET);
+    });
+
+    test('is gone once another of the app’s tabs opens', async () => {
+        await register();
+        answering({
+            'GET /api/admin/apps/payroll?tab=activity': [
+                200,
+                { ...payroll, tab: 'activity' },
+            ],
+        });
+
+        await useRouter().push('/admin/apps/payroll?tab=activity');
+        await flushPromises();
+
+        expect(useState('shown-secret').value).toBeNull();
+        expect(text()).not.toContain(SECRET);
+    });
+});
+
+describe('the console', () => {
+    test('asks for a page’s data, then its frame, and draws both', async () => {
+        answering({ 'GET /api/admin/apps': [200, apps(null)] });
+
+        await open('/admin/apps');
+
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/admin/apps',
+            '/api/admin/context',
+        ]);
+        expect(heading()).toBe('Apps');
+        expect(document.querySelector('header')?.textContent).toContain(
+            'Owner · until',
+        );
+    });
+
+    test('loads a page Laravel still serves in full, and its own pages in place', async () => {
+        answering({ 'GET /api/admin/apps': [200, apps(null)] });
+
+        await open('/admin/apps');
+        const link = (name: string) =>
+            [
+                ...document.querySelectorAll<HTMLAnchorElement>(
+                    'nav[aria-label="Admin"] a',
+                ),
+            ].find((element) => element.textContent?.trim() === name);
+
+        expect(link('People')?.getAttribute('href')).toBe('/admin/people');
+        expect(link('People')?.hasAttribute('target')).toBe(false);
+        link('People')?.click();
+        await flushPromises();
+
+        expect(useRouter().currentRoute.value.path).toBe('/admin/apps');
+    });
+
+    test('keeps a list and what’s focused in it when a filter opens, and asks for its data again', async () => {
+        answering({
+            'GET /api/admin/apps': [200, apps(null)],
+            'GET /api/admin/apps?kind=public': [200, apps('public')],
+        });
+        await open('/admin/apps');
+        const chip = [
+            ...document.querySelectorAll<HTMLAnchorElement>(
+                'nav[aria-label="Filter apps"] a',
+            ),
+        ].find((element) => element.textContent?.includes('Public'));
+        chip?.focus();
+
+        await useRouter().push('/admin/apps?kind=public');
+        await flushPromises();
+
+        expect(sentTo('GET')).toContain('/api/admin/apps?kind=public');
+        expect(text()).toContain('No apps of this kind.');
+        expect(document.activeElement).toBe(chip);
+    });
+
+    test('says so where a page is refused, and sends someone with no role active to activate one', async () => {
+        answering({
+            'GET /api/admin/apps/new': [403, { message: 'Forbidden' }],
+            'GET /api/admin/keys': [
+                403,
+                {
+                    message: 'Activate an admin role first.',
+                    reason: 'activate',
+                },
+            ],
+        });
+
+        const refused = await open('/admin/apps/new');
+        expect(heading()).toBe('You can’t open this page');
+        refused.unmount();
+        mounted = [];
+
+        await open('/admin/keys');
+        expect(navigateTo).toHaveBeenCalledWith('/admin/activate');
+    });
+});

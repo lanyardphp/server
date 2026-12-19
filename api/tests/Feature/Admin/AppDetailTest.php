@@ -6,7 +6,6 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Lanyard\Access\Assignments;
 use Lanyard\Access\ClientAccess;
@@ -51,44 +50,40 @@ class AppDetailTest extends OidcTestCase
         app(Clients::class)->setMinimumAcr($this->payroll, 'aal2', (string) $this->owner->id);
         app(Streams::class)->setByOperator($this->payroll, Stream::POLL, null);
 
-        $this->console()->get(route('admin.apps.show', $this->payroll->id))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/apps/show')
-                ->where('tab', 'overview')
-                ->where('app.name', 'Payroll')
-                ->where('app.host', 'payroll.test')
-                ->where('app.kind', 'Confidential')
-                ->where('app.minimumLevel', 'aal2')
-                ->where('app.redirectUris', ['https://payroll.test/callback'])
-                ->where('app.backchannelLogoutUri', 'https://payroll.test/backchannel')
-                ->where('app.minAcr', 'aal2')
-                ->where('app.everyone', false)
-                ->where('app.firstParty', true)
-                ->where('levels', ['aal1', 'aal2', 'aal3'])
-                ->where('who', [
-                    'groups' => [['name' => 'Finance', 'until' => null, 'id' => $finance->id]],
-                    'people' => [['name' => 'Alice Example', 'until' => '2026-12-31T12:00:00+00:00', 'id' => (string) $this->user->id, 'canRemove' => true]],
-                ])
-                ->where('stream', ['status' => 'Stream on', 'delivery' => 'Poll', 'endpointUrl' => null, 'events' => ['session-revoked', 'credential-change', 'assurance-level-change']])
-                ->where('can', ['changeSettings' => true, 'manageAccess' => true, 'makeFirstParty' => true, 'rotateSecret' => true, 'retire' => true])
-                ->where('activity', []));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps.show', $this->payroll->id)), 'admin.apps.show')
+            ->assertJsonPath('tab', 'overview')
+            ->assertJsonPath('app.name', 'Payroll')
+            ->assertJsonPath('app.host', 'payroll.test')
+            ->assertJsonPath('app.kind', 'Confidential')
+            ->assertJsonPath('app.minimumLevel', 'aal2')
+            ->assertJsonPath('app.redirectUris', ['https://payroll.test/callback'])
+            ->assertJsonPath('app.backchannelLogoutUri', 'https://payroll.test/backchannel')
+            ->assertJsonPath('app.minAcr', 'aal2')
+            ->assertJsonPath('app.everyone', false)
+            ->assertJsonPath('app.firstParty', true)
+            ->assertJsonPath('levels', ['aal1', 'aal2', 'aal3'])
+            ->assertJsonPath('who', [
+                'groups' => [['id' => $finance->id, 'name' => 'Finance', 'until' => null]],
+                'people' => [['id' => (string) $this->user->id, 'name' => 'Alice Example', 'until' => '2026-12-31T12:00:00+00:00', 'canRemove' => true]],
+            ])
+            ->assertJsonPath('stream', ['status' => 'Stream on', 'delivery' => 'Poll', 'endpointUrl' => null, 'events' => ['session-revoked', 'credential-change', 'assurance-level-change']])
+            ->assertJsonPath('can', ['changeSettings' => true, 'manageAccess' => true, 'makeFirstParty' => true, 'rotateSecret' => true, 'retire' => true])
+            ->assertJsonPath('activity', []);
 
-        $this->console()->get(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'activity']))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('tab', 'activity')
-                ->where('activity.0', ['at' => '2026-11-27T10:00:00+00:00', 'action' => 'Stream set', 'actor' => null])
-                ->where('activity.1', ['at' => '2026-11-27T10:00:00+00:00', 'action' => 'App minimum set', 'actor' => $this->owner->name]));
+        $this->console()->getJson(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'activity']))
+            ->assertJsonPath('tab', 'activity')
+            ->assertJsonPath('activity.0', ['at' => '2026-11-27T10:00:00+00:00', 'action' => 'Stream set', 'actor' => null])
+            ->assertJsonPath('activity.1', ['at' => '2026-11-27T10:00:00+00:00', 'action' => 'App minimum set', 'actor' => $this->owner->name]);
     }
 
     public function test_an_app_nobody_registered_is_not_found(): void
     {
-        $this->console()->get(route('admin.apps.show', 'no-such-app'))->assertNotFound();
+        $this->console()->getJson(route('admin.apps.show', 'no-such-app'))->assertNotFound();
     }
 
     public function test_registering_a_confidential_app_shows_its_secret_once_and_keeps_it_nowhere(): void
     {
-        $response = $this->console()->withHeaders(['X-Inertia' => 'true'])->post(route('admin.apps.store'), [
+        $response = $this->console()->postJson(route('admin.apps.store'), [
             'name' => 'Billing',
             'public' => '0',
             'redirect_uris' => "https://billing.test/callback\r\nhttps://billing.test/other\n",
@@ -98,12 +93,12 @@ class AppDetailTest extends OidcTestCase
         ]);
 
         $billing = Client::query()->where('name', 'Billing')->sole();
-        $response->assertOk()
-            ->assertJsonPath('component', 'admin/apps/secret')
-            ->assertJsonPath('url', "/admin/apps/{$billing->id}")
-            ->assertJsonPath('encryptHistory', true)
-            ->assertJsonPath('props.created', true)
-            ->assertJsonPath('props.app', ['id' => $billing->id, 'name' => 'Billing']);
+        $response->assertCreated()
+            ->assertJsonStructure(['id', 'app', 'secret', 'created', 'previousSecretUntil'])
+            ->assertJsonPath('id', $billing->id)
+            ->assertJsonMissingPath('redirect')
+            ->assertJsonPath('created', true)
+            ->assertJsonPath('app', ['id' => $billing->id, 'name' => 'Billing']);
         $this->assertShownOnce($response, $billing);
         $this->assertSame(['https://billing.test/callback', 'https://billing.test/other'], $billing->redirect_uris);
         $this->assertSame(['https://billing.test/'], $billing->post_logout_redirect_uris);
@@ -115,11 +110,11 @@ class AppDetailTest extends OidcTestCase
 
     public function test_registering_a_public_app_shows_no_secret(): void
     {
-        $this->console()->post(route('admin.apps.store'), [
+        $this->console()->postJson(route('admin.apps.store'), [
             'name' => 'Phone app',
             'public' => '1',
             'redirect_uris' => 'http://127.0.0.1/callback',
-        ])->assertRedirect(route('admin.apps.show', Client::query()->where('name', 'Phone app')->sole()->id));
+        ])->assertCreated()->assertJsonPath('id', Client::query()->where('name', 'Phone app')->sole()->id)->assertJsonMissingPath('secret');
 
         $phone = Client::query()->where('name', 'Phone app')->sole();
         $this->assertFalse($phone->confidential());
@@ -128,11 +123,11 @@ class AppDetailTest extends OidcTestCase
 
     public function test_a_registration_refused_names_the_field_and_stores_nothing(): void
     {
-        $this->console()->from(route('admin.apps.create'))->post(route('admin.apps.store'), [
+        $this->console()->postJson(route('admin.apps.store'), [
             'name' => 'Billing',
             'public' => '0',
             'redirect_uris' => "https://billing.test/callback\nnot a url",
-        ])->assertRedirect(route('admin.apps.create'))->assertSessionHasErrors('redirect_uris');
+        ])->assertUnprocessable()->assertJsonValidationErrors('redirect_uris');
 
         $this->assertDatabaseMissing('lanyard_clients', ['name' => 'Billing']);
     }
@@ -142,14 +137,14 @@ class AppDetailTest extends OidcTestCase
         app(Subjects::class)->grant($this->payroll, $this->user);
         $admin = $this->activeAdmin(Role::AppAdmin, RoleScope::client($this->payroll->id));
 
-        $this->actingAs($admin)->withAssurance(Assurance::AAL2)->patch(route('admin.apps.settings', $this->payroll->id), [
+        $this->actingAs($admin)->withAssurance(Assurance::AAL2)->patchJson(route('admin.apps.settings', $this->payroll->id), [
             'min_acr' => 'aal2',
             'apply_now' => '1',
             'initiate_login_uri' => 'https://payroll.test/login',
             'refresh_tokens' => '1',
             'third_party' => '0',
-        ])->assertRedirect(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'sign-in']))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Saved, and 1 person signed out of Payroll.');
+        ])->assertOk()
+            ->assertJsonPath('message', 'Saved, and 1 person signed out of Payroll.');
 
         $payroll = $this->payroll->fresh();
         $this->assertSame('aal2', $payroll->min_acr);
@@ -168,8 +163,8 @@ class AppDetailTest extends OidcTestCase
         $this->assertArrayHasKey('refresh_token', $this->signedIn()->exchange($this->codeFor())->assertOk()->json());
         $this->flushSession();
 
-        $this->console()->patch(route('admin.apps.settings', $this->client->id), ['min_acr' => 'aal2', 'initiate_login_uri' => '', 'third_party' => '0', 'loaded' => $loaded])
-            ->assertRedirect(route('admin.apps.show', ['client' => $this->client->id, 'tab' => 'sign-in']));
+        $this->console()->patchJson(route('admin.apps.settings', $this->client->id), ['min_acr' => 'aal2', 'initiate_login_uri' => '', 'third_party' => '0', 'loaded' => $loaded])
+            ->assertOk();
 
         $app = $this->client->fresh();
         $this->assertSame('aal2', $app->min_acr);
@@ -182,10 +177,10 @@ class AppDetailTest extends OidcTestCase
         app(Clients::class)->retire($this->payroll);
         $audited = DB::table('lanyard_audit_events')->count();
 
-        $this->console()->patch(route('admin.apps.access', $this->payroll->id), ['access' => 'everyone', 'requestable' => '1'])
-            ->assertSessionHasErrors('client');
-        $this->console()->patch(route('admin.apps.settings', $this->payroll->id), ['min_acr' => 'aal2', 'refresh_tokens' => '1'])
-            ->assertSessionHasErrors('client');
+        $this->console()->patchJson(route('admin.apps.access', $this->payroll->id), ['access' => 'everyone', 'requestable' => '1'])
+            ->assertJsonValidationErrors('client');
+        $this->console()->patchJson(route('admin.apps.settings', $this->payroll->id), ['min_acr' => 'aal2', 'refresh_tokens' => '1'])
+            ->assertJsonValidationErrors('client');
 
         $payroll = $this->payroll->fresh();
         $this->assertSame(ClientAccess::Assigned, $payroll->access);
@@ -199,7 +194,7 @@ class AppDetailTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AppAdmin, RoleScope::client($this->payroll->id));
 
         $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->patch(route('admin.apps.settings', $this->payroll->id), ['min_acr' => 'aal2', 'third_party' => '1'])
+            ->patchJson(route('admin.apps.settings', $this->payroll->id), ['min_acr' => 'aal2', 'third_party' => '1'])
             ->assertForbidden();
 
         $this->assertTrue($this->payroll->fresh()->first_party);
@@ -211,7 +206,7 @@ class AppDetailTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AppAdmin, RoleScope::client($this->payroll->id));
 
         $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->patch(route('admin.apps.access', $this->payroll->id), ['access' => 'everyone', 'requestable' => '0'])
+            ->patchJson(route('admin.apps.access', $this->payroll->id), ['access' => 'everyone', 'requestable' => '0'])
             ->assertForbidden();
 
         $this->assertSame(ClientAccess::Assigned, $this->payroll->fresh()->access);
@@ -223,8 +218,8 @@ class AppDetailTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::client($this->payroll->id));
 
         $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->patch(route('admin.apps.access', $this->payroll->id), ['access' => 'everyone', 'requestable' => '1'])
-            ->assertRedirect(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']));
+            ->patchJson(route('admin.apps.access', $this->payroll->id), ['access' => 'everyone', 'requestable' => '1'])
+            ->assertOk();
 
         $this->assertSame(ClientAccess::Everyone, $this->payroll->fresh()->access);
         $this->assertTrue($this->payroll->fresh()->requestable);
@@ -234,40 +229,38 @@ class AppDetailTest extends OidcTestCase
 
     public function test_a_new_secret_is_shown_once_and_kept_nowhere(): void
     {
-        $response = $this->console()->withHeaders(['X-Inertia' => 'true'])
-            ->post(route('admin.apps.secret', $this->payroll->id), ['keep_previous_for' => '24']);
+        $response = $this->console()->postJson(route('admin.apps.secret', $this->payroll->id), ['keep_previous_for' => '24']);
 
         $response->assertOk()
-            ->assertJsonPath('component', 'admin/apps/secret')
-            ->assertJsonPath('url', "/admin/apps/{$this->payroll->id}")
-            ->assertJsonPath('encryptHistory', true)
-            ->assertJsonPath('props.created', false)
-            ->assertJsonPath('props.previousSecretUntil', '2026-11-28T10:00:00+00:00');
+            ->assertJsonStructure(['id', 'app', 'secret', 'created', 'previousSecretUntil'])
+            ->assertJsonPath('id', $this->payroll->id)
+            ->assertJsonMissingPath('redirect')
+            ->assertJsonPath('created', false)
+            ->assertJsonPath('previousSecretUntil', '2026-11-28T10:00:00+00:00');
         $this->assertShownOnce($response, $this->payroll->fresh());
         $this->assertTrue(app(Clients::class)->authenticates($this->payroll->fresh(), self::SECRET));
         $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'client_secret_rotated', 'client_id' => $this->payroll->id, 'actor_id' => (string) $this->owner->id]);
 
-        $this->console()->post(route('admin.apps.secret', $this->payroll->id), ['keep_previous_for' => '0'])->assertOk();
+        $this->console()->postJson(route('admin.apps.secret', $this->payroll->id), ['keep_previous_for' => '0'])->assertOk();
 
         $this->assertFalse(app(Clients::class)->authenticates($this->payroll->fresh(), self::SECRET));
     }
 
     public function test_retiring_an_app_is_audited_and_happens_once(): void
     {
-        $this->console()->post(route('admin.apps.retire', $this->payroll->id))
-            ->assertRedirect(route('admin.apps.show', $this->payroll->id))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Payroll is retired.');
+        $this->console()->postJson(route('admin.apps.retire', $this->payroll->id))
+            ->assertOk()
+            ->assertJsonPath('message', 'Payroll is retired.');
 
         $this->assertTrue($this->payroll->fresh()->revoked);
         $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'client_retired', 'client_id' => $this->payroll->id, 'actor_id' => (string) $this->owner->id]);
 
-        $this->console()->post(route('admin.apps.retire', $this->payroll->id))->assertSessionHasErrors('client');
+        $this->console()->postJson(route('admin.apps.retire', $this->payroll->id))->assertJsonValidationErrors('client');
 
-        $this->console()->get(route('admin.apps.show', $this->payroll->id))
+        $this->console()->getJson(route('admin.apps.show', $this->payroll->id))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('app.retired', true)
-                ->where('can', ['changeSettings' => false, 'manageAccess' => false, 'makeFirstParty' => false, 'rotateSecret' => false, 'retire' => false]));
+            ->assertJsonPath('app.retired', true)
+            ->assertJsonPath('can', ['changeSettings' => false, 'manageAccess' => false, 'makeFirstParty' => false, 'rotateSecret' => false, 'retire' => false]);
     }
 
     public function test_an_app_admin_over_the_app_may_neither_retire_it_nor_see_the_buttons_for_what_they_may_not_do(): void
@@ -275,11 +268,10 @@ class AppDetailTest extends OidcTestCase
         $admin = $this->activeAdmin(Role::AppAdmin, RoleScope::client($this->payroll->id));
 
         $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->get(route('admin.apps.show', $this->payroll->id))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('can', ['changeSettings' => true, 'manageAccess' => false, 'makeFirstParty' => false, 'rotateSecret' => true, 'retire' => false]));
+            ->getJson(route('admin.apps.show', $this->payroll->id))
+            ->assertJsonPath('can', ['changeSettings' => true, 'manageAccess' => false, 'makeFirstParty' => false, 'rotateSecret' => true, 'retire' => false]);
         $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->post(route('admin.apps.retire', $this->payroll->id))
+            ->postJson(route('admin.apps.retire', $this->payroll->id))
             ->assertForbidden();
 
         $this->assertFalse($this->payroll->fresh()->revoked);
@@ -288,7 +280,7 @@ class AppDetailTest extends OidcTestCase
     /** The secret in the response works, the browser is told to store none of it, and the session holds none of it. */
     private function assertShownOnce(TestResponse $response, Client $client): void
     {
-        $secret = (string) $response->json('props.secret');
+        $secret = (string) $response->json('secret');
 
         $this->assertTrue(app(Clients::class)->authenticates($client, $secret));
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));

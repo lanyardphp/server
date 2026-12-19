@@ -127,7 +127,9 @@ test('its sign-in settings and who may use it change, each audited', async () =>
     await page.getByRole('button', { name: 'Save' }).click();
 
     await expect(
-        page.getByText(`Saved, and nobody signed out of ${BILLING}.`),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`Saved, and nobody signed out of ${BILLING}.`),
     ).toBeVisible();
     await expect(page.getByLabel('Minimum level')).toHaveValue('aal2');
     await expect(
@@ -140,7 +142,11 @@ test('its sign-in settings and who may use it change, each audited', async () =>
     await page.getByRole('radio', { name: /^Everyone/ }).check();
     await page.getByRole('button', { name: 'Save' }).click();
 
-    await expect(page.getByText('Saved.')).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Saved.'),
+    ).toBeVisible();
     await expect(
         page
             .getByRole('region', { name: 'Who has access' })
@@ -196,7 +202,11 @@ test('retiring it says what it ends, and it signs nobody in again', async () => 
     ).toBeVisible();
     await dialog.getByRole('button', { name: `Retire ${BILLING}` }).click();
 
-    await expect(page.getByText(`${BILLING} is retired.`)).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`${BILLING} is retired.`),
+    ).toBeVisible();
     await expect(page.getByText(`${BILLING} is retired since`)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retire app…' })).toHaveCount(
         0,

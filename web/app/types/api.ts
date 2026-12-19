@@ -293,3 +293,124 @@ export type LogoutInteraction = Interaction<
 >;
 
 export type ErrorInteraction = Interaction<'error', { reason: string }>;
+
+/** The admin console's frame: GET /api/admin/context. */
+export type AdminContext = {
+    adminNav: AdminNavGroup[];
+    adminRoles: AdminRoleTag[];
+    breakGlass: BreakGlass[];
+};
+
+/** Overview's and the activation page's data: the admin roles they may take. */
+export type AdminRolesPage = {
+    adminRoles: AdminRoleTag[];
+};
+
+/** One app in the console's lists. */
+export type ConsoleApp = {
+    id: string;
+    name: string;
+    /** Its redirect URI's host, or "agent · host" for one known by its metadata document. */
+    host: string | null;
+    kind: string;
+    retired: boolean;
+    retiredAt: string | null;
+    minimumLevel: string;
+    /** Above the weakest level: an "on" tag. */
+    minimumRaised: boolean;
+    access: string;
+    /** How it hears that someone signed out; null once retired. */
+    signals: string | null;
+    lastSignInAt: string | null;
+};
+
+/** The apps list, and Agents (`agents`): only the apps known by their metadata document, with nothing else. */
+export type AppsPage = {
+    agents: boolean;
+    apps: ConsoleApp[];
+    kind?: string | null;
+    counts?: Record<string, number>;
+    waiting?: { name: string; app: string; at: string | null }[];
+    signingKey?: { kid: string; rotatedAt: string | null } | null;
+    canAddApp?: boolean;
+};
+
+/** One app, with what its tabs show. */
+export type AppDetail = ConsoleApp & {
+    confidential: boolean;
+    metadataDocument: boolean;
+    redirectUris: string[];
+    postLogoutRedirectUris: string[];
+    backchannelLogoutUri: string | null;
+    scopes: string[];
+    claims: { claim: string; path: string }[];
+    /** Shared with the other apps of one product; null: a sector of its own. */
+    sector: string | null;
+    /** Its own minimum level; null: none of its own. */
+    minAcr: string | null;
+    initiateLoginUri: string | null;
+    refreshTokens: boolean;
+    firstParty: boolean;
+    everyone: boolean;
+    requestable: boolean;
+    previousSecretUntil: string | null;
+};
+
+export type AppTab = 'overview' | 'access' | 'sign-in' | 'signals' | 'activity';
+
+/** An app's page in the console. */
+export type AppPage = {
+    tab: AppTab;
+    app: AppDetail;
+    levels: string[];
+    who: {
+        groups: { id: number; name: string; until: string | null }[];
+        people: {
+            id: string;
+            name: string;
+            until: string | null;
+            /** Never one's own access, and only an owner an admin's. */
+            canRemove: boolean;
+        }[];
+    };
+    /** The groups the admin may give access to; none unless they may. */
+    groups: { id: number; displayName: string }[];
+    waiting: number;
+    stream: {
+        status: string;
+        delivery: 'Push' | 'Poll';
+        endpointUrl: string | null;
+        events: string[];
+    } | null;
+    deliveries: { at: string; delivered: boolean }[];
+    activity: { at: string; action: string; actor: string | null }[];
+    can: {
+        changeSettings: boolean;
+        manageAccess: boolean;
+        makeFirstParty: boolean;
+        rotateSecret: boolean;
+        retire: boolean;
+    };
+};
+
+/**
+ * An app's secret, as the answer that made it holds it: the only time it's
+ * shown. `created`: the app was just registered, rather than given a new
+ * secret; `previousSecretUntil`: until when the one it replaces works.
+ */
+export type ShownSecret = {
+    id: string;
+    app: { id: string; name: string };
+    secret: string;
+    created: boolean;
+    previousSecretUntil: string | null;
+};
+
+export type SigningKeyState = 'current' | 'next' | 'retired';
+
+/** The console's signing keys: the current one first, then the next, then the retired ones, newest first. */
+export type KeysPage = {
+    keys: { kid: string; state: SigningKeyState; retiredAt: string | null }[];
+    /** An owner: rotating and revoking. */
+    canManage: boolean;
+};

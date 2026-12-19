@@ -9,6 +9,16 @@ import { Label } from '@/components/ui/label';
  * own, and the server then can't find it.
  */
 
+/**
+ * An app's page in the console, which the Nuxt app shows: linked with a
+ * plain <a>, a full page load, since Inertia can't show it.
+ */
+export function appPage(id: string, tab?: string): string {
+    const page = `/admin/apps/${encodeURIComponent(id)}`;
+
+    return tab === undefined ? page : `${page}?tab=${tab}`;
+}
+
 /** "10:02" today, else "2 Oct": when something happened, in the viewer's zone. */
 export function when(at: string): string {
     const date = new Date(at);

@@ -8,16 +8,13 @@ use App\Models\User;
 use Carbon\CarbonInterval;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response;
-use Inertia\ResponseFactory;
 use Lanyard\Access\AccessRequests;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Groups;
@@ -44,7 +41,6 @@ use Lanyard\Models\SigningKey;
 use Lanyard\Models\Stream;
 use Lanyard\Signing\SigningKeys;
 use Lanyard\Signing\SigningKeyState;
-use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * The console's apps list: every app with its kind, minimum level, who may
@@ -54,7 +50,8 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
  * document the same way. One app's page has its tabs, and the forms that
  * register it, change its settings and who may use it, make it a new
  * secret and retire it, each change made as the admin and checked setting
- * by setting (ConsoleAuthorizer::authorizeSettings()).
+ * by setting (ConsoleAuthorizer::authorizeSettings()). Each answers JSON
+ * for the Nuxt app: a page's data, or a change's message.
  *
  * @internal
  */
@@ -71,16 +68,15 @@ final class AppsController extends Controller
         private readonly Consents $consents,
         private readonly ConsoleAuthorizer $authorizer,
         private readonly Assurance $assurance,
-        private readonly ResponseFactory $inertia,
     ) {}
 
-    public function index(Request $request, AccessRequests $requests, SigningKeys $keys): Response
+    public function index(Request $request, AccessRequests $requests, SigningKeys $keys): JsonResponse
     {
         $adminId = (string) $request->user()->getAuthIdentifier();
         $kind = ClientKind::tryFrom((string) $request->query('kind'));
         $all = $this->clients->all();
 
-        return Inertia::render('admin/apps', [
+        return response()->json([
             'agents' => false,
             'kind' => $kind?->value,
             'counts' => ['all' => $all->count(), ...$all->countBy(fn (Client $client) => ClientKind::of($client)->value)],
@@ -91,15 +87,15 @@ final class AppsController extends Controller
         ]);
     }
 
-    public function agents(): Response
+    public function agents(): JsonResponse
     {
-        return Inertia::render('admin/apps', [
+        return response()->json([
             'agents' => true,
             'apps' => $this->rows($this->clients->all(ClientKind::MetadataDocument)),
         ]);
     }
 
-    public function show(Request $request, string $client, AuditLog $audit, Groups $groups): Response
+    public function show(Request $request, string $client, AuditLog $audit, Groups $groups): JsonResponse
     {
         $app = $this->client($client);
         $adminId = (string) $request->user()->getAuthIdentifier();
@@ -110,7 +106,7 @@ final class AppsController extends Controller
         $may = fn (Ability $ability) => ! $app->revoked && $this->authorizer->allows($adminId, $ability, RoleScope::client($app->id));
         $manageAccess = $may(Ability::ManageAppAccess);
 
-        return Inertia::render('admin/apps/show', [
+        return response()->json([
             'tab' => $tab,
             'app' => [
                 ...$this->rows(new Collection([$app]))[0],
@@ -168,12 +164,18 @@ final class AppsController extends Controller
         ]);
     }
 
+    /** The form that registers an app needs nothing but the right to register one. */
+    public function create(): JsonResponse
+    {
+        return response()->json([]);
+    }
+
     /**
      * Register an app, as lanyard:client does: assigned only (an access
      * admin opens it), first party unless asked to have people consent. A
      * confidential app's secret is shown once, in this response.
      */
-    public function store(Request $request, ClientRegistrations $registrations, DatabaseManager $db): HttpResponse
+    public function store(Request $request, ClientRegistrations $registrations, DatabaseManager $db): JsonResponse
     {
         $adminId = (string) $request->user()->getAuthIdentifier();
         $given = $request->validate([
@@ -207,16 +209,14 @@ final class AppsController extends Controller
         }
 
         if ($registration->secret === null) {
-            Inertia::flash('toast', ['type' => 'success', 'message' => "{$app->name} is registered."]);
-
-            return to_route('admin.apps.show', $app->id);
+            return response()->json(['id' => $app->id, 'message' => "{$app->name} is registered."], 201);
         }
 
-        return $this->shownOnce($request, $app, $registration->secret, created: true);
+        return $this->shownOnce($app, $registration->secret, created: true);
     }
 
     /** Who may use the app and whether others may ask, an access admin's. */
-    public function updateAccess(Request $request, string $client): RedirectResponse
+    public function updateAccess(Request $request, string $client): JsonResponse
     {
         $app = $this->client($client);
         $request->validate(['access' => ['required', Rule::enum(ClientAccess::class)], 'requestable' => ['boolean']]);
@@ -226,9 +226,7 @@ final class AppsController extends Controller
             'requestable' => $request->boolean('requestable'),
         ]);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $losing === [] ? 'Saved.' : 'Saved, and '.self::people(count($losing))." signed out of {$app->name}."]);
-
-        return to_route('admin.apps.show', ['client' => $app->id, 'tab' => 'access']);
+        return response()->json(['message' => $losing === [] ? 'Saved.' : 'Saved, and '.self::people(count($losing))." signed out of {$app->name}."]);
     }
 
     /**
@@ -236,7 +234,7 @@ final class AppsController extends Controller
      * registered where the launcher opens it, refresh tokens and whether
      * people are asked to consent (a metadata document says those itself).
      */
-    public function updateSettings(Request $request, string $client): RedirectResponse
+    public function updateSettings(Request $request, string $client): JsonResponse
     {
         $app = $this->client($client);
         $request->validate([
@@ -264,31 +262,27 @@ final class AppsController extends Controller
 
         ['signed_out' => $signedOut] = $this->change($request, $app, $read(), $applyNow, $request->has('loaded') ? $read('loaded.') : null);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $applyNow ? 'Saved, and '.self::people($signedOut[$app->id] ?? 0)." signed out of {$app->name}." : 'Saved.']);
-
-        return to_route('admin.apps.show', ['client' => $app->id, 'tab' => 'sign-in']);
+        return response()->json(['message' => $applyNow ? 'Saved, and '.self::people($signedOut[$app->id] ?? 0)." signed out of {$app->name}." : 'Saved.']);
     }
 
     /** A new secret, shown once in this response; the one it replaces stops now or after the overlap asked for. */
-    public function rotateSecret(Request $request, string $client): HttpResponse
+    public function rotateSecret(Request $request, string $client): JsonResponse
     {
         $app = $this->client($client);
         $hours = (int) $request->validate(['keep_previous_for' => ['required', Rule::in(self::OVERLAPS)]])['keep_previous_for'];
 
         $secret = $this->clients->rotateSecret($app, $hours === 0 ? null : CarbonInterval::hours($hours), (string) $request->user()->getAuthIdentifier());
 
-        return $this->shownOnce($request, $app->refresh(), $secret, created: false);
+        return $this->shownOnce($app->refresh(), $secret, created: false);
     }
 
-    public function retire(Request $request, string $client): RedirectResponse
+    public function retire(Request $request, string $client): JsonResponse
     {
         $app = $this->client($client);
 
         $this->clients->retire($app, (string) $request->user()->getAuthIdentifier());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => "{$app->name} is retired."]);
-
-        return to_route('admin.apps.show', $app->id);
+        return response()->json(['message' => "{$app->name} is retired."]);
     }
 
     /**
@@ -439,26 +433,19 @@ final class AppsController extends Controller
     }
 
     /**
-     * A page that shows the app's secret once: in the response to the
-     * request that made it, never flashed into the session, its history
-     * entry encrypted and the browser told to keep none of it, at the app's
-     * own URL, so reloading shows the app without it. Built here rather than
-     * through Inertia::encryptHistory(), which would stay set for every
-     * later response a long-lived worker renders.
+     * The app's secret, shown once: only in the response to the request
+     * that made it, never flashed into the session, and the browser told
+     * to keep none of it. The Nuxt app holds it in the page's memory alone.
      */
-    private function shownOnce(Request $request, Client $app, string $secret, bool $created): HttpResponse
+    private function shownOnce(Client $app, string $secret, bool $created): JsonResponse
     {
-        $page = new Response('admin/apps/secret', $this->inertia->getShared(), [
+        return response()->json([
+            'id' => $app->id,
             'app' => ['id' => $app->id, 'name' => $app->name],
             'secret' => $secret,
             'created' => $created,
             'previousSecretUntil' => $app->previous_secret_expires_at?->toIso8601String(),
-        ], 'app', $this->inertia->getVersion(), encryptHistory: true, urlResolver: fn () => route('admin.apps.show', $app->id, false));
-
-        $response = $page->toResponse($request);
-        $response->headers->set('Cache-Control', 'no-store');
-
-        return $response;
+        ], $created ? 201 : 200, ['Cache-Control' => 'no-store']);
     }
 
     /** @return list<array{at: string, delivered: bool}> the newest logout tokens sent to the app, each delivered or not */

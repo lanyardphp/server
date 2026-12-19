@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { roleName, until } from '@/components/admin-roles';
@@ -20,8 +20,10 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
  * issuer's host and each admin role active now with its end, then the
  * grouped nav beside the page. On a phone the nav opens as a sheet from the
  * header's menu button. The groups come from the shared `adminNav` prop,
- * already narrowed to what the admin may use. While an owner is activated
- * from the shell (break-glass), every admin sees it above the page.
+ * already narrowed to what the admin may use. Its links are plain, full
+ * page loads, since some of the console's pages are the Nuxt app's. While
+ * an owner is activated from the shell (break-glass), every admin sees it
+ * above the page.
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
     const { adminRoles = [], breakGlass = [] } = usePage().props;
@@ -30,7 +32,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         <SidebarProvider className="flex-col">
             <header className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-3 border-b border-hairline px-4 py-2.5 sm:px-6">
                 <SidebarTrigger className="md:hidden" />
-                <Link
+                <a
                     href="/admin"
                     aria-label="Lanyard admin, home"
                     className="flex items-center gap-2.5 rounded-md text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -39,7 +41,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                     <span className="font-display text-xl font-semibold">
                         Lanyard
                     </span>
-                </Link>
+                </a>
                 <span className="rounded-[6px] border border-line px-[7px] py-0.5 font-mono text-xs text-soft">
                     {typeof window === 'undefined' ? '' : window.location.host}
                 </span>
@@ -100,7 +102,7 @@ function AdminNav() {
                         <ul className="flex flex-col gap-0.5">
                             {group.items.map((item) => (
                                 <li key={item.title}>
-                                    <Link
+                                    <a
                                         href={item.href}
                                         aria-current={
                                             item.href === current
@@ -116,7 +118,7 @@ function AdminNav() {
                                                 {item.count}
                                             </span>
                                         )}
-                                    </Link>
+                                    </a>
                                 </li>
                             ))}
                         </ul>

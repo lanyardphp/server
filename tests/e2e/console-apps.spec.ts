@@ -193,13 +193,10 @@ test('a chip with no apps says so', async () => {
     // bin/sso-demo's apps are always there, so the list comes back empty
     // here (AppsListTest has the server's own empty list).
     await page.goto(`${IDP}/admin/apps`);
-    await page.route(`${IDP}/admin/apps?kind=public`, async (route) => {
+    await page.route(`${IDP}/api/admin/apps?kind=public`, async (route) => {
         const response = await route.fetch();
         const body = await response.json();
-        await route.fulfill({
-            response,
-            json: { ...body, props: { ...body.props, apps: [] } },
-        });
+        await route.fulfill({ response, json: { ...body, apps: [] } });
     });
 
     await chip('Public, with PKCE').click();
