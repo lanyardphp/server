@@ -19,6 +19,18 @@ const preamble = [
 
 const hsts = 'max-age=31536000; includeSubDomains';
 
+/**
+ * The pages emailed links open (Keyring's EMAILED_LINKS routes, at their
+ * paths without /api): the URL holds a token or a signature, so their
+ * documents send no Referer with what they load.
+ */
+const emailedLinks = [
+    '/reset-password/*',
+    '/email/verify/*',
+    '/email-changes/*',
+    '/devices/*/report',
+];
+
 export function writeServerConfigs(publicDir: string): void {
     const headers = documentHeaders(inlineScriptHashes(publicDir));
 
@@ -76,7 +88,11 @@ function documentHeaders(scriptHashes: string[]): Record<string, string> {
     };
 }
 
-/** HSTS goes out unless APP_ENV is local, read when the request is served. */
+/**
+ * HSTS goes out unless APP_ENV is local, read when the request is served.
+ * The emailed-link pages' Referrer-Policy is deferred (>), so it replaces
+ * the one above however Caddy orders the two.
+ */
 function caddyConfig(headers: Record<string, string>): string {
     return [
         ...preamble,
@@ -87,20 +103,46 @@ function caddyConfig(headers: Record<string, string>): string {
         '}',
         "@hsts expression {env.APP_ENV} != 'local'",
         `header @hsts Strict-Transport-Security "${hsts}"`,
+        `@emailed_link path ${emailedLinks.join(' ')}`,
+        'header @emailed_link >Referrer-Policy "no-referrer"',
         '',
     ].join('\n');
 }
 
-/** nginx serves production only, so HSTS always goes out. */
+/**
+ * nginx serves production only, so HSTS always goes out. The include sits
+ * in a server or location block, where set and if may go.
+ */
 function nginxConfig(headers: Record<string, string>): string {
+    const emailedLink = emailedLinks.map(nginxPattern).join('|');
+
     return [
         ...preamble,
+        `set $lanyard_referrer_policy "${headers['Referrer-Policy']}";`,
+        `if ($uri ~ "${emailedLink}") {`,
+        '\tset $lanyard_referrer_policy "no-referrer";',
+        '}',
         ...Object.entries({
             ...headers,
+            'Referrer-Policy': '$lanyard_referrer_policy',
             'Strict-Transport-Security': hsts,
-        }).map(([name, value]) => `add_header ${name} "${value}" always;`),
+        }).map(([name, value]) =>
+            value.startsWith('$')
+                ? `add_header ${name} ${value} always;`
+                : `add_header ${name} "${value}" always;`,
+        ),
         '',
     ].join('\n');
+}
+
+/**
+ * A Caddy path pattern as an nginx regex: a * at the end is any rest, one
+ * in the middle a single path segment, as Caddy matches them.
+ */
+function nginxPattern(path: string): string {
+    return path.endsWith('*')
+        ? `^${path.slice(0, -1)}`
+        : `^${path.replaceAll('*', '[^/]+')}$`;
 }
 
 if (import.meta.main) {
