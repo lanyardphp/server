@@ -10,13 +10,20 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Keyring\Changes\EmailChanges;
+use Keyring\Changes\FreezeSkips;
 
 class ProfileController extends Controller
 {
+    /** The factors whose keys the page can ask, in the browser, to sign an email change. */
+    private const array KEYS = ['passkey', 'security-key'];
+
     /**
-     * Show the user's profile settings page.
+     * Show the user's profile settings page. `emailChangeKeys` names the
+     * user's keys that can sign an email change in this session, so the
+     * current address needn't confirm it: established ones, added before
+     * this session signed in.
      */
-    public function edit(Request $request, EmailChanges $changes): JsonResponse
+    public function edit(Request $request, EmailChanges $changes, FreezeSkips $skips): JsonResponse
     {
         $pending = $changes->pending($request->user());
 
@@ -28,6 +35,7 @@ class ProfileController extends Controller
                 'needsCurrentConfirmation' => $pending->needsCurrentConfirmation(),
                 'expiresAt' => $pending->expires_at->toIso8601String(),
             ],
+            'emailChangeKeys' => array_values(array_intersect($skips->factors($request->user(), $request), self::KEYS)),
         ]);
     }
 

@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import {
+    addVirtualAuthenticator,
+    backdateSignInMethods,
     createUser,
     emailedLink,
     emailedLinks,
+    enterPasswordToAdd,
     expectAskedForSecondFactor,
     expectSignInParts,
     forgetRateLimits,
@@ -98,6 +101,77 @@ test('confirms an email change from the pages its links open, then undoes it', a
     // Undoing signs every session out.
     await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/login$/);
+});
+
+/**
+ * Someone who can't open their old mailbox: a passkey they've had for a
+ * while signs the change in its place, so only the new address confirms,
+ * and the old one is told, with a link to undo it.
+ */
+test('changes the email with a passkey, without the current address', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    const address = `e2e-${randomUUID()}@keyring.test`;
+    await addVirtualAuthenticator(page);
+    await signInWithTwoFactors(page, user);
+
+    await page.goto('/settings/security');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Passkey' }).click();
+    await enterPasswordToAdd(page, user.password);
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Sign-in method added.'),
+    ).toBeVisible();
+
+    // A month on, as far as Keyring can tell, in the same session.
+    backdateSignInMethods(user, 30);
+
+    await page.goto('/settings/profile');
+    const mail = mailSentSoFar();
+    await page.getByLabel('New email address').fill(address);
+    const [sent] = await Promise.all([
+        page.waitForRequest((request) =>
+            request.url().endsWith('/api/user/email'),
+        ),
+        page.getByRole('button', { name: 'Confirm with your passkey' }).click(),
+    ]);
+
+    expect(sent.postDataJSON()).toMatchObject({
+        email: address,
+        proof: { factor: 'passkey' },
+    });
+    await expect(
+        page.getByText(
+            `Changing to ${address}. Waiting for the new address to confirm.`,
+        ),
+    ).toBeVisible();
+    await expect(
+        page.getByText('Your current address needs to confirm too.'),
+    ).toHaveCount(0);
+
+    // The current address was told, with its link to undo it, after the
+    // new one was sent its link: no link asks it to confirm.
+    await emailedLink(
+        /http:\/\/localhost:\d+\/api\/email-changes\/\w+\/revert\/\w+/,
+        mail,
+    );
+    const confirm = await emailedLinks(
+        /http:\/\/localhost:\d+\/api\/email-changes\/\w+\/confirm\/\w+/,
+        mail,
+    );
+    expect(confirm).toHaveLength(1);
+
+    await page.goto(confirm[0]);
+    await page.getByRole('button', { name: 'Confirm the change' }).click();
+    await expect(
+        page.getByText('Your email address has been changed.'),
+    ).toBeVisible();
+
+    await page.goto('/settings/profile');
+    await expect(page.getByText(`Currently ${address}`)).toBeVisible();
 });
 
 test('signs a device out from the "this wasn\'t me" link in the new sign-in email', async ({

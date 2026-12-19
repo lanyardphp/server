@@ -43,7 +43,7 @@ abstract class TestCase extends BaseTestCase
             'demoSettings' => ['locator', 'breachCheck' => ['signIns', 'newPasswords'], 'emailPreviews'],
         ],
         'agents' => ['agents'],
-        'profile.edit' => ['mustVerifyEmail', 'pendingEmail'],
+        'profile.edit' => ['mustVerifyEmail', 'pendingEmail', 'emailChangeKeys'],
         'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'mustChangePassword'],
         'admin.context' => ['adminNav', 'adminRoles', 'breakGlass'],
         'admin.home' => ['adminRoles'],
