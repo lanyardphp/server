@@ -114,3 +114,22 @@ test('nginx sends no Referer from the pages emailed links open alone', () => {
         expect(path, path).not.toMatch(pattern);
     }
 });
+
+// Valet's driver (LocalValetDriver.php) sends the documents' headers from
+// PHP, so it reads them as data: the same headers, no HSTS (Valet is local
+// development), and the emailed links' pattern for their Referrer-Policy.
+test('Valet gets the same headers as JSON, with the emailed links’ pattern', () => {
+    writeServerConfigs(join(output, 'public'));
+    const valet = JSON.parse(
+        readFileSync(join(output, 'csp.json'), 'utf8'),
+    ) as { headers: Record<string, string>; emailedLink: string };
+
+    expect(valet.headers).toEqual({
+        'Content-Security-Policy': policy,
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+    });
+    expect('/reset-password/a-token').toMatch(new RegExp(valet.emailedLink));
+    expect('/login').not.toMatch(new RegExp(valet.emailedLink));
+});

@@ -27,7 +27,7 @@ A change to the packages is a pull request on the monorepo. When one changes a p
 
 ### The SSO demo
 
-Valet serves this app as `lanyard.test`, and the relying party in the monorepo (`../lanyard-dev/tests/relying-party`, one codebase) as app A and app B, without sudo. For `lanyard.test` it uses `LocalValetDriver.php`, which splits the paths as `docker/Caddyfile` does: Laravel on the ones `docker/caddy/laravel-paths` lists, the Nuxt app's build (`npm run build` in `web/`) on every other.
+Valet serves this app as `lanyard.test`, and the relying party in the monorepo (`../lanyard-dev/tests/relying-party`, one codebase) as app A and app B, without sudo. For `lanyard.test` it uses `LocalValetDriver.php`, which splits the paths as `docker/Caddyfile` does: Laravel on the ones `docker/caddy/laravel-paths` lists, the Nuxt app's build (`npm run build` in `web/`) on every other, its documents with the headers the build writes (`web/.output/csp.json`), its Content-Security-Policy included.
 
 ```bash
 ln -s "$PWD" ~/.config/valet/Sites/lanyard

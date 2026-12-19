@@ -1,6 +1,7 @@
 // Writes the headers of the SPA's documents beside the build, for the web
-// server to send: .output/csp.caddy, which docker/Caddyfile imports, and
-// .output/csp.nginx.conf, which the nginx example includes. Run after every
+// server to send: .output/csp.caddy, which docker/Caddyfile imports,
+// .output/csp.nginx.conf, which the nginx example includes, and
+// .output/csp.json, which Valet's driver reads (LocalValetDriver.php). Run after every
 // nuxi generate: script-src allows exactly the inline scripts the build's HTML
 // holds (Nuxt's config and import map, new with every build) by their sha256,
 // so the server reloads its config after each new build.
@@ -39,6 +40,7 @@ export function writeServerConfigs(publicDir: string): void {
         join(dirname(publicDir), 'csp.nginx.conf'),
         nginxConfig(headers),
     );
+    writeFileSync(join(dirname(publicDir), 'csp.json'), valetConfig(headers));
 }
 
 /** Every inline script's hash source, sorted, each once, from every .html file under the folder. */
@@ -133,6 +135,18 @@ function nginxConfig(headers: Record<string, string>): string {
         ),
         '',
     ].join('\n');
+}
+
+/**
+ * Valet serves local development only, so no HSTS, as Caddy with APP_ENV
+ * local. The emailed-link pages' pattern is a PCRE, as nginx's is.
+ */
+function valetConfig(headers: Record<string, string>): string {
+    return JSON.stringify(
+        { headers, emailedLink: emailedLinks.map(nginxPattern).join('|') },
+        null,
+        4,
+    );
 }
 
 /**
