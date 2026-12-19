@@ -53,14 +53,14 @@ class StarterCookiesTest extends OidcTestCase
     public function test_the_appearance_cookie_goes_on_only_as_one_of_its_values()
     {
         foreach (['light', 'dark', 'system'] as $appearance) {
-            $this->withUnencryptedCookie('appearance', $appearance)->get('/login')
+            $this->withUnencryptedCookie('appearance', $appearance)->get('/')
                 ->assertOk()->assertSee("const appearance = '{$appearance}';", escape: false);
         }
 
         $this->assertSame(['light', 'dark', 'system'], HandleAppearance::APPEARANCES);
 
         foreach (["dark';alert(1)//", '</script><script>alert(1)</script>', 'Dark'] as $forged) {
-            $page = $this->withUnencryptedCookie('appearance', $forged)->get('/login')->assertOk()->getContent();
+            $page = $this->withUnencryptedCookie('appearance', $forged)->get('/')->assertOk()->getContent();
 
             $this->assertStringContainsString("const appearance = 'system';", $page, $forged);
             $this->assertStringNotContainsString('alert(1)', $page, $forged);

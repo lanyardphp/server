@@ -88,8 +88,10 @@ function redirectTo(url: string, answer: Answer): Destination {
  * Goes where one of Keyring's answers sends the browser: the `navigate`
  * for useForm(), useChallenge() and usePasskeyLogin(), and the end of
  * call(). A guest's 401 notes the page they were on, to come back to once
- * signed in; a verified address shows its message; a sign in that ran out
- * takes its errors to the page it goes to (takeFlashedErrors()).
+ * signed in; a verified address shows its message; any other status takes
+ * its message to the page it goes to (takeStatus()), since nothing is
+ * flashed for JSON, and a sign in that ran out its errors
+ * (takeFlashedErrors()).
  */
 export async function go(to: Destination): Promise<void> {
     if (to.httpStatus === 401 && to.redirect === null) {
@@ -100,11 +102,15 @@ export async function go(to: Destination): Promise<void> {
         return follow(routes.login);
     }
 
-    if (
-        to.status === 'email-verified' &&
-        typeof to.answer.message === 'string'
-    ) {
-        useToast().add({ title: to.answer.message });
+    const message =
+        to.status !== null && typeof to.answer.message === 'string'
+            ? to.answer.message
+            : null;
+
+    if (to.status === 'email-verified' && message !== null) {
+        useToast().add({ title: message });
+    } else if (message !== null) {
+        flashedStatus().value = message;
     }
 
     if (to.httpStatus === 422) {
@@ -152,6 +158,79 @@ export function takeFlashedErrors(): Record<string, string> {
     flashedErrors().value = {};
 
     return errors;
+}
+
+function flashedStatus() {
+    return useState<string | null>('flashed-status', () => null);
+}
+
+/**
+ * The message of the status that sent the browser here, such as "check
+ * your email", once: from the answer go() followed, or, when the page was
+ * loaded in full, the one the server flashed for /api/session.
+ */
+export async function takeStatus(): Promise<string | null> {
+    const session = await useSession();
+    const status = flashedStatus().value ?? session.statusMessage;
+
+    flashedStatus().value = null;
+    session.statusMessage = null;
+
+    return status;
+}
+
+/**
+ * One of Keyring's pages: its props, or the message of an answer that
+ * refused it (a link that expired, say), or neither once call() has taken
+ * the browser where the answer sent it.
+ */
+export type KeyringPage<P> =
+    | { props: P; refused: null }
+    | { props: null; refused: string | null };
+
+/** Where Laravel sends someone signed in who opens a page for guests. */
+const SIGNED_IN_HOME = '/dashboard';
+
+/**
+ * The props of the Keyring page the browser is on, from the same path
+ * under /api with the same query (a signed link's signature covers it).
+ * Keyring's routes for signing in and registering are for guests: Laravel
+ * answers someone signed in, JSON or not, with a redirect a fetch can't
+ * show, so with `forGuests` they go where it would send them instead.
+ */
+export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
+    KeyringPage<P>
+> {
+    const { path, query } = useRoute();
+
+    if (forGuests && (await useSession()).user !== null) {
+        await follow(SIGNED_IN_HOME);
+
+        return { props: null, refused: null };
+    }
+
+    const search = new URLSearchParams(
+        query as Record<string, string>,
+    ).toString();
+    const answer = await call<{ props?: P }>(
+        'GET',
+        `/api${path}${search === '' ? '' : `?${search}`}`,
+    );
+
+    if (answer.ok && answer.data.props !== undefined) {
+        return { props: answer.data.props, refused: null };
+    }
+
+    return { props: null, refused: answer.to === null ? answer.message : null };
+}
+
+/**
+ * Signs out with Keyring, then loads the start page in full, so nothing
+ * the signed-in pages held stays in memory.
+ */
+export async function signOut(): Promise<void> {
+    await call('POST', '/api/logout');
+    await navigateTo('/', { external: true });
 }
 
 /**

@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
 use Keyring\Enums\Category;
 use Keyring\Enums\Purpose;
 use Keyring\Factors\EmailCode;
@@ -61,16 +62,16 @@ class DemoStateController
         if ($state === 'reset') {
             Artisan::call('example:reset');
 
-            return to_route('login');
+            return $this->keyringPage('login');
         }
 
         $twoFactor = fn () => User::query()->where('email', '2fa@keyring.test')->firstOrFail();
 
         return match ($state) {
             'welcome' => to_route('home'),
-            'login' => to_route('login'),
-            'register' => to_route('register'),
-            'forgot-password' => to_route('password.request'),
+            'login' => $this->keyringPage('login'),
+            'register' => $this->keyringPage('register'),
+            'forgot-password' => $this->keyringPage('password.request'),
             'challenge-app' => $this->challenge($keyring, $attempts, $twoFactor(), Totp::KEY),
             'challenge-email' => $this->emailCode($keyring, $attempts),
             'challenge-recovery' => $this->challenge($keyring, $attempts, $twoFactor(), RecoveryCodes::KEY),
@@ -95,7 +96,7 @@ class DemoStateController
         $attempt->requirement = $requirement ?? $keyring->requirementFor($user, $attempt);
         $attempts->save($attempt);
 
-        return to_route('keyring.login.challenge', ['factor' => $factor]);
+        return $this->keyringPage('keyring.login.challenge', ['factor' => $factor]);
     }
 
     /**
@@ -131,6 +132,17 @@ class DemoStateController
         ])));
 
         return to_route($route);
+    }
+
+    /**
+     * One of Keyring's pages, which are the Nuxt app's: its route's path
+     * without Keyring's prefix.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    protected function keyringPage(string $route, array $parameters = []): RedirectResponse
+    {
+        return redirect(Str::after(route($route, $parameters, absolute: false), '/'.config('keyring.prefix')));
     }
 
     protected function at(Verification $verification, int $at): Verification

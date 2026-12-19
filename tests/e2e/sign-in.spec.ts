@@ -230,3 +230,23 @@ test('asks for the security key after the password', async ({ page }) => {
     // The challenge page prompts for the key on its own.
     await expect(page).toHaveURL(/\/dashboard/);
 });
+
+test('a guest opening an admin deep link lands back on it after signing in', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+
+    await page.goto('/admin/apps?kind=public');
+    await expect(page).toHaveURL(/\/login$/);
+
+    await page.getByLabel('Work email').fill(user.email);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Password', { exact: true }).fill(user.password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page
+        .getByLabel('Code from your authenticator app')
+        .fill(await currentTotp(user.totpSecret));
+    await page.getByRole('button', { name: 'Verify' }).click();
+
+    await expect(page).toHaveURL(/\/admin\/apps\?kind=public$/);
+});

@@ -37,7 +37,7 @@ class YourAgentsTest extends OidcTestCase
 
     public function test_guests_are_redirected_to_the_login_page(): void
     {
-        $this->get(route('agents'))->assertRedirect(route('login'));
+        $this->get(route('agents'))->assertRedirect('/login');
     }
 
     public function test_the_page_lists_each_agent_with_its_apps_what_it_may_do_and_when(): void

@@ -1,3 +1,14 @@
+<script setup lang="ts">
+import type { Session } from '~/types/api';
+
+// "Sign in - Lanyard": the page's own title, then the tenant's name.
+const session = useState<Session | null>('session');
+useHead({
+    titleTemplate: (title) =>
+        [title, session.value?.name].filter(Boolean).join(' - '),
+});
+</script>
+
 <template>
     <UApp :toaster="{ position: 'bottom-right', progress: false }">
         <NuxtPage />

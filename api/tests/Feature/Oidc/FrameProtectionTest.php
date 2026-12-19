@@ -14,7 +14,7 @@ class FrameProtectionTest extends OidcTestCase
     public function test_no_page_of_the_provider_may_be_framed()
     {
         $pages = [
-            'login' => fn () => $this->get('/login'),
+            'login' => fn () => $this->getJson('/api/login'),
             'authorize, on to sign in' => fn () => $this->get($this->authorizeUrl()),
             'authorize, refused here' => fn () => $this->get($this->authorizeUrl(['redirect_uri' => 'https://evil.test/callback'])),
             'authorize, back to the client' => fn () => $this->signedIn()->get($this->authorizeUrl()),

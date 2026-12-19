@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
  * an emailed link or one of Keyring's own redirects, goes to that page with
  * its query untouched (a signed link's signature covers it) before the
  * controller runs, so nothing is done for the load that the page's own
- * JSON request then does again, like presenting a challenge. While the
+ * JSON request then does again, like presenting a challenge, and anything
+ * flashed for the page is kept for that request. While the
  * console is still React, an Inertia visit gets a full load (409) instead,
  * since Inertia can't show the Nuxt app's page.
  */
@@ -35,6 +36,10 @@ class SendPageLoadsToTheApp
         // would make the page another site's.
         $page = ltrim(substr($request->getPathInfo(), strlen($prefix) + 1), '/\\');
         $query = $request->server->get('QUERY_STRING');
+
+        // Whatever was flashed for the page, such as Keyring's "signed-out",
+        // is for the app's first request there, not for this redirect.
+        $request->session()->reflash();
 
         return Inertia::location(url($page).($query ? '?'.$query : ''));
     }

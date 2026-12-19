@@ -141,7 +141,7 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
                                 variant="outline"
                                 size="sm"
                                 onClick={() =>
-                                    router.delete('/user/email', {
+                                    router.delete('/api/user/email', {
                                         preserveScroll: true,
                                     })
                                 }
@@ -151,7 +151,7 @@ export default function Profile({ mustVerifyEmail, pendingEmail }: Props) {
                         </div>
                     ) : (
                         <Form
-                            action="/user/email"
+                            action="/api/user/email"
                             method="post"
                             options={{ preserveScroll: true }}
                             resetOnSuccess

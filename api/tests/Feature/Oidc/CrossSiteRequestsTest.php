@@ -114,7 +114,7 @@ class CrossSiteRequestsTest extends OidcTestCase
         // A relying party sends the browser here to sign in: the one kind of
         // request from another site that carries the IdP's cookies.
         $this->withHeaders(self::NAVIGATION_FROM_ANOTHER_SITE)->get($this->authorizeUrl())
-            ->assertRedirect(route('login'))
+            ->assertRedirect('/login')
             ->assertCookie((string) config('session.cookie'));
 
         $this->assertArrayHasKey('code', $this->redirectQuery($this->signedIn()->withHeaders(self::NAVIGATION_FROM_ANOTHER_SITE)->get($this->authorizeUrl())));

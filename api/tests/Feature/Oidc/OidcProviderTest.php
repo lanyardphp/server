@@ -213,7 +213,7 @@ class OidcProviderTest extends OidcTestCase
     {
         $url = $this->authorizeUrl();
 
-        $this->get($url)->assertRedirect(route('login'));
+        $this->get($url)->assertRedirect('/login');
         $this->assertStringContainsString('/oauth/authorize', session('url.intended'));
     }
 

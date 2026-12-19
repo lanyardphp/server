@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 
 /**
- * PUT /user/password, which Keyring answers with a flashed status and a
+ * PUT /api/user/password, which Keyring answers with a flashed status and a
  * redirect back here. It signs out the other sessions too.
  */
 export default function ChangePassword({
@@ -16,7 +16,7 @@ export default function ChangePassword({
 }) {
     return (
         <Form
-            action="/user/password"
+            action="/api/user/password"
             method="put"
             options={{ preserveScroll: true }}
             resetOnSuccess

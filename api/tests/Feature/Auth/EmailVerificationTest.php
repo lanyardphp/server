@@ -25,9 +25,10 @@ class EmailVerificationTest extends TestCase
 
         Event::fake([Verified::class]);
 
-        $this->get($this->verificationLink($user))
-            ->assertRedirect(route('login'))
-            ->assertSessionHas('status', 'sign-in-to-verify');
+        $this->getJson($this->verificationLink($user))
+            ->assertUnauthorized()
+            ->assertJsonPath('status', 'sign-in-to-verify')
+            ->assertJsonPath('page', 'login');
 
         Event::assertNotDispatched(Verified::class);
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
@@ -35,16 +36,17 @@ class EmailVerificationTest extends TestCase
 
     public function test_signing_in_from_the_browser_that_followed_the_link_verifies_the_address()
     {
-        // The link is made twice below; its expiry is in whole seconds.
-        $this->freezeSecond();
         $user = User::factory()->unverified()->create();
 
         Event::fake([Verified::class]);
 
-        $this->get($this->verificationLink($user));
+        $this->getJson($this->verificationLink($user));
 
-        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
-            ->assertRedirect($this->verificationLink($user));
+        // The Nuxt app's JSON request isn't noted as a page to come back to,
+        // so signing in goes home, the address verified.
+        $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertJsonPath('status', 'authenticated')
+            ->assertJsonPath('redirect', route('dashboard'));
 
         Event::assertDispatched(Verified::class);
         $this->assertAuthenticatedAs($user);
@@ -56,7 +58,7 @@ class EmailVerificationTest extends TestCase
         $user = User::factory()->unverified()->create();
         $other = User::factory()->unverified()->create();
 
-        $this->get($this->verificationLink($other));
+        $this->getJson($this->verificationLink($other));
 
         $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
             ->assertSessionHasErrors('email');
@@ -69,7 +71,7 @@ class EmailVerificationTest extends TestCase
     {
         $user = User::factory()->unverified()->create();
 
-        $this->get($this->verificationLink($user).'tampered')->assertForbidden();
+        $this->getJson($this->verificationLink($user).'tampered')->assertForbidden();
 
         $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
             ->assertSessionHasErrors('email');
@@ -96,8 +98,10 @@ class EmailVerificationTest extends TestCase
 
         Event::fake([Verified::class]);
 
-        $this->actingAs($user)->get($this->verificationLink($user))
-            ->assertRedirect(route('dashboard', absolute: false));
+        $this->actingAs($user)->getJson($this->verificationLink($user))
+            ->assertOk()
+            ->assertJsonPath('status', 'email-verified')
+            ->assertJsonPath('redirect', route('dashboard'));
 
         Event::assertNotDispatched(Verified::class);
     }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\FlashStatusForFullPageLoads;
 use App\Http\Middleware\RefusePasswordRemoval;
 use App\Http\Middleware\SendPageLoadsToTheApp;
 use App\Support\DemoLocator;
@@ -30,17 +31,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Route Middleware
+    | Routes and Pages
     |--------------------------------------------------------------------------
     |
-    | Keyring's own, RefusePasswordRemoval (nothing here offers removing the
-    | password, so its route answers 404) and SendPageLoadsToTheApp: under
-    | a prefix, a page load of one of Keyring's routes goes to the Nuxt
-    | app's page at the same path without it.
+    | Keyring's routes answer the Nuxt app under /api, beside the app's own,
+    | and its pages are the app's, at the same paths without /api. So nothing
+    | here renders them: a request for one that isn't JSON is a 404.
+    |
+    | Keyring's middleware, RefusePasswordRemoval (nothing here offers
+    | removing the password, so its route answers 404),
+    | SendPageLoadsToTheApp (a page load of one of Keyring's routes, such as
+    | an emailed link, goes to the app's page before the route runs) and
+    | FlashStatusForFullPageLoads (a JSON answer's status is flashed for a
+    | page the app loads in full).
     |
     */
 
-    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class, SendPageLoadsToTheApp::class],
+    'prefix' => 'api',
+
+    'pages' => false,
+
+    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class, SendPageLoadsToTheApp::class, FlashStatusForFullPageLoads::class],
 
     /*
     |--------------------------------------------------------------------------

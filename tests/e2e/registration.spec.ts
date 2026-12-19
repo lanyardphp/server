@@ -18,7 +18,7 @@ const received =
     "Thanks for registering. We've emailed that address with what to do next.";
 // In Laravel's own email, where the text part writes links as [url](url).
 const verificationLink =
-    /http:\/\/localhost:\d+\/email\/verify\/\d+\/\w+\?expires=\d+&(?:amp;)?signature=\w+/;
+    /http:\/\/localhost:\d+\/api\/email\/verify\/\d+\/\w+\?expires=\d+&(?:amp;)?signature=\w+/;
 
 async function register(page: Page, email: string): Promise<void> {
     await page.goto('/register');

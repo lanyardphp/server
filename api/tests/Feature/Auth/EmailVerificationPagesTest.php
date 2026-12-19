@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Uri;
-use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -38,9 +37,7 @@ class EmailVerificationPagesTest extends TestCase
     {
         $user = User::factory()->unverified()->create();
 
-        $this->actingAs($user)->get(route('verification.notice'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('auth/verify-email'));
+        $this->assertKeyringPage($this->actingAs($user)->getJson(route('verification.notice'))->assertOk(), 'verify-email');
     }
 
     public function test_unverified_users_are_redirected_to_the_email_verification_prompt(): void
@@ -55,8 +52,10 @@ class EmailVerificationPagesTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->actingAs($user)->get(route('verification.notice'))
-            ->assertRedirect(route('dashboard', absolute: false));
+        $this->actingAs($user)->getJson(route('verification.notice'))
+            ->assertOk()
+            ->assertJsonPath('status', 'email-verified')
+            ->assertJsonPath('redirect', route('dashboard'));
     }
 
     public function test_sends_verification_notification(): void
@@ -98,14 +97,11 @@ class EmailVerificationPagesTest extends TestCase
 
         Event::fake([Verified::class]);
 
-        $this->actingAs($user)->get((string) $link)
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('auth/email-verification')
-                ->where('email', $user->email)
-                ->where('url', '/'.$link->path())
-                ->where('expires', (string) $link->query()->get('expires'))
-                ->where('signature', $link->query()->get('signature')));
+        $this->assertKeyringPage($this->actingAs($user)->getJson((string) $link)->assertOk(), 'email-verification')
+            ->assertJsonPath('props.email', $user->email)
+            ->assertJsonPath('props.url', '/'.$link->path())
+            ->assertJsonPath('props.expires', (string) $link->query()->get('expires'))
+            ->assertJsonPath('props.signature', $link->query()->get('signature'));
 
         Event::assertNotDispatched(Verified::class);
         $this->assertFalse($user->fresh()->hasVerifiedEmail());

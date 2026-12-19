@@ -8,7 +8,6 @@ use App\Notifications\Keyring\EmailChangeNotice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Uri;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Models\Authenticator;
 use Keyring\Models\Device;
 use Tests\TestCase;
@@ -29,14 +28,12 @@ class EmailedLinksTest extends TestCase
         $token = basename($confirm->path());
         $button = '/'.dirname($confirm->path());
 
-        $this->get($links['confirm'])
+        $this->assertKeyringPage($this->getJson($links['confirm']), 'email-change')
             ->assertOk()
             ->assertHeader('Referrer-Policy', 'no-referrer')
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('auth/email-change')
-                ->where('action', 'confirm')
-                ->where('url', $button)
-                ->where('token', $token));
+            ->assertJsonPath('props.action', 'confirm')
+            ->assertJsonPath('props.url', $button)
+            ->assertJsonPath('props.token', $token);
 
         $this->assertSame('old@example.com', $user->fresh()->email);
 
@@ -57,13 +54,11 @@ class EmailedLinksTest extends TestCase
         $this->post('/'.dirname($confirm->path()), ['token' => basename($confirm->path())]);
         $this->assertSame('new@example.com', $user->fresh()->email);
 
-        $this->get($links['revert'])
+        $this->assertKeyringPage($this->getJson($links['revert']), 'email-change')
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('auth/email-change')
-                ->where('action', 'revert')
-                ->where('url', '/'.dirname($revert->path()))
-                ->where('token', basename($revert->path())));
+            ->assertJsonPath('props.action', 'revert')
+            ->assertJsonPath('props.url', '/'.dirname($revert->path()))
+            ->assertJsonPath('props.token', basename($revert->path()));
 
         $this->post('/'.dirname($revert->path()), ['token' => basename($revert->path())])
             ->assertRedirect(route('password.request'))
@@ -87,15 +82,13 @@ class EmailedLinksTest extends TestCase
         $link = Uri::of($device->revokeUrl());
         $signed = ['expires' => (string) $link->query()->get('expires'), 'signature' => (string) $link->query()->get('signature')];
 
-        $this->get((string) $link)
+        $this->assertKeyringPage($this->getJson((string) $link), 'device-report')
             ->assertOk()
             ->assertHeader('Referrer-Policy', 'no-referrer')
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('auth/device-report')
-                ->where('device', 'Firefox on Windows')
-                ->where('url', '/'.$link->path())
-                ->where('expires', $signed['expires'])
-                ->where('signature', $signed['signature']));
+            ->assertJsonPath('props.device', 'Firefox on Windows')
+            ->assertJsonPath('props.url', '/'.$link->path())
+            ->assertJsonPath('props.expires', $signed['expires'])
+            ->assertJsonPath('props.signature', $signed['signature']);
 
         $this->assertFalse($device->fresh()->isRevoked());
 

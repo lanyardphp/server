@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
-use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -34,7 +33,7 @@ class RegistrationTest extends TestCase
 
     public function test_registration_screen_can_be_rendered()
     {
-        $response = $this->get(route('register'));
+        $response = $this->getJson(route('register'));
 
         $response->assertOk();
     }
@@ -65,9 +64,8 @@ class RegistrationTest extends TestCase
 
         $this->register('test@example.com');
 
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page
-            ->component('auth/login')
-            ->where('status', __('keyring::status.registration-received')));
+        $this->assertKeyringPage($this->getJson(route('login')), 'login')
+            ->assertJsonPath('props.status', __('keyring::status.registration-received'));
     }
 
     public function test_an_address_that_has_an_account_gets_the_same_answer_and_an_email()
@@ -113,14 +111,18 @@ class RegistrationTest extends TestCase
         $this->register('test@example.com');
         $user = User::query()->sole();
 
-        $this->get($this->verificationLink($user))
-            ->assertRedirect(route('login'))
-            ->assertSessionHas('status', 'sign-in-to-verify');
+        $link = $this->getJson($this->verificationLink($user))
+            ->assertUnauthorized()
+            ->assertJsonPath('page', 'login')
+            ->assertJsonPath('status', 'sign-in-to-verify');
 
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
 
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page
-            ->where('status', __('keyring::status.sign-in-to-verify')));
+        // The app leaves a page an emailed link opened with a full page load,
+        // so the status the answer carries is flashed for the login page too.
+        $link->assertJsonPath('message', __('keyring::status.sign-in-to-verify'));
+        $this->assertKeyringPage($this->getJson(route('login')), 'login')
+            ->assertJsonPath('props.status', __('keyring::status.sign-in-to-verify'));
 
         $this->post(route('login.store'), ['email' => 'test@example.com', 'password' => 'a-long-new-passphrase'])
             ->assertSessionHasNoErrors();
@@ -141,7 +143,7 @@ class RegistrationTest extends TestCase
         $this->register('test@example.com');
         $user = User::query()->sole();
 
-        $this->get($this->verificationLink($user));
+        $this->getJson($this->verificationLink($user));
         $this->post(route('login.store'), ['email' => 'test@example.com', 'password' => 'a-long-new-passphrase']);
 
         $this->get(route('dashboard'))

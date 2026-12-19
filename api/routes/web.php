@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\DemoLocationController;
 use App\Http\Controllers\DemoStateController;
 use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\YourAgentsController;
@@ -14,9 +13,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::get('agents', YourAgentsController::class)->name('agents');
 });
-
-// The login page's "Pretend to be in" picker, with KEYRING_LOCATOR=demo.
-Route::post('demo-location', DemoLocationController::class)->name('demo-location');
 
 // While developing, see every email the app sends in the browser, with
 // sample content: /emails is a gallery of them, /emails/new_device shows one

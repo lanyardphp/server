@@ -172,12 +172,10 @@ class SecurityTest extends TestCase
             ->get(route('security.edit'))
             ->assertRedirect(route('keyring.confirm.challenge'));
 
-        $this->get(route('keyring.confirm.challenge'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('auth/challenge')
-                ->where('purpose', 'confirm')
-                ->where('factor', 'security-key')
-                ->where('authenticator.name', 'YubiKey'));
+        $this->assertKeyringPage($this->getJson(route('keyring.confirm.challenge')), 'confirm')
+            ->assertJsonPath('props.purpose', 'confirm')
+            ->assertJsonPath('props.factor', 'security-key')
+            ->assertJsonPath('props.authenticator.name', 'YubiKey');
 
         $this->postJson(route('keyring.authenticators.store', 'totp'))->assertStatus(423);
         $this->deleteJson(route('keyring.authenticators.destroy', $totp))->assertStatus(423);

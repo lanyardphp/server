@@ -70,7 +70,7 @@ export default function Devices({ devices }: { devices: DeviceRow[] }) {
                                 size="lg"
                                 onClick={() =>
                                     router.delete(
-                                        `/user/devices/${device.id}`,
+                                        `/api/user/devices/${device.id}`,
                                         { preserveScroll: true },
                                     )
                                 }

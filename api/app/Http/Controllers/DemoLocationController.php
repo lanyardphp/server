@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\DemoLocator;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 class DemoLocationController extends Controller
@@ -15,7 +15,7 @@ class DemoLocationController extends Controller
      * NewCountry and ImpossibleTravel signals. Only there with
      * KEYRING_LOCATOR=demo.
      */
-    public function __invoke(Request $request): RedirectResponse
+    public function __invoke(Request $request): Response
     {
         abort_unless(DemoLocator::enabled(), 404);
 
@@ -23,6 +23,6 @@ class DemoLocationController extends Controller
             'place' => ['required', 'string', Rule::in(array_keys(DemoLocator::PLACES))],
         ])['place'];
 
-        return back()->withCookie(cookie(DemoLocator::COOKIE, $place, 60 * 24 * 30));
+        return response()->noContent()->withCookie(cookie(DemoLocator::COOKIE, $place, 60 * 24 * 30));
     }
 }

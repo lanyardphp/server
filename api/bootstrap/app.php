@@ -34,6 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['admin' => AdminConsole::class]);
 
+        // The Nuxt app's login page, not Keyring's route under /api.
+        $middleware->redirectGuestsTo('/login');
+
         // Lanyard puts its refusal of cookieless cross-site requests in
         // front of this group itself (lanyard.cross_site_refusal).
         $middleware->web(append: [
@@ -46,7 +49,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // The directory's bearer API always answers JSON. Keyring's routes,
+        // also under /api, answer as the request asks, as Keyring's own
+        // answers do: a page's form gets its errors back on the page.
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+            fn (Request $request) => $request->is('api/directory/*') || $request->expectsJson(),
         );
     })->create();

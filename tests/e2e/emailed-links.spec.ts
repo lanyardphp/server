@@ -36,7 +36,7 @@ test('confirms an email change from the pages its links open, then undoes it', a
     // The second factor is new, so both addresses were sent a link to
     // confirm with: the new one first, then the current one.
     const confirm = await emailedLinks(
-        /http:\/\/localhost:\d+\/email-changes\/\w+\/confirm\/\w+/,
+        /http:\/\/localhost:\d+\/api\/email-changes\/\w+\/confirm\/\w+/,
         mail,
         2,
     );
@@ -58,7 +58,7 @@ test('confirms an email change from the pages its links open, then undoes it', a
 
         // The token went in the body, not in the address.
         expect(new URL(posted.url()).pathname).toMatch(
-            /^\/email-changes\/\w+\/confirm$/,
+            /^\/api\/email-changes\/\w+\/confirm$/,
         );
         expect(posted.postDataJSON()).toEqual({
             token: link.split('/').pop(),
@@ -81,7 +81,7 @@ test('confirms an email change from the pages its links open, then undoes it', a
     const inbox = await (await browser.newContext()).newPage();
     await inbox.goto(
         await emailedLink(
-            /http:\/\/localhost:\d+\/email-changes\/\w+\/revert\/\w+/,
+            /http:\/\/localhost:\d+\/api\/email-changes\/\w+\/revert\/\w+/,
             mail,
         ),
     );
@@ -111,7 +111,7 @@ test('signs a device out from the "this wasn\'t me" link in the new sign-in emai
     await expectAskedForSecondFactor(page);
 
     const link = await emailedLink(
-        /http:\/\/localhost:\d+\/devices\/\w+\/report\?[^\s"<]+/,
+        /http:\/\/localhost:\d+\/api\/devices\/\w+\/report\?[^\s"<]+/,
         mail,
     );
 
@@ -145,4 +145,21 @@ test('signs a device out from the "this wasn\'t me" link in the new sign-in emai
 
     await page.goto('/settings/security');
     await expect(page).toHaveURL(/\/login$/);
+});
+
+/**
+ * The page an emailed link opens holds the link's token in its address, so
+ * its document tells the browser to send no Referer with anything it loads;
+ * every other page keeps the default.
+ */
+test('the reset page sends no Referer, other pages only to this site', async ({
+    page,
+}) => {
+    const reset = await page.goto(
+        '/reset-password/a-token?email=someone%40keyring.test',
+    );
+    expect(reset?.headers()['referrer-policy']).toBe('no-referrer');
+
+    const login = await page.goto('/login');
+    expect(login?.headers()['referrer-policy']).toBe('same-origin');
 });

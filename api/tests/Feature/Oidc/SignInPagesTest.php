@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Oidc;
 
-use Inertia\Testing\AssertableInertia as Assert;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Models\Client;
 
@@ -17,11 +16,11 @@ class SignInPagesTest extends OidcTestCase
 {
     public function test_signing_in_for_an_app_names_it_on_both_steps()
     {
-        $this->get($this->authorizeUrl())->assertRedirect(route('login'));
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page->component('auth/login')->where('app', 'App A'));
+        $this->get($this->authorizeUrl())->assertRedirect('/login');
+        $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.app', 'App A');
 
         $this->post(route('login'), ['email' => 'alice@example.test', 'password' => 'password'])->assertRedirect(route('keyring.login.challenge'));
-        $this->get(route('keyring.login.challenge'))->assertInertia(fn (Assert $page) => $page->component('auth/challenge')->where('purpose', 'login')->where('app', 'App A'));
+        $this->assertKeyringPage($this->getJson(route('keyring.login.challenge')), 'challenge')->assertJsonPath('props.purpose', 'login')->assertJsonPath('props.app', 'App A');
     }
 
     /**
@@ -30,7 +29,7 @@ class SignInPagesTest extends OidcTestCase
      */
     public function test_the_nuxt_app_gets_both_steps_in_keyrings_shape_with_the_app_and_the_hint()
     {
-        $this->get($this->authorizeUrl(['login_hint' => 'alice@example.test']))->assertRedirect(route('login'));
+        $this->get($this->authorizeUrl(['login_hint' => 'alice@example.test']))->assertRedirect('/login');
         $this->getJson(route('login'))->assertOk()
             ->assertJsonPath('page', 'login')
             ->assertJsonPath('props.canResetPassword', true)
@@ -47,8 +46,8 @@ class SignInPagesTest extends OidcTestCase
 
     public function test_signing_in_from_anywhere_else_names_no_app()
     {
-        $this->get('/dashboard')->assertRedirect(route('login'));
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page->component('auth/login')->where('app', null));
+        $this->get('/dashboard')->assertRedirect('/login');
+        $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.app', null);
     }
 
     public function test_an_agent_known_by_its_metadata_document_is_named_by_its_host()
@@ -65,8 +64,8 @@ class SignInPagesTest extends OidcTestCase
         ]);
         $intended = route('lanyard.authorize').'?'.http_build_query(['client_id' => $agent->id]);
 
-        $this->withSession(['url.intended' => $intended])->get(route('login'))
-            ->assertInertia(fn (Assert $page) => $page->where('app', 'agent.example'));
+        $this->assertKeyringPage($this->withSession(['url.intended' => $intended])->getJson(route('login')), 'login')
+            ->assertJsonPath('props.app', 'agent.example');
     }
 
     public function test_a_recent_check_for_an_app_names_it()
@@ -75,7 +74,7 @@ class SignInPagesTest extends OidcTestCase
             ->get($this->authorizeUrl(['max_age' => '60']))
             ->assertRedirect(route('keyring.confirm.challenge'));
 
-        $this->get(route('keyring.confirm.challenge'))->assertInertia(fn (Assert $page) => $page->component('auth/challenge')->where('purpose', 'confirm')->where('app', 'App A'));
+        $this->assertKeyringPage($this->getJson(route('keyring.confirm.challenge')), 'confirm')->assertJsonPath('props.purpose', 'confirm')->assertJsonPath('props.app', 'App A');
     }
 
     public function test_the_nuxt_app_gets_the_recent_check_in_keyrings_shape_with_the_app()
@@ -94,6 +93,6 @@ class SignInPagesTest extends OidcTestCase
     {
         $this->signedIn()->freshAt(now()->subHour())->get(route('security.edit'))->assertRedirect(route('keyring.confirm.challenge'));
 
-        $this->get(route('keyring.confirm.challenge'))->assertInertia(fn (Assert $page) => $page->component('auth/challenge')->where('purpose', 'confirm')->where('app', null));
+        $this->assertKeyringPage($this->getJson(route('keyring.confirm.challenge')), 'confirm')->assertJsonPath('props.purpose', 'confirm')->assertJsonPath('props.app', null);
     }
 }
