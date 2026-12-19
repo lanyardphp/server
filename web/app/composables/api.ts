@@ -128,9 +128,11 @@ export async function go(to: Destination): Promise<void> {
             ? to.answer.message
             : null;
 
+    // A status is for the page it sends the browser to: one a page that was
+    // left at once never showed goes with it.
     if (to.status === 'email-verified' && message !== null) {
         useToast().add({ title: message });
-    } else if (message !== null) {
+    } else {
         flashedStatus().value = message;
         flashedStatusSlug().value = to.status;
     }

@@ -306,6 +306,29 @@ describe('a session that has just ended', () => {
     });
 });
 
+describe('a status', () => {
+    test('is only for the page it sends the browser to: one sent on at once loses it', async () => {
+        await useRouter().push('/dashboard');
+        await go({
+            page: null,
+            redirect: '/settings/security',
+            status: 'enroll-first',
+            httpStatus: 403,
+            answer: { message: 'Set up another way to sign in first.' },
+        });
+        // The security page's own data: the address isn't verified yet.
+        await go({
+            page: null,
+            redirect: '/email/verify',
+            status: null,
+            httpStatus: 403,
+            answer: { message: 'Your email address is not verified.' },
+        });
+
+        expect(await takeStatus()).toBeNull();
+    });
+});
+
 describe('someone sent to add a second factor', () => {
     const enrollFirst = {
         page: null,
