@@ -8,9 +8,11 @@ import type { SignedInUser } from '~/types/api';
  */
 const { user } = defineProps<{ user: SignedInUser }>();
 
-// Both items leave the page, and the next one says what's focused. The menu
-// gives focus back to its button only once it has gone, which can be after
-// that page has drawn, so it doesn't when an item was chosen.
+// An item that leaves the page leaves focus to the next one. The menu gives
+// focus back to its button only once it has gone, which can be after that page
+// has drawn, so it doesn't then; Settings on Settings goes nowhere.
+const settings = '/settings/profile';
+const router = useRouter();
 let leaving = false;
 
 function leave() {
@@ -38,8 +40,12 @@ const items = computed<DropdownMenuItem[][]>(() => [
         {
             label: 'Settings',
             icon: 'i-lucide-settings',
-            to: '/settings/profile',
-            onSelect: leave,
+            to: settings,
+            onSelect: () => {
+                if (router.currentRoute.value.path !== settings) {
+                    leave();
+                }
+            },
         },
     ],
     [

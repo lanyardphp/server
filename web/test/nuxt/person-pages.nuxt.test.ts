@@ -1170,6 +1170,41 @@ describe('a person’s own pages', () => {
 
         app.unmount();
     });
+
+    test('give focus back to the person menu’s button when Settings is chosen on Settings', async () => {
+        answering({
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+        const app = await mountSuspended(App, {
+            route: '/settings/profile',
+            attachTo: document.body,
+        });
+        await flushPromises();
+        const menuButton = document.querySelector<HTMLButtonElement>(
+            'header button[aria-haspopup=menu]',
+        )!;
+        vi.useFakeTimers();
+
+        menuButton.focus();
+        menuButton.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+        );
+        await flushPromises();
+        [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+            .find((item) => item.textContent?.trim() === 'Settings')!
+            .click();
+        await flushPromises();
+        vi.runAllTimers();
+        await flushPromises();
+
+        expect(useRouter().currentRoute.value.path).toBe('/settings/profile');
+        expect(document.activeElement).toBe(menuButton);
+
+        app.unmount();
+    });
 });
 
 describe('the start page', () => {
