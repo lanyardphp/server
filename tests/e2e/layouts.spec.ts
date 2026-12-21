@@ -189,3 +189,57 @@ test('in dark mode the code boxes on the two-factor challenge keep their outline
     await expect(box).toHaveCSS('border-top-width', '1px');
     await expect(box).toHaveCSS('border-top-color', 'rgb(98, 104, 117)');
 });
+
+test('a person’s page whose data fails says so under its header, never left blank', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    await page.route('**/api/dashboard', (route) =>
+        route.fulfill({
+            status: 503,
+            json: { message: 'Service Unavailable' },
+        }),
+    );
+
+    await page.reload();
+
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Something went wrong' }),
+    ).toBeVisible();
+    await expect(page.getByText('Try again in a moment.')).toBeVisible();
+    await expect(
+        page.getByRole('navigation', { name: 'Account' }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('the sign-in page stays put while /api/session fails, taking the failure for no one signed in', async ({
+    page,
+}) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+
+        if (path.startsWith('/api/')) {
+            asked.push(`${request.method()} ${path}`);
+        }
+    });
+    await page.route('**/api/session', (route) =>
+        route.fulfill({
+            status: 503,
+            json: { message: 'Service Unavailable' },
+        }),
+    );
+
+    await page.goto('/login');
+
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByText('Service Unavailable')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/login$/);
+    expect(asked.filter((request) => request === 'GET /api/session')).toEqual([
+        'GET /api/session',
+        'GET /api/session',
+    ]);
+    expect(asked).not.toContain('GET /api/dashboard');
+});

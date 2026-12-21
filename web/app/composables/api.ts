@@ -39,10 +39,6 @@ export async function call<T extends Record<string, any> = Record<string, any>>(
     url: string,
     body?: unknown,
 ): Promise<Answer<T>> {
-    if (method !== 'GET') {
-        prefetched.clear();
-    }
-
     const answer = (await ((method === 'GET' && takePrefetched(url)) ||
         request(method, url, body))) as Answer<T>;
     const to = leavingFor(answer);
@@ -161,6 +157,8 @@ export async function follow(
         {
             origin: location.origin,
             isAppPage: (path) => router.resolve(path).name !== 'not-found',
+            isEmailedLinkPage: (path) =>
+                router.resolve(path).meta.emailedLink === true,
             onEmailedLinkPage:
                 router.currentRoute.value.meta.emailedLink === true,
         },
@@ -277,12 +275,15 @@ export async function takeStatus({ except = [] as string[] } = {}): Promise<
 
 /**
  * One of Keyring's pages: its props, or the message of an answer that
- * refused it (a link that expired, say), or neither once call() has taken
- * the browser where the answer sent it.
+ * refused it (too many attempts, say), or neither once call() has taken
+ * the browser where the answer sent it. On a page an emailed link opens, a
+ * 404 or 403 says the link is gone: what it was for no longer exists (a 404,
+ * whose message names the model Laravel looked for), or its signature
+ * doesn't hold (a 403).
  */
 export type KeyringPage<P> =
-    | { props: P; refused: null }
-    | { props: null; refused: string | null };
+    | { props: P; refused: null; linkGone: false }
+    | { props: null; refused: string | null; linkGone: boolean };
 
 /** Where Laravel sends someone signed in who opens a page for guests. */
 const SIGNED_IN_HOME = '/dashboard';
@@ -300,38 +301,66 @@ export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
     if (forGuests && (await useSession()).user !== null) {
         await follow(SIGNED_IN_HOME);
 
-        return { props: null, refused: null };
+        return { props: null, refused: null, linkGone: false };
     }
 
     const answer = await call<{ props?: P }>('GET', pageDataUrl());
 
     if (answer.ok && answer.data.props !== undefined) {
-        return { props: answer.data.props, refused: null };
+        return { props: answer.data.props, refused: null, linkGone: false };
     }
 
-    return { props: null, refused: answer.to === null ? answer.message : null };
+    if (answer.to !== null) {
+        return { props: null, refused: null, linkGone: false };
+    }
+
+    const status = answer.error?.status;
+
+    if (
+        useRouter().currentRoute.value.meta.emailedLink === true &&
+        (status === 403 || status === 404)
+    ) {
+        return { props: null, refused: null, linkGone: true };
+    }
+
+    return { props: null, refused: answer.message, linkGone: false };
 }
 
 /**
  * The data of the app's own page the browser is on, from the same path
  * under /api, and a way to ask for it again after a change. It's null
  * once call() has taken the browser where a refusal sent it (a guest to
- * sign in, someone held to the security page).
+ * sign in, someone held to the security page), or while the page shows a
+ * failure nothing sent the browser on from, whose status is `refused`
+ * (a 5xx, say). Once the browser has left the page, asking again does
+ * nothing: a refusal would send it on from where it is now, a guest's
+ * noting the sign-in page as the one to come back to.
  */
 export async function usePageData<
     P extends Record<string, any> = Record<string, never>,
 >() {
+    const router = useRouter();
+    const { path } = router.currentRoute.value;
     const url = pageDataUrl();
     const data = ref<P | null>(null) as Ref<P | null>;
+    const refused = ref<number | null>(null);
 
     async function reload(): Promise<void> {
+        if (router.currentRoute.value.path !== path) {
+            return;
+        }
+
         const answer = await call<P>('GET', url);
         data.value = answer.ok ? answer.data : null;
+        refused.value =
+            answer.ok || leavingFor(answer) !== null
+                ? null
+                : (answer.error?.status ?? null);
     }
 
     await reload();
 
-    return { data, reload };
+    return { data, reload, refused };
 }
 
 /** Where Lanyard reads and answers its pages the app shows (lanyard.interactions.*, under routes.prefix). */
@@ -418,7 +447,8 @@ export async function signOut(): Promise<void> {
 /**
  * Starts loading the data of the app's page at `path` from /api, for the
  * next call() to it within 30 seconds to take. Any change made meanwhile
- * (a call() that isn't a GET) drops what was prefetched.
+ * (any request that isn't a GET, Keyring's forms too) drops what was
+ * prefetched.
  */
 export function prefetch(path: string): void {
     const url = `/api${path}`;
@@ -479,14 +509,20 @@ export function prefetchOnHover(path: string) {
 }
 
 /**
- * The fetch() Keyring's json() sends with. A 419 (the session ran out
- * under the page, taking its CSRF token) is sent once more, after
- * /api/session has set a new XSRF-TOKEN cookie, with that token.
+ * The fetch() Keyring's json() sends with, so every request: call()'s and
+ * those of Keyring's forms. A change drops what was prefetched. A 419 (the
+ * session ran out under the page, taking its CSRF token) is sent once
+ * more, after /api/session has set a new XSRF-TOKEN cookie, with that
+ * token.
  */
 export async function fetchRenewingCsrf(
     url: string,
     init: Omit<RequestInit, 'headers'> & { headers: Record<string, string> },
 ): Promise<Response> {
+    if (init.method !== 'GET') {
+        prefetched.clear();
+    }
+
     const response = await fetch(url, init);
 
     if (response.status !== 419) {

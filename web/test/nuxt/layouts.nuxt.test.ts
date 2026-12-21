@@ -6,6 +6,7 @@ import {
     AuthLayout,
     PersonLayout,
     SettingsLayout,
+    TenantMark,
 } from '#components';
 import { until } from '~/utils/time';
 import { mountInApp } from './in-app';
@@ -221,6 +222,21 @@ test('below md the admin nav opens as a sheet from “Toggle sidebar”, which a
     await flushPromises();
 
     expect(toggle.attributes('aria-expanded')).toBe('false');
+
+    page.unmount();
+});
+
+test('the tenant’s initial stays a square tile when a long name has to wrap beside it', async () => {
+    const page = await mountInApp(() =>
+        h(TenantMark, { name: 'Gemeente Westerkwartier Medewerkersportaal' }),
+    );
+
+    const tile = page.get('span[aria-hidden="true"]');
+
+    expect(tile.text()).toBe('G');
+    expect(tile.classes()).toEqual(
+        expect.arrayContaining(['size-8', 'shrink-0']),
+    );
 
     page.unmount();
 });
