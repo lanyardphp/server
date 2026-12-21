@@ -60,6 +60,37 @@ test('keeps the last second factor while the password is too short alone', async
     await expect(dialog).toBeVisible();
 });
 
+test('shows each new recovery code on one line on a phone', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    await page.setViewportSize({ width: 375, height: 740 });
+
+    await page.goto('/settings/security');
+    await methods(page)
+        .getByRole('listitem')
+        .filter({ hasText: 'Recovery codes' })
+        .getByRole('button', { name: 'Manage' })
+        .click();
+    await page.getByRole('menuitem', { name: 'Make new codes' }).click();
+
+    const codes = page
+        .getByRole('dialog', { name: 'Save your recovery codes' })
+        .getByRole('listitem');
+    await expect(codes).toHaveCount(8);
+    // A code broken over two lines reads as two codes.
+    const lines = await codes.evaluateAll((items) =>
+        items.map((item) =>
+            Math.round(
+                item.getBoundingClientRect().height /
+                    parseFloat(getComputedStyle(item).lineHeight),
+            ),
+        ),
+    );
+    expect(lines).toEqual(Array(8).fill(1));
+});
+
 test('gives focus back to Add when a dialog it opened is closed', async ({
     page,
 }) => {
