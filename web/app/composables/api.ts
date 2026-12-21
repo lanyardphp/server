@@ -39,10 +39,6 @@ export async function call<T extends Record<string, any> = Record<string, any>>(
     url: string,
     body?: unknown,
 ): Promise<Answer<T>> {
-    if (method !== 'GET') {
-        prefetched.clear();
-    }
-
     const answer = (await ((method === 'GET' && takePrefetched(url)) ||
         request(method, url, body))) as Answer<T>;
     const to = leavingFor(answer);
@@ -355,7 +351,8 @@ export async function signOut(): Promise<void> {
 /**
  * Starts loading the data of the app's page at `path` from /api, for the
  * next call() to it within 30 seconds to take. Any change made meanwhile
- * (a call() that isn't a GET) drops what was prefetched.
+ * (any request that isn't a GET, Keyring's forms too) drops what was
+ * prefetched.
  */
 export function prefetch(path: string): void {
     const url = `/api${path}`;
@@ -416,14 +413,20 @@ export function prefetchOnHover(path: string) {
 }
 
 /**
- * The fetch() Keyring's json() sends with. A 419 (the session ran out
- * under the page, taking its CSRF token) is sent once more, after
- * /api/session has set a new XSRF-TOKEN cookie, with that token.
+ * The fetch() Keyring's json() sends with, so every request: call()'s and
+ * those of Keyring's forms. A change drops what was prefetched. A 419 (the
+ * session ran out under the page, taking its CSRF token) is sent once
+ * more, after /api/session has set a new XSRF-TOKEN cookie, with that
+ * token.
  */
 export async function fetchRenewingCsrf(
     url: string,
     init: Omit<RequestInit, 'headers'> & { headers: Record<string, string> },
 ): Promise<Response> {
+    if (init.method !== 'GET') {
+        prefetched.clear();
+    }
+
     const response = await fetch(url, init);
 
     if (response.status !== 419) {

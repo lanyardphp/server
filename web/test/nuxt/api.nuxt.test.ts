@@ -472,6 +472,20 @@ describe('prefetching', () => {
             'GET /api/agents',
         ]);
     });
+
+    test('a change sent with one of Keyring’s forms drops it too', async () => {
+        prefetch('/dashboard');
+        const form = useForm({ password: 'a new password' }, { navigate: go });
+
+        await form.put('/api/user/password');
+        await call('GET', '/api/dashboard');
+
+        expect(sent.map(({ method, url }) => `${method} ${url}`)).toEqual([
+            'GET /api/dashboard',
+            'PUT /api/user/password',
+            'GET /api/dashboard',
+        ]);
+    });
 });
 
 describe('the person header', () => {
