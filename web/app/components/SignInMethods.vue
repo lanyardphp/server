@@ -152,6 +152,13 @@ async function add(factor: string, password?: string) {
     }
 
     busy.value = false;
+    await nextTick();
+
+    // Add is disabled while busy, so a dialog that closed meanwhile (the
+    // password, before a key's ceremony) couldn't give focus back to it.
+    if (document.activeElement === document.body) {
+        addButton.value?.$el.focus();
+    }
 }
 
 /** The browser's ceremony for a passkey or security key, then confirming it. */

@@ -20,8 +20,15 @@ import { NuxtLayout } from '#components';
 import App from '~/app.vue';
 import { mountInApp } from './in-app';
 
-const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
+const { navigateTo, createCredential } = vi.hoisted(() => ({
+    navigateTo: vi.fn(),
+    createCredential: vi.fn(),
+}));
 mockNuxtImport('navigateTo', () => navigateTo);
+vi.mock('@entity/keyring/vue-headless', async (original) => ({
+    ...(await original<typeof import('@entity/keyring/vue-headless')>()),
+    createCredential,
+}));
 
 type Sent = { method: string; url: string; body: unknown };
 
@@ -112,6 +119,7 @@ beforeEach(() => {
     sent = [];
     answering({});
     navigateTo.mockReset();
+    createCredential.mockReset();
     sessionStorage.clear();
     useToast().clear();
     useState('session').value = null;
@@ -840,6 +848,67 @@ describe('the security page', () => {
         await flushPromises();
 
         expect(document.activeElement).toBe(add);
+
+        page.unmount();
+    });
+
+    test('a key’s ceremony begun from the password dialog gives focus back to Add once it ends', async () => {
+        answering({
+            'GET /api/settings/security': [
+                200,
+                { ...security, authenticators: [], hasSecondFactor: false },
+            ],
+            'POST /api/user/authenticators/passkey': [
+                [
+                    422,
+                    {
+                        message: 'Enter your password.',
+                        errors: { password: ['Enter your password.'] },
+                    },
+                ],
+                [
+                    200,
+                    {
+                        enrollment: {
+                            options: { challenge: 'abc', rp: { id: 'test' } },
+                        },
+                    },
+                ],
+            ],
+        });
+        let cancelCeremony = () => {};
+        createCredential.mockReturnValue(
+            new Promise((_, reject) => {
+                cancelCeremony = () =>
+                    reject(new DOMException('Cancelled.', 'NotAllowedError'));
+            }),
+        );
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const add = page
+            .findAll('button')
+            .find((button) => button.text() === 'Add')!.element;
+
+        // The Add menu's Passkey, then the password.
+        await page
+            .findComponent({ name: 'SignInMethods' })
+            .vm.$.setupState.add('passkey');
+        await flushPromises();
+        const password = document.querySelector<HTMLInputElement>(
+            '#password-to-add input[type=password]',
+        )!;
+        password.value = 'the password';
+        password.dispatchEvent(new Event('input'));
+        document
+            .querySelector('#password-to-add')!
+            .dispatchEvent(new Event('submit'));
+        await flushPromises();
+        expect(document.querySelector('[role=dialog]')).toBeNull();
+
+        cancelCeremony();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(add);
+        expect(toasts()).toEqual([]);
 
         page.unmount();
     });
