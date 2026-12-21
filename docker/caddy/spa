@@ -1,0 +1,20 @@
+# The Nuxt app's build, for the site's catch-all handle once root names
+# web/.output/public: the headers its documents need (web/.output/csp.caddy,
+# which the build writes beside it), its assets, and its 200.html for every
+# page it routes itself.
+import ../../web/.output/csp.caddy
+
+# Hashed file names, so a file never changes and browsers keep it for a year.
+# A missing one is a 404, never the app's document.
+handle /_nuxt/* {
+	@exists file
+	header @exists Cache-Control "public, max-age=31536000, immutable"
+	encode zstd gzip
+	file_server
+}
+
+handle {
+	header Cache-Control no-cache
+	try_files {path} {path}/index.html /200.html
+	file_server
+}

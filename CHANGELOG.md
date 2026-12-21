@@ -1,9 +1,11 @@
 # Changelog
 
-Lanyard's identity provider, released as the starter kit (`lanyard/starter-kit`) together with Lanyard's packages, at their version. The packages' changes are in [the monorepo's changelog](https://github.com/lanyardphp/lanyard/blob/main/CHANGELOG.md).
+Lanyard's identity provider, released together with Lanyard's packages, at their version. The packages' changes are in [the monorepo's changelog](https://github.com/lanyardphp/lanyard/blob/main/CHANGELOG.md).
 
 ## Unreleased
 
+- The starter kit (`lanyard/starter-kit`, installed with `composer create-project`) is retired. The Laravel app moved into `api/`, and the variables it reads are listed in `docs/environment.md`.
+- FrankenPHP serves the server with `docker/Caddyfile`: Laravel on the paths `docker/caddy/laravel-paths` lists, the Nuxt app in `web/` on every other, with the build's script hashes in its `Content-Security-Policy`. Files on the local disk are no longer served at `/storage/{path}`.
 - With `BREACHED_PASSWORD_CHECK=true`, the check at sign in asks the `UncompromisedVerifier` bound when someone signs in, so one bound in another provider's `boot()` is used too.
 - Its tests run on PHPUnit 13, and ParaTest is a dev dependency, so `php artisan test --parallel` runs them in parallel.
 - Lanyard's design: a cool ground with ink and paper, one blue for what's verified, current or focused; Geist, Funnel Display for headings and JetBrains Mono, served from the app's own origin; Lanyard's mark and favicon in place of the key. A test holds the colours to WCAG AA contrast in both themes.
@@ -27,6 +29,7 @@ Lanyard's identity provider, released as the starter kit (`lanyard/starter-kit`)
 - Offboarding in the console: on a person's page an access admin over everything, or an owner (only an owner for an admin), offboards them with a reason, after a verification in the last five minutes. They can't sign in from then on (a new migration adds `users.disabled_at`, which the sign-in gate refuses), and Lanyard signs them out everywhere and takes every group, app, consent, admin role and waiting request, each in the audit log by the admin. "Let them sign in again…" gives none of it back. Both show under Activity's Access chip.
 - Signing keys (`/admin/keys`) lists each key in the JWKS with its state, and the apps list's signing key panel links there. An owner rotates them, so the next key signs from then on, and revokes a retired one with a verification from the last 5 minutes; a current or next key that may have leaked is revoked from the shell. Each change names the owner in the audit log.
 - `GET /ready` answers a load balancer with Lanyard's readiness check, outside the `web` group (no session) and not throttled; `/up` stays the liveness check.
+- `GET /up`, the liveness check, answers `{"status":"up"}` as JSON in place of Laravel's health page, which loaded a script and fonts from CDNs on the provider's own origin.
 
 ## 0.1.0 (2026-11-24)
 

@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { appPath } from './env';
 import {
     addVirtualAuthenticator,
     authenticators,
@@ -208,7 +209,7 @@ async function add(page: Page, label: 'Passkey' | 'Security key') {
  * would look the same from the page.
  */
 function reportedErrors(): number {
-    const log = 'storage/logs/laravel.log';
+    const log = `${appPath}/storage/logs/laravel.log`;
 
     return existsSync(log)
         ? (readFileSync(log, 'utf8').match(/^\[[^\]]+\] e2e\.ERROR/gm) ?? [])

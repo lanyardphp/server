@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the monorepo checkout's absolute path (lanyardphp/lanyard, beside this
-# repo as ../lanyard-dev), the one place it's decided: composer.json's path
-# repository names the same folder. Resolved through links (pwd -P), so a
+# repo as ../lanyard-dev), the one place it's decided: api/composer.json's
+# path repository names the same folder. Resolved through links (pwd -P), so a
 # Docker bind mount of it gets the real folder. Callers assign it first
 # (m=$(bin/ci/monorepo-path)), so a missing checkout stops them.
 set -euo pipefail

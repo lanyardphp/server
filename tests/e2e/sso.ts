@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { expect, type Page } from '@playwright/test';
+import { appPath } from './env';
 import { totp } from './helpers';
 
 /**
@@ -24,7 +25,7 @@ function appUrl(file: string): string {
     return url.replace(/^"|"$/g, '').replace(/\/$/, '');
 }
 
-export const IDP = process.env.E2E_IDP_URL ?? appUrl('.env');
+export const IDP = process.env.E2E_IDP_URL ?? appUrl(`${appPath}/.env`);
 export const APP_A = process.env.E2E_APP_A_URL ?? appUrl(`${SP_PATH}/.env`);
 export const APP_B = process.env.E2E_APP_B_URL ?? appUrl(`${SP_PATH}/.env.b`);
 
@@ -150,7 +151,7 @@ export async function answerTotp(page: Page, secret: string): Promise<void> {
 }
 
 /**
- * Run artisan in the IdP (cwd) or the SP (A, or B with --env=b): `php artisan`
+ * Run artisan in the IdP (api/) or the SP (A, or B with --env=b): `php artisan`
  * in the checkout, or the command in E2E_ARTISAN_IDP or E2E_ARTISAN_SP.
  */
 export function artisan(where: 'idp' | 'a' | 'b', ...args: string[]): string {
@@ -159,7 +160,7 @@ export function artisan(where: 'idp' | 'a' | 'b', ...args: string[]): string {
             ? process.env.E2E_ARTISAN_IDP
             : process.env.E2E_ARTISAN_SP) ?? 'php artisan';
     const [program, ...prefix] = command.trim().split(/\s+/);
-    const cwd = where === 'idp' ? process.cwd() : SP_PATH;
+    const cwd = where === 'idp' ? appPath : SP_PATH;
     const extra = where === 'b' ? ['--env=b'] : [];
 
     return execFileSync(program, [...prefix, ...args, ...extra], {

@@ -11,6 +11,7 @@
 # locked".
 set -euo pipefail
 idp=/src/lanyard
+api=$idp/api
 sp=$("$idp/bin/ci/sso-app-path")
 
 cd /ca
@@ -27,13 +28,13 @@ rm ca.key
 
 app_key() { echo "base64:$(head -c 32 /dev/urandom | base64)"; }
 
-cat > "$idp/.env" <<ENV
+cat > "$api/.env" <<ENV
 APP_NAME="Keyring SSO"
 APP_ENV=local
 APP_KEY=$(app_key)
 APP_DEBUG=true
 DB_CONNECTION=sqlite
-DB_URL="sqlite:///$idp/database/database.sqlite?busy_timeout=10000&transaction_mode=IMMEDIATE"
+DB_URL="sqlite:///$api/database/database.sqlite?busy_timeout=10000&transaction_mode=IMMEDIATE"
 SESSION_DRIVER=database
 SESSION_COOKIE=keyring_sso_idp_session
 CACHE_STORE=database
@@ -61,10 +62,17 @@ ENV
 }
 app_env a .env 'App A' local '#2563eb'
 app_env b .env.b 'App B' local '#16a34a'
-touch "$idp/database/database.sqlite" "$sp/database/a.sqlite" "$sp/database/b.sqlite"
+touch "$api/database/database.sqlite" "$sp/database/a.sqlite" "$sp/database/b.sqlite"
 
 composer install --no-interaction --no-progress --working-dir="$sp"
-composer install --no-interaction --no-progress --working-dir="$idp"
+composer install --no-interaction --no-progress --working-dir="$api"
+# The root's packages for Playwright, the app's and the Nuxt app's for their
+# builds.
 cd "$idp"
+npm ci --no-audit --no-fund
+cd "$api"
+npm ci --no-audit --no-fund
+npm run build
+cd "$idp/web"
 npm ci --no-audit --no-fund
 npm run build

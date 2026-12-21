@@ -9,7 +9,7 @@
 # is printed whole once the last one is done.
 #
 # Lint and the frontend check run first, side by side. The frontend check never
-# runs beside the PHP suite: its build empties public/build, and the pages
+# runs beside the PHP suite: its build empties api/public/build, and the pages
 # read the build's fonts (@fonts) even with Vite faked.
 #
 # The browser suites (e2e, the server's own) then run one after another, and

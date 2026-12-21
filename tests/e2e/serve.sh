@@ -4,11 +4,13 @@
 # tests read the links it carries. Registration is open to anyone, which is
 # what registration.spec.ts covers (the IdP's default, by invitation, is
 # tests/Feature/Auth/InviteOnlyRegistrationTest.php's). The shell's CSP is
-# enforced, as a host that turned it on serves it. Builds the assets,
-# starts the database from scratch, then serves the app with PHP's own
-# server, or with Octane when E2E_SERVER=octane. Playwright runs this.
+# enforced, as a host that turned it on serves it. Builds both apps, starts
+# the database from scratch, then serves them as production does: FrankenPHP
+# on docker/Caddyfile, Laravel on the paths docker/caddy/laravel-paths lists
+# and the Nuxt app's build on every other, or Laravel in Octane's workers
+# (docker/Caddyfile.worker) when E2E_SERVER=octane. Playwright runs this.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../api"
 
 export APP_ENV=e2e
 database="$PWD/database/e2e.sqlite"
@@ -45,18 +47,46 @@ rm -f "$database" public/hot
 touch "$database"
 php artisan migrate --seed --force --no-interaction >/dev/null
 npm run build >/dev/null
+npm run build --prefix ../web >/dev/null
+
+# FrankenPHP's own build of version 1.14.0 for this machine, fetched once into
+# ./frankenphp (gitignored), where Octane looks for it too, and checked against
+# the release's SHA-256 on every start.
+version=1.14.0
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) build=mac-arm64 sha256=5b923d602e18dbed8a005bfa333172c09c92d4885dc677d92d3b7b359c269757 ;;
+    Linux-x86_64) build=linux-x86_64 sha256=855bd13bfa08b73ca04179b63d0a1523271a6bf9b008c67b4aa76a99ae10d9a5 ;;
+    Linux-aarch64) build=linux-aarch64 sha256=441a275b06403d9327951d18ff0c7683240f671fd72f91819dd4da11d8e02d4c ;;
+    *)
+        echo "FrankenPHP $version has no build for $(uname -sm)." >&2
+        exit 1
+        ;;
+esac
+sha256_of() { php -r 'echo @hash_file("sha256", $argv[1]);' "$1"; }
+if [[ "$(sha256_of frankenphp)" != "$sha256" ]]; then
+    curl -fsSL -o frankenphp.download "https://github.com/php/frankenphp/releases/download/v$version/frankenphp-$build"
+    if [[ "$(sha256_of frankenphp.download)" != "$sha256" ]]; then
+        rm -f frankenphp.download
+        echo "The FrankenPHP $version download doesn't match its SHA-256. Stopping." >&2
+        exit 1
+    fi
+    chmod +x frankenphp.download
+    mv frankenphp.download frankenphp
+fi
+
+export SERVER_NAME="http://localhost:$PORT" LANYARD_ROOT="$(cd .. && pwd)"
 
 # One Octane worker unless told otherwise, so every request runs in the same
 # long-lived app: the strictest test for state leaking from one person's
 # request to the next. E2E_OCTANE_WORKERS runs several at once, and
-# E2E_OCTANE_MAX_REQUESTS replaces each after that many requests.
+# E2E_OCTANE_MAX_REQUESTS replaces each after that many requests. This
+# folder goes first on PATH, so Octane finds the binary above.
 if [[ "${E2E_SERVER:-php}" == octane ]]; then
-    exec php artisan octane:frankenphp --host=localhost --port="$PORT" \
+    PATH="$PWD:$PATH" exec php artisan octane:frankenphp --caddyfile=../docker/Caddyfile.worker \
+        --host=localhost --port="$PORT" \
         --workers="${E2E_OCTANE_WORKERS:-1}" --max-requests="${E2E_OCTANE_MAX_REQUESTS:-1000}"
 fi
 
-# PHP's own server; Laravel's router script finds index.php in the working
-# directory.
-export PHP_CLI_SERVER_WORKERS=4
-cd public
-exec php -S "localhost:$PORT" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+# No admin endpoint: nothing here reloads the config.
+export CADDY_GLOBAL_OPTIONS='admin off'
+exec ./frankenphp run --config ../docker/Caddyfile

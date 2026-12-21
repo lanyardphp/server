@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
-import { baseURL, env, server } from './env';
+import { appPath, baseURL, env, server } from './env';
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -29,6 +29,7 @@ function recoveryCode(): string {
 /** Run PHP in the test app, as `php artisan tinker` would, and read what it prints. */
 function php(code: string): string {
     return execFileSync('php', ['artisan', 'tinker', '--execute', code], {
+        cwd: appPath,
         env: { ...process.env, ...env },
         encoding: 'utf8',
     });
@@ -37,6 +38,7 @@ function php(code: string): string {
 /** A link that lets this address alone make an account, as `php artisan invite` prints it. */
 export function invitationLink(email: string): string {
     const printed = execFileSync('php', ['artisan', 'invite', email], {
+        cwd: appPath,
         env: { ...process.env, ...env },
         encoding: 'utf8',
     });
@@ -89,7 +91,7 @@ export function requirePasswordChange(user: TestUser): void {
     );
 }
 
-const LOG = 'storage/logs/laravel.log';
+const LOG = `${appPath}/storage/logs/laravel.log`;
 
 /**
  * Where the app's log ends now. The test app "sends" its mail by writing it
@@ -172,12 +174,13 @@ export async function expectEmailed(
  */
 export function forgetRateLimits(): void {
     execFileSync('php', ['artisan', 'cache:clear'], {
+        cwd: appPath,
         env: { ...process.env, ...env },
         stdio: 'ignore',
     });
 }
 
-const ENV_FILE = '.env.e2e';
+const ENV_FILE = `${appPath}/.env.e2e`;
 const SETTINGS = '# Set by a test, until it calls configureApp() again:';
 
 /**
@@ -206,7 +209,7 @@ export async function configureApp(
         execFileSync(
             'php',
             ['artisan', 'octane:reload', '--server=frankenphp'],
-            { env: { ...process.env, ...env }, stdio: 'ignore' },
+            { cwd: appPath, env: { ...process.env, ...env }, stdio: 'ignore' },
         );
     }
 

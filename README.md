@@ -2,7 +2,7 @@
 
 Lanyard's standalone identity provider: a Laravel app (React and Inertia) whose sign-in is [Keyring](https://github.com/entity/keyring) (passwords, passkeys, security keys, two-factor, risk signals), with Lanyard's provider (`lanyard/lanyard`, `lanyard/keyring`) and directory (`lanyard/directory`) installed, and an admin console for apps, people, groups, access, activity and signing keys. Apps sign in to it with any OpenID client, or with `lanyard/connect`.
 
-Lanyard's packages, their docs and the test relying party live in the monorepo, [`lanyardphp/lanyard`](https://github.com/lanyardphp/lanyard). This repository is the app the starter kit (`lanyard/starter-kit`) is built from; [its README](bin/release/starter-kit.d/README.md) has the first run as a stranger gets it.
+Lanyard's packages, their docs and the test relying party live in the monorepo, [`lanyardphp/lanyard`](https://github.com/lanyardphp/lanyard). This repository is the server: the Laravel app in `api/` and the Nuxt app in `web/` that takes over its pages, with the browser suites, the conformance runs and the CI scripts around it. [`docs/environment.md`](docs/environment.md) lists the variables it reads.
 
 Lanyard is before 1.0: a minor version may break things.
 
@@ -10,22 +10,24 @@ Lanyard is before 1.0: a minor version may break things.
 
 PHP 8.5 or 8.6, Composer, Node and Docker (the databases, the SSO suite and the conformance suite run in containers, on ports Docker picks).
 
-The packages come from a checkout of the monorepo beside this one, at `../lanyard-dev`, through a Composer path repository (`composer.json`; `bin/ci/monorepo-path` finds it):
+The packages come from a checkout of the monorepo beside this one, at `../lanyard-dev`, through a Composer path repository (`api/composer.json`; `bin/ci/monorepo-path` finds it):
 
 ```bash
 gh repo clone lanyardphp/lanyard ../lanyard-dev   # or, with a clone elsewhere: ln -s <your clone> ../lanyard-dev
-composer install && npm ci && npm run build
+npm ci                       # the browser suites' tools
+(cd api && composer install && npm ci && npm run build)
+(cd web && npm ci && npm run build)
 (cd ../lanyard-dev/tests/relying-party && composer install)
-bin/ci/lint                  # the keyring page's tests and the kit README's env table, then Pint, PHPStan and composer-require-checker
+bin/ci/lint                  # the keyring page's tests and the env table in docs/environment.md, then Pint, PHPStan and composer-require-checker
 bin/ci/php-tests sqlite      # this app's suite (or pgsql, mysql)
 bin/ci/all                   # everything CI runs
 ```
 
-A change to the packages is a pull request on the monorepo. When one changes a package's `composer.json` requirements, run `composer update 'lanyard/*'` here and commit the lock with the app change that goes with it; `.github/monorepo-ref` names the monorepo branch CI checks out beside this repo.
+A change to the packages is a pull request on the monorepo. When one changes a package's `composer.json` requirements, run `composer update 'lanyard/*'` in `api/` and commit the lock with the app change that goes with it; `.github/monorepo-ref` names the monorepo branch CI checks out beside this repo.
 
 ### The SSO demo
 
-Valet serves this app as `lanyard.test`, and the relying party in the monorepo (`../lanyard-dev/tests/relying-party`, one codebase) as app A and app B, without sudo:
+Valet serves this app as `lanyard.test`, and the relying party in the monorepo (`../lanyard-dev/tests/relying-party`, one codebase) as app A and app B, without sudo. For `lanyard.test` it uses `LocalValetDriver.php`, which splits the paths as `docker/Caddyfile` does: Laravel on the ones `docker/caddy/laravel-paths` lists, the Nuxt app's build (`npm run build` in `web/`) on every other.
 
 ```bash
 ln -s "$PWD" ~/.config/valet/Sites/lanyard
@@ -38,7 +40,7 @@ The relying party's README sets up its `.env` and `.env.b`. `bin/sso-demo` then 
 
 ### Accounts
 
-Seeded by `database/seeders/DatabaseSeeder.php`, and shown on the welcome page, only with `APP_ENV` `local`, `testing` or `e2e`: anywhere else seeding refuses to run, since anyone who read this could sign in with them.
+Seeded by `api/database/seeders/DatabaseSeeder.php`, and shown on the welcome page, only with `APP_ENV` `local`, `testing` or `e2e`: anywhere else seeding refuses to run, since anyone who read this could sign in with them.
 
 | Account                                          | Password   | Authenticator app secret                                         |
 | ------------------------------------------------ | ---------- | ---------------------------------------------------------------- |

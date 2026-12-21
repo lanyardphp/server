@@ -1,0 +1,26 @@
+/.phpunit.cache
+/bootstrap/ssr
+/node_modules
+/public/build
+/public/fonts-manifest.dev.json
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/storage/phpstan
+/resources/js/actions
+/resources/js/routes
+/resources/js/wayfinder
+/vendor
+.phpactor.json
+.phpunit.result.cache
+Homestead.json
+Homestead.yaml
+/auth.json
+
+**/caddy
+frankenphp
+frankenphp-worker.php
+
+# Maizzle writes its IDE type definitions here.
+/.maizzle

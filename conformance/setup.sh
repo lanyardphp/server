@@ -16,7 +16,7 @@
 # Usage: CONFORMANCE_CA_BUNDLE=/path/to/bundle.pem conformance/setup.sh
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-cd "${CONFORMANCE_APP:-$repo}"
+cd "${CONFORMANCE_APP:-$repo/api}"
 
 if [[ "$(php artisan tinker --execute 'echo app()->environment();')" == production ]]; then
     echo "Refusing to register the conformance suite's clients in production." >&2

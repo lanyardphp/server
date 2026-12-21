@@ -6,18 +6,24 @@
 # a conformance baseline. The tests are this repo's and the monorepo's (its
 # packages' and the Breeze app's), the baselines both repos' conformance/. A
 # miss prints the name. It lives here because eight of its tests are this
-# repo's (tests/Feature/Oidc).
+# repo's (api/tests/Feature/Oidc).
 #
-# Then the env table of the kit's README (bin/release/starter-kit.d/README.md,
-# the first column of the table under its "Environment variables" heading):
-# every variable config/ reads and laravel/laravel's config doesn't (at the
-# version the monorepo's bin/ci/breeze-app pins, fetched by Composer: the rest
-# is Laravel's own) is a row, and every row is read in config/. A miss prints
-# the name.
+# Then the env table in docs/environment.md (the first column of the table
+# under its "Environment variables" heading): every variable api/config/
+# reads and laravel/laravel's config doesn't (at the version the monorepo's
+# bin/ci/breeze-app pins, fetched by Composer: the rest is Laravel's own) is a
+# row, and every row is read in api/config/. A miss prints the name.
 #
-# Then Pint and PHPStan.
+# Then the steps that rotate LANYARD_SECRETS: wherever the docs, .env.example
+# and config comments say to put a new secret in front and rotate the keys,
+# the command is lanyard:keys:rotate --unless-too-soon, as the schedule runs
+# it. Without the option the next key becomes current at once, maybe before
+# the apps have it in the JWKS they cache. A miss prints the file.
 #
-# Then composer-require-checker, on composer.json: code using a class,
+# Then Pint (the Laravel app, the PHP the browser suite runs in compose and
+# Valet's driver) and PHPStan.
+#
+# Then composer-require-checker, on api/composer.json: code using a class,
 # function or constant of a package or PHP extension that composer.json
 # doesn't require fails, even when another requirement brings it in. It reads
 # the autoloaded code and bin/ci/composer-require-checker.json's scan-files.
@@ -55,7 +61,7 @@ require_checker=${XDG_CACHE_HOME:-$HOME/.cache}/lanyard-ci/composer-require-chec
 
 check_comparison_names() { # <page>
     local page=$1 missing=0 name pair class defined_in
-    local tests=(tests "$monorepo"/packages/*/tests "$monorepo/packages/lanyard/src/Testing" "$monorepo/bin/ci/breeze-app.d")
+    local tests=(api/tests "$monorepo"/packages/*/tests "$monorepo/packages/lanyard/src/Testing" "$monorepo/bin/ci/breeze-app.d")
     printf 'the tests and modules %s names\n' "$page"
     while IFS= read -r name; do
         grep -rqE --include='*.php' "function $name\(" "${tests[@]}" && continue
@@ -87,23 +93,23 @@ env_reads() { # <PHP file>…: the variables they read with env('…'), a line e
 }
 
 # shellcheck disable=SC2016 # Markdown backticks, not command substitution
-env_rows() { # <README>: the variables its env table lists, a line each
+env_rows() { # <page>: the variables its env table lists, a line each
     awk '/^#+ Environment variables$/ { on = 1; next } /^#/ { on = 0 } on' "$1" |
         { grep -oE '^\| `[A-Z][A-Z0-9_]*`' || true; } | cut -d'`' -f2 | sort -u
 }
 
-check_env_table() { # <README> <the variables it must list> <the variables read>
-    local readme=$1 rows name missing=0
-    printf 'the env table in %s\n' "$readme"
-    rows=$(env_rows "$readme")
+check_env_table() { # <page> <the variables it must list> <the variables read>
+    local page=$1 rows name missing=0
+    printf 'the env table in %s\n' "$page"
+    rows=$(env_rows "$page")
     for name in $2; do
         grep -qxF "$name" <<<"$rows" && continue
-        echo "$readme: $name is read, but its env table doesn't list it" >&2
+        echo "$page: $name is read, but its env table doesn't list it" >&2
         missing=1
     done
     for name in $rows; do
         grep -qxF "$name" <<<"$3" && continue
-        echo "$readme: its env table lists $name, which nothing reads" >&2
+        echo "$page: its env table lists $name, which nothing reads" >&2
         missing=1
     done
     return "$missing"
@@ -111,16 +117,31 @@ check_env_table() { # <README> <the variables it must list> <the variables read>
 
 laravel=$(sed -n 's/^laravel=//p' "$monorepo/bin/ci/breeze-app")
 printf 'one laravel/laravel pin, the laravel= in the monorepo'\''s bin/ci/breeze-app\n'
-if git grep -nE 'laravel/laravel:[0-9]' -- bin tests; then
+if git grep -nE 'laravel/laravel:[0-9]' -- bin tests api/tests; then
     echo "the scripts above pin laravel/laravel themselves: read the monorepo's bin/ci/breeze-app laravel= instead" >&2
     exit 1
 fi
 composer create-project "laravel/laravel:${laravel:?no laravel= pin in $monorepo/bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
-reads=$(env_reads config/*.php)
-check_env_table bin/release/starter-kit.d/README.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads"
+reads=$(env_reads api/config/*.php)
+check_env_table docs/environment.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads"
 
-vendor/bin/pint --test
-vendor/bin/phpstan --no-progress
+printf 'the steps that rotate LANYARD_SECRETS rotate the keys with --unless-too-soon\n'
+rotation_steps=ok
+while IFS= read -r file; do
+    # One line, comment markers gone, the guarded command taken out: what's
+    # left of a sentence from "in front" to lanyard:keys:rotate rotates at once.
+    text=$(sed -E 's@^[[:space:]]*(//|#)@@' "$file" | tr -s '\n\t ' ' ' | sed 's/lanyard:keys:rotate --unless-too-soon//g')
+    grep -qE 'in front[^.]*lanyard:keys:rotate' <<<"$text" || continue
+    echo "$file: the steps to rotate LANYARD_SECRETS run lanyard:keys:rotate without --unless-too-soon, which makes the next key current at once" >&2
+    rotation_steps=missing
+done < <(git grep -l 'lanyard:keys:rotate' -- '*.md' '*.example' 'api/config/*.php')
+[[ $rotation_steps == ok ]] || exit 1
+
+(
+    cd api
+    vendor/bin/pint --test . ../tests/e2e/compose ../LocalValetDriver.php
+    vendor/bin/phpstan --no-progress
+)
 
 if [[ ! -f $require_checker ]]; then
     mkdir -p "${require_checker%/*}"
@@ -150,5 +171,5 @@ check_test_requirements() { # <the app's directory, its dev requirements install
     check_requirements "$tests/composer.json" "$1, its tests included"
 }
 
-check_requirements composer.json
-check_test_requirements .
+check_requirements api/composer.json
+check_test_requirements api
