@@ -45,3 +45,20 @@ test('a dialog’s body leaves room for the focus outline of a field that fills 
 
     page.unmount();
 });
+
+test('a dialog’s actions fill its width, stacked, on a phone and sit in a row at its end from sm up', async () => {
+    const { page, slot } = await openDialog();
+
+    expect(slot('footer')).toEqual(
+        expect.arrayContaining([
+            'flex-col-reverse',
+            'items-stretch',
+            'sm:flex-row',
+            'sm:items-center',
+            'sm:justify-end',
+        ]),
+    );
+    expect(slot('footer')).not.toContain('items-center');
+
+    page.unmount();
+});
