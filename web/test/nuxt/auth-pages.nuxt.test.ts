@@ -8,6 +8,7 @@ import Challenge from '~/pages/login/challenge/[[factor]].vue';
 import EmailChange from '~/pages/email-changes/[change]/[action]/[token].vue';
 import Login from '~/pages/login/index.vue';
 import Register from '~/pages/register.vue';
+import ResetPassword from '~/pages/reset-password/[token].vue';
 import type { Session } from '~/types/api';
 import { mountInApp } from './in-app';
 
@@ -456,6 +457,89 @@ test('registration by invitation only says how to get one, with no form', async 
 
     expect(page.get('h1').text()).toBe('Registration is by invitation');
     expect(page.find('form').exists()).toBe(false);
+
+    page.unmount();
+});
+
+test('a refused registration keeps the passwords as typed, to put right what was refused', async () => {
+    answering({
+        'GET /api/register': [
+            200,
+            {
+                page: 'register',
+                props: {
+                    registration: { open: true, invited: false, domains: [] },
+                },
+            },
+        ],
+        'POST /api/register': [
+            422,
+            {
+                message: 'The name field is required.',
+                errors: { name: ['The name field is required.'] },
+            },
+        ],
+    });
+    const page = await mountInApp(() => h(Register), '/register');
+
+    await page.get('#email').setValue('ada@example.test');
+    await page.get('#password').setValue('a long passphrase');
+    await page.get('#password_confirmation').setValue('a long passphrase');
+    await page.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(page.text()).toContain('The name field is required.');
+    expect((page.get('#password').element as HTMLInputElement).value).toBe(
+        'a long passphrase',
+    );
+    expect(
+        (page.get('#password_confirmation').element as HTMLInputElement).value,
+    ).toBe('a long passphrase');
+
+    page.unmount();
+});
+
+test('a refused password reset keeps the passwords as typed', async () => {
+    await useRouter().push('/reset-password/a-token?email=ada%40example.test');
+    answering({
+        'GET /api/reset-password/a-token?email=ada%40example.test': [
+            200,
+            {
+                page: 'reset-password',
+                props: { token: 'a-token', email: 'ada@example.test' },
+            },
+        ],
+        'POST /api/reset-password': [
+            422,
+            {
+                message: 'The password field confirmation does not match.',
+                errors: {
+                    password: [
+                        'The password field confirmation does not match.',
+                    ],
+                },
+            },
+        ],
+    });
+    const page = await mountInApp(
+        () => h(ResetPassword),
+        '/reset-password/a-token?email=ada%40example.test',
+    );
+
+    await page.get('#password').setValue('a long passphrase');
+    await page.get('#password_confirmation').setValue('a long passphrase.');
+    await page.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(page.text()).toContain(
+        'The password field confirmation does not match.',
+    );
+    expect((page.get('#password').element as HTMLInputElement).value).toBe(
+        'a long passphrase',
+    );
+    expect(
+        (page.get('#password_confirmation').element as HTMLInputElement).value,
+    ).toBe('a long passphrase.');
 
     page.unmount();
 });
