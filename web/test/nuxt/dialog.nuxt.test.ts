@@ -1,0 +1,47 @@
+import { flushPromises } from '@vue/test-utils';
+import { expect, test } from 'vitest';
+import { h, type Component } from 'vue';
+import { UButton, UInput, UModal } from '#components';
+import { mountInApp } from './in-app';
+
+// UInput is generic, which h() can't infer.
+const Input = UInput as Component;
+
+async function openDialog() {
+    const page = await mountInApp(() =>
+        h(
+            UModal,
+            { open: true, title: 'Add an authenticator app' },
+            {
+                body: () => h(Input, { name: 'password', class: 'w-full' }),
+                footer: () => [
+                    h(UButton, { label: 'Cancel', variant: 'outline' }),
+                    h(UButton, { label: 'Continue' }),
+                ],
+            },
+        ),
+    );
+    await flushPromises();
+
+    const slot = (name: string) => [
+        ...document.body.querySelector(`[data-slot="${name}"]`)!.classList,
+    ];
+
+    return { page, slot };
+}
+
+/**
+ * The body scrolls, so it clips what is drawn outside it, and app.css's
+ * focus outline is drawn 4 px (2 px wide, 2 px out) outside a field that
+ * fills the body. The body makes room for it and takes it back, at every
+ * width, so nothing moves.
+ */
+test('a dialog’s body leaves room for the focus outline of a field that fills it', async () => {
+    const { page, slot } = await openDialog();
+
+    expect(slot('body')).toEqual(
+        expect.arrayContaining(['overflow-y-auto', '-m-1', 'p-1', 'sm:p-1']),
+    );
+
+    page.unmount();
+});
