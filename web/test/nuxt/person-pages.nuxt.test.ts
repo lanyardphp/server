@@ -12,6 +12,7 @@ import {
 import Agents from '~/pages/agents.vue';
 import Dashboard from '~/pages/dashboard.vue';
 import Welcome from '~/pages/index.vue';
+import Appearance from '~/pages/settings/appearance.vue';
 import Profile from '~/pages/settings/profile.vue';
 import Security from '~/pages/settings/security.vue';
 import type { DashboardPage, SecurityPage, Session } from '~/types/api';
@@ -173,10 +174,31 @@ describe('a page’s own data', () => {
             ],
         });
 
-        const { data } = await usePageData();
+        const { data, refused } = await usePageData();
 
         expect(data.value).toBeNull();
+        expect(refused.value).toBeNull();
         expect(wentTo()).toEqual(['/settings/security']);
+    });
+
+    test('is refused, with its status, when a failure sends the browser nowhere', async () => {
+        await useRouter().push('/dashboard');
+        answering({
+            'GET /api/dashboard': [
+                [503, { message: 'Service Unavailable' }],
+                [200, dashboard],
+            ],
+        });
+
+        const { data, refused, reload } = await usePageData();
+
+        expect(data.value).toBeNull();
+        expect(refused.value).toBe(503);
+
+        await reload();
+
+        expect(data.value).toEqual(dashboard);
+        expect(refused.value).toBeNull();
     });
 });
 
@@ -936,6 +958,29 @@ describe('the security page', () => {
 });
 
 describe('a person’s own pages', () => {
+    test.each([
+        ['/dashboard', Dashboard],
+        ['/agents', Agents],
+        ['/settings/profile', Profile],
+        ['/settings/security', Security],
+        ['/settings/appearance', Appearance],
+    ])(
+        'say something went wrong when their data fails, never left blank (%s)',
+        async (path, Page) => {
+            answering({
+                [`GET /api${path}`]: [503, { message: 'Service Unavailable' }],
+            });
+
+            const page = await mountInApp(() => h(Page), path);
+
+            expect(page.get('h1').text()).toBe('Something went wrong');
+            expect(page.text()).toContain('Try again in a moment.');
+            expect(wentTo()).toEqual([]);
+
+            page.unmount();
+        },
+    );
+
     test('load once on a full load, while the header fills in around them', async () => {
         answering({ 'GET /api/dashboard': [200, dashboard] });
 
