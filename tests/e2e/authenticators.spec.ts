@@ -1,5 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createUser, signInWithTwoFactors, type TestUser } from './helpers';
+import {
+    createUser,
+    signInWithPassword,
+    signInWithTwoFactors,
+    type TestUser,
+} from './helpers';
 
 /** The sign-in methods list, apart from the activity rows that name them. */
 function methods(page: Page) {
@@ -53,4 +58,25 @@ test('keeps the last second factor while the password is too short alone', async
 
     await expect(page.getByText(/needs at least 15 characters/)).toBeVisible();
     await expect(dialog).toBeVisible();
+});
+
+test('gives focus back to Add when a dialog it opened is closed', async ({
+    page,
+}) => {
+    const user = createUser();
+    await signInWithPassword(page, user.email, user.password);
+    await expect(page).toHaveURL(/\/settings\/security/);
+
+    const add = page.getByRole('button', { name: 'Add', exact: true });
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Authenticator app' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+        page.getByRole('dialog', { name: 'Enter your password' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(add).toBeFocused();
 });

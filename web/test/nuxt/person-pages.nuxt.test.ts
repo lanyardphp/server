@@ -688,6 +688,92 @@ describe('the security page', () => {
         page.unmount();
     });
 
+    test('a dialog opened from Add gives focus back to Add as it closes', async () => {
+        answering({
+            'GET /api/settings/security': [
+                200,
+                { ...security, authenticators: [], hasSecondFactor: false },
+            ],
+            'POST /api/user/authenticators/totp': [
+                [
+                    422,
+                    {
+                        message: 'Enter your password.',
+                        errors: { password: ['Enter your password.'] },
+                    },
+                ],
+                [200, { enrollment: { qr: '<svg></svg>', secret: 'ABCD' } }],
+                [200, { enrollment: { qr: '<svg></svg>', secret: 'ABCD' } }],
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const add = page
+            .findAll('button')
+            .find((button) => button.text() === 'Add')!.element;
+        const methods = page.findComponent({ name: 'SignInMethods' });
+        const button = (name: string) =>
+            [
+                ...document.querySelectorAll<HTMLElement>(
+                    '[role=dialog] button',
+                ),
+            ].find((button) => button.textContent?.trim() === name)!;
+
+        // The Add menu's Authenticator app, then Cancel on the password.
+        await methods.vm.$.setupState.add('totp');
+        await flushPromises();
+        button('Cancel').click();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(add);
+
+        // With the password, the code dialog, closed from its X.
+        await methods.vm.$.setupState.add('totp', 'the password');
+        await flushPromises();
+        expect(document.activeElement?.id).toBe('enroll-code');
+        document
+            .querySelector<HTMLElement>('[role=dialog] [aria-label=Close]')!
+            .click();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(add);
+
+        page.unmount();
+    });
+
+    test('the dialog Remove opens gives focus back to that method’s Manage as it closes', async () => {
+        answering({
+            'GET /api/settings/security': [200, security],
+            'DELETE /api/user/authenticators/app-1': [
+                422,
+                {
+                    message: 'Enter your password.',
+                    errors: { password: ['Enter your password.'] },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const manage = page
+            .findAll('button')
+            .find((button) => button.text() === 'Manage')!.element;
+
+        // Manage's Remove.
+        await page
+            .findComponent({ name: 'SignInMethod' })
+            .vm.$.setupState.remove();
+        await flushPromises();
+        expect(document.body.textContent).toContain(
+            'Remove your last second factor?',
+        );
+        [...document.querySelectorAll<HTMLElement>('[role=dialog] button')]
+            .find((button) => button.textContent?.trim() === 'Cancel')!
+            .click();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(manage);
+
+        page.unmount();
+    });
+
     test('during a password hold offers only the password: no adding, managing, devices or sessions', async () => {
         const { devices: _devices, sessions: _sessions, ...held } = security;
         answering({

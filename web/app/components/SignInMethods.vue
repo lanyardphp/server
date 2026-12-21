@@ -9,6 +9,7 @@ import {
     type Answer,
 } from '@entity/keyring/vue-headless';
 import type { DropdownMenuItem } from '@nuxt/ui';
+import type { ComponentPublicInstance } from 'vue';
 import type { AuthenticatorRow } from '~/types/api';
 
 /**
@@ -67,6 +68,11 @@ const recovery = ref<{
     /** Where to carry on once they're saved. */
     continueTo?: string;
 } | null>(null);
+
+const addButton = useTemplateRef<ComponentPublicInstance>('add');
+// The dialogs below open from a menu (Add's, or the codes' Make new codes)
+// and give focus back to Add, each through its UModal's `content`.
+const backToAdd = returnFocusTo(() => addButton.value?.$el);
 
 const alsoSignOut = computed(() => signOutOthers.value && otherSessions > 0);
 const factors = computed(() => authenticators.map((method) => method.factor));
@@ -220,6 +226,7 @@ function codesClosed(continueTo: string | undefined) {
                 :content="{ align: 'end' }"
             >
                 <UButton
+                    ref="add"
                     color="neutral"
                     variant="outline"
                     size="lg"
@@ -300,12 +307,14 @@ function codesClosed(continueTo: string | undefined) {
         </div>
 
         <PasswordToAddDialog
+            :content="backToAdd"
             :factor="passwordFor"
             @submit="(factor, password) => add(factor, password)"
             @cancel="passwordFor = null"
         />
 
         <ConfirmCodeDialog
+            :content="backToAdd"
             :pending="pending"
             :sign-out-others="alsoSignOut"
             @confirmed="codeConfirmed"
@@ -313,6 +322,7 @@ function codesClosed(continueTo: string | undefined) {
         />
 
         <RecoveryCodesDialog
+            :content="backToAdd"
             :recovery="recovery"
             :sign-out-others="alsoSignOut"
             @close="codesClosed"

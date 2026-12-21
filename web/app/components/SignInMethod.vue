@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { routes, type Answer } from '@entity/keyring/vue-headless';
 import type { DropdownMenuItem } from '@nuxt/ui';
+import type { ComponentPublicInstance } from 'vue';
 import type { AuthenticatorRow } from '~/types/api';
 
 /**
@@ -30,6 +31,9 @@ const name = ref(method.name);
 const askingPassword = ref(false);
 const password = ref('');
 const passwordError = ref<string>();
+const manageButton = useTemplateRef<ComponentPublicInstance>('manage');
+// The password dialog opens once Remove's request answers.
+const backToManage = returnFocusTo(() => manageButton.value?.$el);
 
 const detail = computed(() => {
     if (isRecovery.value) {
@@ -188,11 +192,14 @@ function removed(answer: Answer) {
             :modal="false"
             :content="{ align: 'end' }"
         >
-            <UButton color="neutral" variant="soft" size="lg">Manage</UButton>
+            <UButton ref="manage" color="neutral" variant="soft" size="lg">
+                Manage
+            </UButton>
         </UDropdownMenu>
 
         <UModal
             v-model:open="askingPassword"
+            :content="backToManage"
             title="Remove your last second factor?"
             description="You'll sign in with just your password, so it needs to be long enough on its own. Enter it to go on."
         >
