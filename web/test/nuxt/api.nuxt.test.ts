@@ -451,6 +451,11 @@ describe('prefetching', () => {
 
     test('what was prefetched is dropped after 30 seconds, or once anything changes', async () => {
         prefetch('/dashboard');
+        vi.advanceTimersByTime(29_999);
+        await call('GET', '/api/dashboard');
+        expect(sent).toHaveLength(1);
+
+        prefetch('/dashboard');
         vi.advanceTimersByTime(30_000);
         await call('GET', '/api/dashboard');
 
@@ -459,6 +464,7 @@ describe('prefetching', () => {
         await call('GET', '/api/agents');
 
         expect(sent.map(({ method, url }) => `${method} ${url}`)).toEqual([
+            'GET /api/dashboard',
             'GET /api/dashboard',
             'GET /api/dashboard',
             'GET /api/agents',
