@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\RefusePasswordRemoval;
 use App\Support\DemoLocator;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
 use Keyring\Features;
+use Keyring\Http\Middleware\AddSecurityHeaders;
 
 return [
 
@@ -24,6 +26,18 @@ return [
     'username' => 'email',
 
     'home' => '/dashboard',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Route Middleware
+    |--------------------------------------------------------------------------
+    |
+    | Keyring's own, and RefusePasswordRemoval: nothing here offers removing
+    | the password, so its route answers 404.
+    |
+    */
+
+    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class],
 
     /*
     |--------------------------------------------------------------------------
@@ -163,9 +177,10 @@ return [
     |
     | "cloudflare" reads the headers Cloudflare adds (CF-IPCountry, and with
     | its "Add visitor location headers" transform the city and the
-    | coordinates). Only use it when every request has to come through
-    | Cloudflare: anyone who can reach the app directly can send those
-    | headers themselves and say where they are.
+    | coordinates), from a request through a proxy TRUSTED_PROXIES names
+    | (Cloudflare's ranges) and no other. Only use it when every request has
+    | to come through Cloudflare: anyone who can reach the app directly can
+    | send those headers themselves and say where they are.
     |
     | "demo" is for playing with on your own machine, never for a real app.
     | It puts every request wherever the login page's "Pretend to be in"

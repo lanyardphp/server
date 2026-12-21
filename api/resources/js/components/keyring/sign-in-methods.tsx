@@ -130,6 +130,7 @@ export default function SignInMethods({
     mustChangePassword: boolean;
 }) {
     const [pending, setPending] = useState<Pending>(null);
+    const [passwordFor, setPasswordFor] = useState<string | null>(null);
     const [changingPassword, setChangingPassword] = useState(false);
     const [recovery, setRecovery] = useState<Recovery>(null);
     const [busy, setBusy] = useState(false);
@@ -172,23 +173,57 @@ export default function SignInMethods({
         }
     }
 
-    async function add(factor: string) {
+    // Until the account has a second factor it's had for a week, adding a
+    // method takes the current password. Keyring answers 422 on `password`
+    // without it, so it's asked for then, and the method begins again with
+    // it. A wrong one is shown like any other error, and asked for again.
+    async function add(factor: string, password?: string) {
         openedDialog.current = !['passkey', 'security-key'].includes(factor);
         setBusy(true);
+        let needsPassword = false;
+        const withPassword = password === undefined ? {} : { password };
+
+        function askingForPassword<T>(call: () => Promise<T>) {
+            return () =>
+                call().catch((error: unknown) => {
+                    if (
+                        error instanceof KeyringRequestError &&
+                        error.errors.password
+                    ) {
+                        needsPassword = true;
+
+                        if (password === undefined) {
+                            return null;
+                        }
+                    }
+
+                    throw error;
+                });
+        }
 
         if (factor === 'passkey' || factor === 'security-key') {
             // Runs the browser ceremony; the first extra factor comes with recovery codes.
             const result = await run(
-                () => enroll(factor, { sign_out_others: alsoSignOut }),
+                askingForPassword(() =>
+                    enroll(factor, {
+                        ...withPassword,
+                        sign_out_others: alsoSignOut,
+                    }),
+                ),
                 { reload: false },
             );
-            showCodesOrCarryOn(result);
+
+            if (!needsPassword) {
+                showCodesOrCarryOn(result);
+            }
         } else if (factor === 'recovery') {
             // New codes only replace the old ones once the user says they saved them.
-            const started = await run(() => beginEnrollment('recovery'), {
-                success: false,
-                reload: false,
-            });
+            const started = await run(
+                askingForPassword(() =>
+                    beginEnrollment('recovery', withPassword),
+                ),
+                { success: false, reload: false },
+            );
             setRecovery(
                 started
                     ? {
@@ -198,15 +233,16 @@ export default function SignInMethods({
                     : null,
             );
         } else if (factor === 'totp' || factor === 'email-code') {
-            const started = await run(() => beginEnrollment(factor), {
-                success: false,
-                reload: false,
-            });
+            const started = await run(
+                askingForPassword(() => beginEnrollment(factor, withPassword)),
+                { success: false, reload: false },
+            );
             setPending(
                 started ? { factor, enrollment: started.enrollment } : null,
             );
         }
 
+        setPasswordFor(needsPassword ? factor : null);
         setBusy(false);
     }
 
@@ -369,6 +405,12 @@ export default function SignInMethods({
                     </Label>
                 </div>
             )}
+
+            <PasswordToAddDialog
+                factor={passwordFor}
+                onSubmit={(factor, password) => void add(factor, password)}
+                onCancel={() => setPasswordFor(null)}
+            />
 
             <ConfirmCodeDialog
                 pending={pending}
@@ -584,6 +626,79 @@ function AuthenticatorItem({
                 </DialogContent>
             </Dialog>
         </li>
+    );
+}
+
+/**
+ * The current password, which adding a method takes until the account has
+ * a second factor it has had for a week.
+ */
+function PasswordToAddDialog({
+    factor,
+    onSubmit,
+    onCancel,
+}: {
+    factor: string | null;
+    onSubmit: (factor: string, password: string) => void;
+    onCancel: () => void;
+}) {
+    const [password, setPassword] = useState('');
+
+    function cancel() {
+        setPassword('');
+        onCancel();
+    }
+
+    return (
+        <Dialog
+            open={factor !== null}
+            onOpenChange={(open) => !open && cancel()}
+        >
+            <DialogContent>
+                <form
+                    className="space-y-4"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+
+                        if (factor) {
+                            onSubmit(factor, password);
+                            setPassword('');
+                        }
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>Enter your password</DialogTitle>
+                        <DialogDescription>
+                            To add a sign-in method, enter the password you sign
+                            in with.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-2">
+                        <Label htmlFor="password-to-add">Password</Label>
+                        <Input
+                            id="password-to-add"
+                            type="password"
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={(event) =>
+                                setPassword(event.target.value)
+                            }
+                            autoFocus
+                        />
+                    </div>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={cancel}
+                        >
+                            Cancel
+                        </Button>
+                        <Button type="submit">Continue</Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 

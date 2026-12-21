@@ -79,10 +79,12 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // Already has an authenticator app and recovery codes, so signing in
-        // asks for a second step. They're dated a month back: Keyring only
-        // lets a second factor stand in for the old address's confirmation
-        // of an email change once the account has had it a while
-        // (keyring.email_changes.established_after, a week by default).
+        // asks for a second step. They're dated a month back, which keeps
+        // them established (keyring.authenticator_changes.established_after,
+        // a week by default): the account isn't frozen, and adding another
+        // method asks for no password. An email change still needs the old
+        // address to confirm, unless an established passkey or security key
+        // signs it.
         $user = User::factory()->create([
             'name' => 'Two-Factor User',
             'email' => '2fa@keyring.test',

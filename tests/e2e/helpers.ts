@@ -411,12 +411,27 @@ export async function signOut(page: Page): Promise<void> {
 export async function addKey(
     page: Page,
     label: 'Passkey' | 'Security key',
+    password: string,
     carriesOnTo?: RegExp,
 ): Promise<void> {
     await page.goto('/settings/security');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: label }).click();
+    await enterPasswordToAdd(page, password);
     await saveRecoveryCodes(page, carriesOnTo);
+}
+
+/**
+ * Type the password that adding a sign-in method asks for, until the
+ * account has a second factor it has had for a week.
+ */
+export async function enterPasswordToAdd(
+    page: Page,
+    password: string,
+): Promise<void> {
+    const dialog = page.getByRole('dialog', { name: 'Enter your password' });
+    await dialog.getByLabel('Password').fill(password);
+    await dialog.getByRole('button', { name: 'Continue' }).click();
 }
 
 /**

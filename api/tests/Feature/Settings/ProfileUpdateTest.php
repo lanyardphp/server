@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Keyring\Enums\Assurance;
 use Keyring\Models\Authenticator;
+use Keyring\Testing\VirtualAuthenticator;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -51,11 +52,14 @@ class ProfileUpdateTest extends TestCase
     }
 
     /**
-     * A second factor the account has had for a while
-     * (keyring.email_changes.established_after, a week by default) is proof
-     * enough, so the old address only gets the link to undo the change.
+     * Whoever holds a session may have the codes an authenticator app shows,
+     * so even one the account has had for a month isn't proof enough: the
+     * old address has to confirm as well. Only an established key that signs
+     * the change spares it (Keyring's UPGRADE.md, from 0.8.1 to 0.8.2: "Email
+     * changes always need the current address unless signed by an
+     * established key").
      */
-    public function test_an_established_second_factor_skips_the_old_address_confirmation()
+    public function test_an_established_authenticator_app_no_longer_skips_the_old_address_confirmation()
     {
         Notification::fake();
         $user = User::factory()->create(['email' => 'test@example.com']);
@@ -64,6 +68,41 @@ class ProfileUpdateTest extends TestCase
         $this->actingAs($user)->verifiedWith($totp)
             ->post(route('keyring.email.store'), ['email' => 'new@example.com'])
             ->assertSessionHas('status', 'email-change-requested');
+
+        Notification::assertSentOnDemand(EmailChangeNotice::class, fn (EmailChangeNotice $notice, $channels, $notifiable) => $notifiable->routes['mail'] === 'test@example.com' && $notice->confirmUrl !== null);
+    }
+
+    /**
+     * A passkey the account has had for longer than a week
+     * (authenticator_changes.established_after), and since before this
+     * session signed in, signs the change itself, so the old address only
+     * gets the link to undo it.
+     */
+    public function test_an_established_passkey_that_signs_the_change_skips_the_old_address_confirmation()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'test@example.com']);
+        $key = new VirtualAuthenticator(origin: config('app.url'));
+
+        $this->travelTo(now()->subMonth());
+        $options = $this->actingAs($user)->withAssurance(Assurance::AAL1)
+            ->postJson(route('keyring.authenticators.store', 'passkey'), ['password' => 'password'])
+            ->assertOk()
+            ->json('enrollment.options');
+        $this->postJson(route('keyring.authenticators.confirm', 'passkey'), ['credential' => $key->register($options)])->assertOk();
+        $this->travelBack();
+
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->actingAs($user)->verifiedWith($user->authenticators()->where('factor', 'passkey')->sole());
+
+        $challenge = $this->postJson(route('keyring.authenticators.proof-options', 'passkey'), ['action' => 'email', 'target' => 'new@example.com'])
+            ->assertOk()
+            ->json('options');
+
+        $this->postJson(route('keyring.email.store'), ['email' => 'new@example.com', 'proof' => ['factor' => 'passkey', 'credential' => $key->assert($challenge)]])
+            ->assertOk()
+            ->assertJsonPath('status', 'email-change-requested');
 
         Notification::assertSentOnDemand(EmailChangeNotice::class, fn (EmailChangeNotice $notice, $channels, $notifiable) => $notifiable->routes['mail'] === 'test@example.com' && $notice->confirmUrl === null);
     }
@@ -97,7 +136,14 @@ class ProfileUpdateTest extends TestCase
             ->post(route('keyring.email.store'), ['email' => 'new@example.com'])
             ->assertSessionHas('status', 'email-change-requested');
 
-        Notification::assertSentOnDemand(EmailChangeNotice::class, fn (EmailChangeNotice $notice) => $notice->confirmUrl === null);
+        // Its app doesn't spare the old address (Keyring 0.8.2, as above).
+        Notification::assertSentOnDemand(EmailChangeNotice::class, fn (EmailChangeNotice $notice) => $notice->confirmUrl !== null);
+
+        // Established, so adding another method takes no password, which an
+        // app added today would.
+        $this->postJson(route('keyring.authenticators.store', 'passkey'))
+            ->assertOk()
+            ->assertJsonMissingValidationErrors('password');
     }
 
     public function test_deleting_the_account_needs_a_recent_verification()

@@ -2,6 +2,7 @@ import { expect, type Browser, type Page, test } from '@playwright/test';
 import {
     addVirtualAuthenticator,
     createUser,
+    enterPasswordToAdd,
     requirePasswordChange,
     signInWithPassword,
     signInWithTwoFactors,
@@ -99,9 +100,8 @@ test('signs out the other sessions along with adding a sign-in method, when aske
         page
             .getByRole('button', { name: 'Add', exact: true })
             .click()
-            .then(() =>
-                page.getByRole('menuitem', { name: 'Passkey' }).click(),
-            ),
+            .then(() => page.getByRole('menuitem', { name: 'Passkey' }).click())
+            .then(() => enterPasswordToAdd(page, user.password)),
     ]);
 
     expect(confirmed.postDataJSON().sign_out_others).toBe(true);
@@ -127,6 +127,7 @@ test('leaves the other sessions alone when the box is not ticked', async ({
     await page.goto('/settings/security');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Passkey' }).click();
+    await enterPasswordToAdd(page, user.password);
 
     await expect(page.getByText('Sign-in method added.')).toBeVisible();
     await expect(sessions(page)).toHaveCount(2);

@@ -112,9 +112,10 @@ class EmailedLinksTest extends TestCase
     }
 
     /**
-     * Ask to change the address as a user whose authenticator app is old
-     * enough that only the new address has to confirm, and read the links
-     * out of the two emails.
+     * Ask to change the address as a user with an authenticator app they've
+     * had for a month, read the links out of the two emails, and confirm
+     * from the old address: an app doesn't spare it, so the new address's
+     * link is the one left to follow.
      *
      * @return array{User, array{confirm: string, revert: string}}
      */
@@ -130,6 +131,7 @@ class EmailedLinksTest extends TestCase
             ->assertSessionHas('status', 'email-change-requested');
 
         $links = [];
+        $oldAddressConfirm = null;
 
         Notification::assertSentOnDemand(ConfirmEmailChange::class, function (ConfirmEmailChange $notification) use (&$links) {
             $links['confirm'] = $notification->url;
@@ -137,13 +139,16 @@ class EmailedLinksTest extends TestCase
             return true;
         });
 
-        Notification::assertSentOnDemand(EmailChangeNotice::class, function (EmailChangeNotice $notification) use (&$links) {
+        Notification::assertSentOnDemand(EmailChangeNotice::class, function (EmailChangeNotice $notification) use (&$links, &$oldAddressConfirm) {
             $links['revert'] = $notification->revertUrl;
+            $oldAddressConfirm = Uri::of((string) $notification->confirmUrl);
 
             return true;
         });
 
         $this->post(route('logout'));
+        $this->post('/'.dirname($oldAddressConfirm->path()), ['token' => basename($oldAddressConfirm->path())])
+            ->assertSessionHas('status', 'email-change-confirmed');
 
         return [$user, $links];
     }
