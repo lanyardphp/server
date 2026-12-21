@@ -851,6 +851,43 @@ describe('people', () => {
         expect(text()).toContain('Dana Reyes is signed out of that browser.');
     });
 
+    test('someone who can’t sign in may be offboarded again, which finishes what a failure left', async () => {
+        answering({
+            'GET /api/admin/people/4': [
+                200,
+                dana({
+                    person: {
+                        ...dana().person,
+                        disabledAt: '2026-12-19T11:00:00+00:00',
+                    },
+                }),
+            ],
+            'POST /api/admin/people/4/offboard': [
+                200,
+                { message: 'Dana Reyes is offboarded and can’t sign in.' },
+            ],
+        });
+        await open('/admin/people/4');
+
+        expect(button('Let them sign in again…')).toBeDefined();
+        expect(button('Offboard…')).toBeDefined();
+        button('Offboard…')?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        fill('offboard-reason', 'Left the company');
+        document
+            .querySelector('[role="dialog"] form')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(text()).toContain(
+                'Dana Reyes is offboarded and can’t sign in.',
+            ),
+        );
+
+        expect(sentTo('POST')).toEqual(['/api/admin/people/4/offboard']);
+    });
+
     test('a refused reason for offboarding is said beside its field', async () => {
         answering({
             'GET /api/admin/people/4': [200, dana()],

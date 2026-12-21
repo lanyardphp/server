@@ -5,7 +5,8 @@ import type { PersonPage } from '~/types/api';
 /**
  * Offboarding, with a reason the audit log keeps: they can't sign in, and
  * lose every session, token, group, app, consent, admin role and waiting
- * request.
+ * request. Asked again for someone who can't sign in, it finishes what a
+ * failure left.
  */
 const { person } = defineProps<{ person: PersonPage['person'] }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -35,7 +36,11 @@ async function offboard() {
     >
         <div class="flex max-w-[52ch] flex-col gap-1">
             <h2 class="text-[17px]">Offboard {{ person.name }}</h2>
-            <p class="text-[13.5px] text-muted-ink">
+            <p v-if="person.disabledAt" class="text-[13.5px] text-muted-ink">
+                They can’t sign in already. If offboarding them stopped part
+                way, offboarding them again takes what’s left.
+            </p>
+            <p v-else class="text-[13.5px] text-muted-ink">
                 For someone who has left: they can’t sign in, and lose
                 everything they were given here.
             </p>

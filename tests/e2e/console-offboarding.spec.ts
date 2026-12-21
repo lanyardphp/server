@@ -97,6 +97,12 @@ test('an owner offboards Second User, who is signed out of app A and can’t sig
     await expect(
         page.getByRole('region', { name: 'Let Second User sign in again' }),
     ).toBeVisible();
+    // Offboarding them again finishes whatever a failure part way left.
+    await expect(
+        page
+            .getByRole('region', { name: 'Offboard Second User' })
+            .getByRole('button', { name: 'Offboard…' }),
+    ).toBeVisible();
     await expectSignedOut(second, APP_A);
 
     await second.goto(`${IDP}/login`);
