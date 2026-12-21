@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Oidc;
 
+use Keyring\Facades\Keyring;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Models\AccessRequest;
 use Lanyard\Models\AuthCode;
@@ -89,6 +90,41 @@ class NoAccessTest extends OidcTestCase
 
         $this->answer('no-access', $handle, [], ['X-CSRF-TOKEN' => session()->token()])->assertOk();
         $this->assertSame((string) $this->user->id, AccessRequest::query()->sole()->user_id);
+    }
+
+    /**
+     * A hold that starts while the page is open (Keyring::requirePasswordChange()
+     * from the console, say) keeps the person off it as off every other page:
+     * no access request in their name, not even the way back. Only the
+     * logout question's answer still gets through (LogoutTest).
+     */
+    public function test_someone_held_for_a_new_password_can_not_answer_a_page_opened_before(): void
+    {
+        $client = $this->makeClient('App B', 'http://b.test', access: ClientAccess::Assigned, requestable: true);
+        $handle = $this->handleFrom($this->signedIn()->get($this->authorizeUrl(client: $client)), 'no-access');
+
+        Keyring::requirePasswordChange($this->user, 'Asked for by a test.');
+
+        $this->answer('no-access', $handle, ['reason' => 'While held'])
+            ->assertForbidden()
+            ->assertJsonPath('status', 'change-password')
+            ->assertJsonPath('redirect', '/settings/security');
+        $this->answer('no-access', $handle, ['decision' => 'leave'])->assertForbidden();
+        $this->assertSame(0, AccessRequest::query()->count());
+    }
+
+    public function test_someone_left_without_a_second_factor_can_not_answer_a_page_opened_before(): void
+    {
+        $client = $this->makeClient('App B', 'http://b.test', access: ClientAccess::Assigned, requestable: true);
+        $handle = $this->handleFrom($this->signedIn()->get($this->authorizeUrl(client: $client)), 'no-access');
+
+        $this->totp->delete();
+
+        $this->answer('no-access', $handle, ['reason' => 'While held'])
+            ->assertForbidden()
+            ->assertJsonPath('status', 'enroll-first')
+            ->assertJsonPath('redirect', '/settings/security');
+        $this->assertSame(0, AccessRequest::query()->count());
     }
 
     /** @return array<string, string> */
