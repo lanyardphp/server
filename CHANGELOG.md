@@ -29,6 +29,7 @@ Lanyard's identity provider, released together with Lanyard's packages, at their
 - Offboarding in the console: on a person's page an access admin over everything, or an owner (only an owner for an admin), offboards them with a reason, after a verification in the last five minutes. They can't sign in from then on (a new migration adds `users.disabled_at`, which the sign-in gate refuses), and Lanyard signs them out everywhere and takes every group, app, consent, admin role and waiting request, each in the audit log by the admin. "Let them sign in again…" gives none of it back. Both show under Activity's Access chip.
 - Signing keys (`/admin/keys`) lists each key in the JWKS with its state, and the apps list's signing key panel links there. An owner rotates them, so the next key signs from then on, and revokes a retired one with a verification from the last 5 minutes; a current or next key that may have leaked is revoked from the shell. Each change names the owner in the audit log.
 - `GET /ready` answers a load balancer with Lanyard's readiness check, outside the `web` group (no session) and not throttled; `/up` stays the liveness check.
+- `GET /up`, the liveness check, answers `{"status":"up"}` as JSON in place of Laravel's health page, which loaded a script and fonts from CDNs on the provider's own origin.
 
 ## 0.1.0 (2026-11-24)
 
