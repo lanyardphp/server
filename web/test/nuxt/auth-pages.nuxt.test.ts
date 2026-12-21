@@ -660,3 +660,30 @@ test('the demo’s location picker says which place is picked, once the server t
 
     page.unmount();
 });
+
+test('the demo’s location picker keeps the place the server holds when it refuses another', async () => {
+    answering({ 'POST /api/demo-location': [422, { message: 'No.' }] });
+    const page = await mountInApp(() =>
+        h(DemoLocationPicker as Component, {
+            location: {
+                current: 'london',
+                places: {
+                    london: { city: 'London', country: 'GB' },
+                    tokyo: { city: 'Tokyo', country: 'JP' },
+                },
+            },
+        }),
+    );
+    const [london, tokyo] = page.findAll('[role=group] button');
+
+    await tokyo!.trigger('click');
+    await flushPromises();
+
+    expect(sent).toEqual([
+        { method: 'POST', url: '/api/demo-location', body: { place: 'tokyo' } },
+    ]);
+    expect(london!.attributes('aria-pressed')).toBe('true');
+    expect(tokyo!.attributes('aria-pressed')).toBe('false');
+
+    page.unmount();
+});
