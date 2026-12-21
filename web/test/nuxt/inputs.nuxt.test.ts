@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import { h, ref } from 'vue';
-import { CodeInput, CopyButton, PasswordInput } from '#components';
+import { h, nextTick, ref } from 'vue';
+import { CodeInput, CopyButton, PasswordInput, UModal } from '#components';
 import { mountInApp } from './in-app';
 
 afterEach(() => {
@@ -64,6 +64,56 @@ test('the code input is one labelled field that keeps only digits, up to its len
     expect(page.get('[aria-hidden="true"]').text().replace(/\s/g, '')).toBe(
         '123456',
     );
+
+    page.unmount();
+});
+
+/**
+ * The autofocus attribute counts once a page, so a single-page app can't
+ * rely on it: switching to another factor puts a new code input in the
+ * same page.
+ */
+test('a code input with autofocus takes focus whenever it appears, not only the first time in a page', async () => {
+    const factor = ref('totp');
+    const page = await mountInApp(() => [
+        h('button', { type: 'button' }, 'Try another way'),
+        h(CodeInput, {
+            key: factor.value,
+            id: 'code',
+            length: 6,
+            autofocus: true,
+        }),
+    ]);
+
+    expect(document.activeElement).toBe(page.get('input').element);
+
+    (page.get('button').element as HTMLButtonElement).focus();
+    factor.value = 'email';
+    await nextTick();
+
+    expect(document.activeElement).toBe(page.get('input').element);
+
+    page.unmount();
+});
+
+test('a code input with autofocus in a dialog takes focus, not the dialog’s close button', async () => {
+    const page = await mountInApp(() =>
+        h(
+            UModal,
+            { open: true, title: 'Add email codes' },
+            {
+                body: () =>
+                    h(CodeInput, {
+                        id: 'enroll-code',
+                        length: 6,
+                        autofocus: true,
+                    }),
+            },
+        ),
+    );
+    await flushPromises();
+
+    expect(document.activeElement?.id).toBe('enroll-code');
 
     page.unmount();
 });
