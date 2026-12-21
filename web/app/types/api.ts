@@ -575,8 +575,18 @@ export type PersonPage = {
         lastUsedAt: string | null;
     }[];
     log: ActivityRow[];
+    /** Their failures in a row at each sign-in method, the latest first. */
+    failures: {
+        factor: string;
+        inARow: number;
+        lastAt: string | null;
+        /** Refused until it's unlocked, at the cap. */
+        refused: boolean;
+    }[];
     /** Never one's own, and only an owner an admin's. */
     canEndSessions: boolean;
+    /** An access admin over everything, or an owner; never one's own, and only an owner an admin's. */
+    canUnlock: boolean;
     /** Offboarding, and letting them sign in again: an access admin over everything, or an owner. */
     canOffboard: boolean;
 };

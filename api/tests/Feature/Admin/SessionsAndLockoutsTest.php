@@ -8,12 +8,14 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Keyring\Enums\Assurance;
 use Keyring\Models\FailureCount;
 use Keyring\Risk\RiskLocks;
 use Keyring\Sessions\RegisteredSession;
 use Keyring\Sessions\Sessions;
 use Lanyard\Access\Groups;
+use Lanyard\Access\Members;
 use Lanyard\Access\Models\Group;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
@@ -139,6 +141,51 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->console()->postJson(route('admin.people.unlock', 999))->assertNotFound();
     }
 
+    public function test_a_persons_page_shows_their_failures_in_a_row_and_unlocking_lifts_the_lock_a_few_in_a_minute_put_on_them(): void
+    {
+        foreach (range(1, 5) as $guess) {
+            $this->signInAsDana('not-her-password')->assertSessionHasErrors('email');
+        }
+        // Locked out for a while, in Keyring's cache: her own password is refused as a wrong one is, and the lockouts page can't list it.
+        $this->signInAsDana('password')->assertSessionHasErrors('email');
+        $this->console()->getJson(route('admin.lockouts'))->assertJsonPath('people', []);
+
+        $this->console()->getJson(route('admin.people.show', $this->dana->id))
+            ->assertJsonPath('failures', [['factor' => 'password', 'inARow' => 5, 'lastAt' => '2026-11-27T10:00:00+00:00', 'refused' => false]])
+            ->assertJsonPath('canUnlock', true);
+        $this->console()->postJson(route('admin.people.unlock', $this->dana->id))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes can sign in again.');
+
+        $row = DB::table(self::TABLE)->where('action', 'account_unlocked')->sole();
+        $this->assertSame([(string) $this->dana->id, (string) $this->owner->id, '{"factors":["password"]}'], [$row->user_id, $row->actor_id, $row->details]);
+        $this->console()->getJson(route('admin.people.show', $this->dana->id))->assertJsonPath('failures', []);
+        $this->signInAsDana('password')->assertRedirect(route('keyring.login.challenge', absolute: false));
+    }
+
+    public function test_unlocking_starts_a_second_factors_failures_in_a_row_over_too(): void
+    {
+        $totp = (string) $this->dana->authenticators()->where('factor', 'totp')->value('id');
+        FailureCount::query()->forceCreate(['authenticatable_type' => $this->dana->getMorphClass(), 'authenticatable_id' => $this->dana->id, 'factor' => 'totp', 'authenticator' => $totp, 'failures' => 5]);
+
+        $this->console()->postJson(route('admin.people.unlock', $this->dana->id))->assertOk();
+
+        $this->assertSame(0, FailureCount::query()->where('authenticatable_id', $this->dana->id)->count());
+        $this->assertSame('{"factors":["totp"]}', DB::table(self::TABLE)->where('action', 'account_unlocked')->sole()->details);
+    }
+
+    public function test_a_persons_page_offers_unlocking_to_who_may(): void
+    {
+        $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($this->staff->id));
+        app(Members::class)->add('staff', 'dana@example.com', null, null);
+
+        $this->console()->getJson(route('admin.people.show', $this->dana->id))->assertJsonPath('canUnlock', true);
+        $this->console()->getJson(route('admin.people.show', $this->owner->id))->assertJsonPath('canUnlock', false);
+        $this->flushSession();
+        $this->actingAs($admin)->withAssurance(Assurance::AAL2)
+            ->getJson(route('admin.people.show', $this->dana->id))->assertJsonPath('canUnlock', false);
+    }
+
     public function test_a_group_scoped_access_admin_adds_a_person_and_may_end_their_sessions_but_is_refused_their_unlock(): void
     {
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($this->staff->id));
@@ -223,6 +270,15 @@ class SessionsAndLockoutsTest extends OidcTestCase
             'locked_at' => now(),
             'known_locked_at' => $everywhere ? now() : null,
         ]);
+    }
+
+    /** Dana signing in with her email address and this password, in a browser nobody is signed in to. */
+    private function signInAsDana(string $password): TestResponse
+    {
+        $this->flushSession();
+        $this->app->make('auth')->forgetGuards();
+
+        return $this->post(route('login.store'), ['email' => 'dana@example.com', 'password' => $password]);
     }
 
     private function console(): static

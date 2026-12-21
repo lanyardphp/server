@@ -812,7 +812,9 @@ const dana = (given: Partial<PersonPage> = {}): PersonPage => ({
             at: '2026-12-19T09:00:00+00:00',
         },
     ],
+    failures: [],
     canEndSessions: true,
+    canUnlock: true,
     canOffboard: true,
     ...given,
 });
@@ -886,6 +888,61 @@ describe('people', () => {
         );
 
         expect(sentTo('POST')).toEqual(['/api/admin/people/4/offboard']);
+    });
+
+    test('their failed sign-ins in a row show, and unlocking them sends it and reads the page again', async () => {
+        answering({
+            'GET /api/admin/people/4': [
+                [
+                    200,
+                    dana({
+                        failures: [
+                            {
+                                factor: 'password',
+                                inARow: 5,
+                                lastAt: '2026-12-19T11:58:00+00:00',
+                                refused: false,
+                            },
+                        ],
+                    }),
+                ],
+                [200, dana()],
+            ],
+            'POST /api/admin/people/4/unlock': [
+                200,
+                { message: 'Dana Reyes can sign in again.' },
+            ],
+        });
+        await open('/admin/people/4');
+        const unlocking = document.querySelector(
+            '[aria-label="Unlock Dana Reyes"]',
+        );
+
+        expect(unlocking?.textContent).toContain('Password');
+        expect(unlocking?.textContent).toContain('5 in a row');
+
+        button('Unlock…', unlocking!)?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        button('Unlock Dana Reyes')?.click();
+        await vi.waitFor(() =>
+            expect(text()).toContain('No failed sign-ins in a row.'),
+        );
+
+        expect(sentTo('POST')).toEqual(['/api/admin/people/4/unlock']);
+        expect(text()).toContain('Dana Reyes can sign in again.');
+    });
+
+    test('unlocking isn’t offered to whom it’s refused', async () => {
+        answering({
+            'GET /api/admin/people/4': [200, dana({ canUnlock: false })],
+        });
+        await open('/admin/people/4');
+
+        expect(
+            document.querySelector('[aria-label="Unlock Dana Reyes"]'),
+        ).toBeNull();
     });
 
     test('a refused reason for offboarding is said beside its field', async () => {

@@ -7,9 +7,9 @@ definePageMeta({ layout: 'admin' });
  * One person in the console: their groups and the apps they're assigned
  * to, the apps they've signed in to, where they're signed in (each of
  * which an access admin may end), their sign-in methods and Keyring's log
- * of their account. An access admin over everything, or an owner,
- * offboards them, or lets someone offboarded sign in again; offboarding
- * someone who can't sign in again finishes what a failure left.
+ * of their account. An access admin over everything, or an owner, unlocks
+ * them, offboards them, or lets someone offboarded sign in again;
+ * offboarding someone who can't sign in again finishes what a failure left.
  */
 const { data: page, refused, reload } = await useConsolePage<PersonPage>();
 
@@ -180,6 +180,13 @@ const methods = computed(() =>
         <PersonSessions :page="page" @changed="reload" />
 
         <ActivityLog :activity="page.log" :person="page.person.name" />
+
+        <PersonUnlock
+            v-if="page.canUnlock"
+            :person="page.person"
+            :failures="page.failures"
+            @changed="reload"
+        />
 
         <template v-if="page.canOffboard">
             <PersonEnable
