@@ -307,6 +307,50 @@ describe('a session that has just ended', () => {
 
         page.unmount();
     });
+
+    test('under a change keeps that page for after signing in: the page, once left, asks for nothing more', async () => {
+        const router = useRouter();
+        let leaving: Promise<unknown> = Promise.resolve();
+        navigateTo.mockImplementation(
+            (to: string) => (leaving = router.push(to)),
+        );
+        const agent = {
+            clientId: 'https://agent.test/meta',
+            name: 'Agent',
+            host: 'agent.test',
+            apps: ['Wiki'],
+            scopes: ['Sign you in'],
+            consentedAt: null,
+            lastUsedAt: null,
+        };
+        answering({
+            'GET /api/agents': [
+                [200, { agents: [agent] }],
+                [401, { message: 'Unauthenticated.' }],
+            ],
+            'POST /api/agents/revoke': [401, { message: 'Unauthenticated.' }],
+            'POST /api/session/intended': [204, null],
+        });
+        const page = await mountInApp(() => h(Agents), '/agents');
+
+        await page.get('button[aria-label="Revoke Agent"]').trigger('click');
+        // The address moves once the sign-in page has loaded.
+        await flushPromises();
+        await leaving;
+        await flushPromises();
+
+        expect(
+            sent
+                .filter(({ url }) => url === '/api/session/intended')
+                .map(({ body }) => body),
+        ).toEqual([{ path: '/agents' }]);
+        expect(sentTo('GET').filter((url) => url === '/api/agents')).toEqual([
+            '/api/agents',
+        ]);
+        expect(wentTo()).toEqual(['/login']);
+
+        page.unmount();
+    });
 });
 
 describe('a status', () => {

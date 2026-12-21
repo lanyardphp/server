@@ -306,15 +306,24 @@ export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
  * The data of the app's own page the browser is on, from the same path
  * under /api, and a way to ask for it again after a change. It's null
  * once call() has taken the browser where a refusal sent it (a guest to
- * sign in, someone held to the security page).
+ * sign in, someone held to the security page). Once the browser has left
+ * the page, asking again does nothing: a refusal would send it on from
+ * where it is now, a guest's noting the sign-in page as the one to come
+ * back to.
  */
 export async function usePageData<
     P extends Record<string, any> = Record<string, never>,
 >() {
+    const router = useRouter();
+    const { path } = router.currentRoute.value;
     const url = pageDataUrl();
     const data = ref<P | null>(null) as Ref<P | null>;
 
     async function reload(): Promise<void> {
+        if (router.currentRoute.value.path !== path) {
+            return;
+        }
+
         const answer = await call<P>('GET', url);
         data.value = answer.ok ? answer.data : null;
     }
