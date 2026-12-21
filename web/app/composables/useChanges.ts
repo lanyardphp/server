@@ -122,13 +122,21 @@ export function useChanges() {
             }
         }
 
+        const title = answer.message ?? 'That can’t change just now.';
+
+        if (key === undefined) {
+            toast.add({ title, color: 'error', actions: [] });
+
+            return;
+        }
+
+        // Its button is the only way to the change, so it waits for the
+        // person, however long they take to reach it.
         toast.add({
-            title: answer.message ?? 'That can’t change just now.',
+            title,
             color: 'error',
-            actions:
-                key === undefined
-                    ? []
-                    : [{ label: KEYS[key], onClick: () => void prove(key) }],
+            duration: 0,
+            actions: [{ label: KEYS[key], onClick: () => void prove(key) }],
         });
     }
 
