@@ -5,6 +5,12 @@ const session = await useSession();
 const page = ref(await loadInteraction<NoAccessInteraction>('no-access'));
 const reason = ref('');
 const refused = ref<string | null>(null);
+/**
+ * The answer sent, if any. One only: the handle is used once it counts, so
+ * a second, sent while the browser leaves for where the first went, would
+ * find it gone and say the page had expired. The way back is a link, which
+ * nothing disables.
+ */
 const answering = ref<'ask' | 'leave' | null>(null);
 
 /**
@@ -16,6 +22,10 @@ const here = useRoute().fullPath;
 useHead({ title: () => (page.value ? 'No access' : 'Something went wrong') });
 
 async function ask() {
+    if (answering.value !== null) {
+        return;
+    }
+
     answering.value = 'ask';
     const answer = await decide('no-access', { reason: reason.value });
 
@@ -34,6 +44,10 @@ async function ask() {
 }
 
 async function leave() {
+    if (answering.value !== null) {
+        return;
+    }
+
     answering.value = 'leave';
 
     if (!(await decide('no-access', { decision: 'leave' })).ok) {

@@ -421,6 +421,33 @@ describe('the no-access page', () => {
         mounted.unmount();
     });
 
+    test('answers once: what is pressed again while the browser leaves sends nothing, and never says the page expired', async () => {
+        const client = 'https://t.test/callback?error=access_denied&state=s';
+        const post = `POST /oauth/interactions/no-access/${HANDLE}`;
+        answering({ [post]: [200, { redirect: client }] });
+        const mounted = await open(NoAccess, 'no-access', noAccess);
+        const back = mounted
+            .findAll('a')
+            .find((link) => link.text() === 'Back to App T')!;
+
+        await back.trigger('click');
+        await back.trigger('click');
+        await flushPromises();
+        // The handle is used: an answer sent now would find it gone.
+        answers[post] = [404, { message: 'Not Found' }];
+        await back.trigger('click');
+        await mounted.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(sent.filter((request) => request.method === 'POST')).toEqual([
+            { method: 'POST', url: post.slice(5), body: { decision: 'leave' } },
+        ]);
+        expect(mounted.get('h1').text()).toBe('You can’t use App T');
+        expect(wentTo()).toEqual([[client, { external: true }]]);
+
+        mounted.unmount();
+    });
+
     test('says a request is pending and offers no form', async () => {
         const mounted = await open(NoAccess, 'no-access', {
             ...noAccess,
