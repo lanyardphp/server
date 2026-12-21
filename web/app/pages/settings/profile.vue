@@ -204,5 +204,6 @@ async function resendVerification() {
 
         <DeleteAccount />
     </SettingsLayout>
-    <PageFailed v-else-if="failed" />
+    <!-- The data without its user: /api/session failed. -->
+    <PageFailed v-else-if="failed || page" />
 </template>

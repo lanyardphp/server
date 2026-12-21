@@ -1050,6 +1050,28 @@ describe('a person’s own pages', () => {
         },
     );
 
+    test('say something went wrong when /api/session fails while their data comes, never left blank', async () => {
+        answering({
+            'GET /api/session': [500, { message: 'Server Error' }],
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+
+        const page = await mountInApp(() => h(Profile), '/settings/profile');
+
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/session',
+            '/api/settings/profile',
+        ]);
+        expect(page.get('h1').text()).toBe('Something went wrong');
+        expect(wentTo()).toEqual([]);
+
+        page.unmount();
+    });
+
     test('load once on a full load, while the header fills in around them', async () => {
         answering({ 'GET /api/dashboard': [200, dashboard] });
 
