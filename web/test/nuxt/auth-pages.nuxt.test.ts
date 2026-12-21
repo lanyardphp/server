@@ -136,23 +136,72 @@ describe("a Keyring page's props", () => {
             ],
         });
 
-        expect(await loadKeyringPage()).toEqual({ props, refused: null });
+        expect(await loadKeyringPage()).toEqual({
+            props,
+            refused: null,
+            linkGone: false,
+        });
     });
 
     test('or the message of an answer that refuses the page', async () => {
-        await useRouter().push('/email/verify/1/abc?expires=1&signature=bad');
+        await useRouter().push('/email/verify/1/abc?expires=1&signature=ab12');
         answering({
-            'GET /api/email/verify/1/abc?expires=1&signature=bad': [
-                403,
-                { message: 'Invalid signature.' },
+            'GET /api/email/verify/1/abc?expires=1&signature=ab12': [
+                429,
+                { message: 'Too Many Attempts.' },
             ],
         });
 
         expect(await loadKeyringPage()).toEqual({
             props: null,
-            refused: 'Invalid signature.',
+            refused: 'Too Many Attempts.',
+            linkGone: false,
         });
         expect(wentTo()).toEqual([]);
+    });
+
+    test.each([
+        [
+            '/email-changes/1/confirm/bad',
+            404,
+            'No query results for model [Keyring\\Models\\PendingChange] 1',
+        ],
+        [
+            '/devices/01abc/report?expires=1&signature=bad',
+            403,
+            'Invalid signature.',
+        ],
+        [
+            '/email/verify/1/abc?expires=1&signature=bad',
+            403,
+            'Invalid signature.',
+        ],
+    ])(
+        'on a page an emailed link opens, a link whose record is gone or whose signature fails is gone, without the refusal’s words: %s',
+        async (path, status, message) => {
+            await useRouter().push(path);
+            answering({ [`GET /api${path}`]: [status, { message }] });
+
+            expect(await loadKeyringPage()).toEqual({
+                props: null,
+                refused: null,
+                linkGone: true,
+            });
+            expect(wentTo()).toEqual([]);
+        },
+    );
+
+    test('a 404 is no gone link on a page no emailed link opens', async () => {
+        await useRouter().push('/login/challenge/sms');
+        answering({
+            'GET /api/login/challenge/sms': [404, { message: 'Not Found' }],
+        });
+
+        expect(await loadKeyringPage()).toEqual({
+            props: null,
+            refused: 'Not Found',
+            linkGone: false,
+        });
     });
 
     test('a guest’s page sends someone signed in to the dashboard, unasked', async () => {
@@ -174,6 +223,7 @@ describe("a Keyring page's props", () => {
         expect(await loadKeyringPage({ forGuests: true })).toEqual({
             props: null,
             refused: null,
+            linkGone: false,
         });
         expect(sent.map(({ url }) => url)).toEqual(['/api/session']);
         expect(wentTo()).toEqual(['/dashboard']);
@@ -189,6 +239,7 @@ describe("a Keyring page's props", () => {
         expect(await loadKeyringPage({ forGuests: true })).toEqual({
             props: loginProps,
             refused: null,
+            linkGone: false,
         });
         expect(sent.map(({ url }) => url)).toEqual([
             '/api/session',
@@ -449,6 +500,38 @@ test('an email change link posts its token in the body, to the address without i
     expect(navigateTo).toHaveBeenLastCalledWith('/dashboard', {
         external: true,
     });
+
+    page.unmount();
+});
+
+test('an email change link that no longer works says so in a heading of its own, titled for what it was for', async () => {
+    await useRouter().push('/email-changes/1/confirm/bad');
+    answering({
+        'GET /api/email-changes/1/confirm/bad': [
+            404,
+            {
+                message:
+                    'No query results for model [Keyring\\Models\\PendingChange] 1',
+            },
+        ],
+    });
+    const page = await mountInApp(
+        () => h(EmailChange),
+        '/email-changes/1/confirm/bad',
+    );
+    await flushPromises();
+
+    expect(page.get('h1').text()).toBe('This link no longer works');
+    expect(page.text()).toContain('Start again from your account.');
+    expect(page.text()).not.toContain('No query results');
+    expect(page.text()).not.toContain('Someone asked to change');
+    expect(page.find('form').exists()).toBe(false);
+    const head = await useNuxtApp().runWithContext(() => injectHead());
+    const titles = [...head.entries.values()].map(
+        ({ input }) => (input as { title?: string }).title,
+    );
+    expect(titles).toContain('Confirm email change');
+    expect(titles).not.toContain('Undo email change');
 
     page.unmount();
 });

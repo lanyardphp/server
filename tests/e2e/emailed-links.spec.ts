@@ -163,3 +163,21 @@ test('the reset page sends no Referer, other pages only to this site', async ({
     const login = await page.goto('/login');
     expect(login?.headers()['referrer-policy']).toBe('same-origin');
 });
+
+test('a link whose email change is gone says it no longer works, never what the server looked for', async ({
+    page,
+}) => {
+    await page.goto('/email-changes/999999/confirm/a-token');
+
+    await expect(
+        page.getByRole('heading', { name: 'This link no longer works' }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle(/^Confirm email change/);
+    await expect(page.getByText(/No query results|PendingChange/)).toHaveCount(
+        0,
+    );
+    await expect(page.getByText(/Someone asked to change/)).toHaveCount(0);
+    await expect(
+        page.getByRole('link', { name: 'your account' }),
+    ).toHaveAttribute('href', '/dashboard');
+});

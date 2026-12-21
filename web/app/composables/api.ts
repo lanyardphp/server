@@ -269,12 +269,15 @@ export async function takeStatus({ except = [] as string[] } = {}): Promise<
 
 /**
  * One of Keyring's pages: its props, or the message of an answer that
- * refused it (a link that expired, say), or neither once call() has taken
- * the browser where the answer sent it.
+ * refused it (too many attempts, say), or neither once call() has taken
+ * the browser where the answer sent it. On a page an emailed link opens, a
+ * 404 or 403 says the link is gone: what it was for no longer exists (a 404,
+ * whose message names the model Laravel looked for), or its signature
+ * doesn't hold (a 403).
  */
 export type KeyringPage<P> =
-    | { props: P; refused: null }
-    | { props: null; refused: string | null };
+    | { props: P; refused: null; linkGone: false }
+    | { props: null; refused: string | null; linkGone: boolean };
 
 /** Where Laravel sends someone signed in who opens a page for guests. */
 const SIGNED_IN_HOME = '/dashboard';
@@ -292,16 +295,29 @@ export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
     if (forGuests && (await useSession()).user !== null) {
         await follow(SIGNED_IN_HOME);
 
-        return { props: null, refused: null };
+        return { props: null, refused: null, linkGone: false };
     }
 
     const answer = await call<{ props?: P }>('GET', pageDataUrl());
 
     if (answer.ok && answer.data.props !== undefined) {
-        return { props: answer.data.props, refused: null };
+        return { props: answer.data.props, refused: null, linkGone: false };
     }
 
-    return { props: null, refused: answer.to === null ? answer.message : null };
+    if (answer.to !== null) {
+        return { props: null, refused: null, linkGone: false };
+    }
+
+    const status = answer.error?.status;
+
+    if (
+        useRouter().currentRoute.value.meta.emailedLink === true &&
+        (status === 403 || status === 404)
+    ) {
+        return { props: null, refused: null, linkGone: true };
+    }
+
+    return { props: null, refused: answer.message, linkGone: false };
 }
 
 /**
