@@ -130,11 +130,13 @@ export default defineAppConfig({
             variants: { size: { md: { container: 'h-4' } } },
         },
         // A label over its field, 6 px apart, and the error 6 px below it. A
-        // link beside the label (the hint, such as "Forgot your password?")
-        // takes the page's line height.
+        // standing hint (the description) sits 6 px under the label at its
+        // size, as a checkbox's does. A link beside the label (the hint, such
+        // as "Forgot your password?") takes the page's line height.
         formField: {
             slots: {
                 label: 'text-[13px] leading-none text-ink/80',
+                description: 'mt-1.5 text-[13px]',
                 hint: 'flex leading-normal',
                 error: 'mt-1.5',
             },
