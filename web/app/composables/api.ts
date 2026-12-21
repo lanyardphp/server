@@ -157,6 +157,8 @@ export async function follow(
         {
             origin: location.origin,
             isAppPage: (path) => router.resolve(path).name !== 'not-found',
+            isEmailedLinkPage: (path) =>
+                router.resolve(path).meta.emailedLink === true,
             onEmailedLinkPage:
                 router.currentRoute.value.meta.emailedLink === true,
         },

@@ -379,6 +379,20 @@ describe('follow()', () => {
 
         expect(navigateTo.mock.calls).toEqual([['/probe', { external: true }]]);
     });
+
+    test('enters a page an emailed link opens with a full load, from any other page', async () => {
+        const router = useRouter();
+        router.addRoute({ name: 'probe', path: '/probe', component: page });
+        await router.push('/probe');
+
+        await follow('/email/verify/7/abc?expires=1&signature=s');
+        await follow('/api/reset-password/the-token?email=a%40b.test');
+
+        expect(navigateTo.mock.calls).toEqual([
+            ['/email/verify/7/abc?expires=1&signature=s', { external: true }],
+            ['/reset-password/the-token?email=a%40b.test', { external: true }],
+        ]);
+    });
 });
 
 describe('requests', () => {
