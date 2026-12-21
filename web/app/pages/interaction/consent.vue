@@ -131,5 +131,6 @@ async function answer(decision: 'allow' | 'deny') {
         v-else
         :tenant="session.name"
         :reason="INTERACTION_EXPIRED"
+        :take-focus="answering !== null"
     />
 </template>

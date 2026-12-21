@@ -126,6 +126,63 @@ describe.each([
     });
 });
 
+/**
+ * The card a pressed button was on goes, and the button with it: focus
+ * would fall to the body, with nothing said.
+ */
+test.each([
+    [
+        'consent',
+        'Allow',
+        Consent,
+        {
+            status: 200,
+            client: appT,
+            app: null,
+            redirectHost: 't.test',
+            loopback: false,
+            scopes: [],
+            continue: false,
+        },
+    ],
+    ['logout', 'Sign out', Logout, { status: 200, client: null }],
+    [
+        'no-access',
+        'Ask for access',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: true },
+    ],
+    [
+        'no-access',
+        'Back to App T',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: false },
+    ],
+])(
+    'on the %s page, %s once its answer no longer counts takes focus to the heading that says so',
+    async (kind, pressed, page, shown) => {
+        answering({
+            [`POST /oauth/interactions/${kind}/${HANDLE}`]: [
+                404,
+                { message: 'Not Found' },
+            ],
+        });
+        const mounted = await open(page, kind, shown);
+        const control = mounted
+            .findAll<HTMLElement>('button, a')
+            .find((element) => element.text() === pressed)!;
+
+        control.element.focus();
+        await control.trigger('click');
+        await flushPromises();
+
+        expect(mounted.get('h1').text()).toBe('That didn’t work');
+        expect(document.activeElement).toBe(mounted.get('h1').element);
+
+        mounted.unmount();
+    },
+);
+
 describe('the consent page', () => {
     const consent = {
         status: 200,
