@@ -3,11 +3,52 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
+use Inertia\Inertia;
 use Keyring\Testing\InteractsWithKeyring;
 
 abstract class TestCase extends BaseTestCase
 {
     use InteractsWithKeyring;
+
+    /**
+     * The props of each of Keyring's pages the Nuxt app reads, by page, as
+     * web/app/types/api.ts has them: Keyring's own and this app's beside them.
+     */
+    private const array KEYRING_PAGES = [
+        'login' => ['canResetPassword', 'canRegister', 'status', 'email', 'app', 'registration' => ['open', 'invited', 'domains']],
+        'register' => ['registration' => ['open', 'invited', 'domains']],
+        'challenge' => ['purpose', 'factor', 'authenticator', 'challenge', 'alternatives', 'canTrustDevice', 'app'],
+        'confirm' => ['purpose', 'factor', 'authenticator', 'challenge', 'alternatives', 'canTrustDevice', 'app'],
+        'forgot-password' => ['status'],
+        'reset-password' => ['token', 'email'],
+        'verify-email' => ['status'],
+        'email-verification' => ['email', 'url', 'expires', 'signature'],
+        'email-change' => ['action', 'url', 'token'],
+        'device-report' => ['device', 'url', 'expires', 'signature'],
+    ];
+
+    /**
+     * The data of each of the app's own pages the Nuxt app reads, by the
+     * name of the route under /api that answers it, as web/app/types/api.ts
+     * has it.
+     */
+    private const array APP_PAGES = [
+        'home' => [],
+        'dashboard' => [
+            'session' => ['signedInAt', 'factors', 'assurance'],
+            'yourApps' => ['open', 'requestable'],
+            'connectedApps',
+            'demoSettings' => ['locator', 'breachCheck' => ['signIns', 'newPasswords'], 'emailPreviews'],
+        ],
+        'agents' => ['agents'],
+        'profile.edit' => ['mustVerifyEmail', 'pendingEmail'],
+        'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'mustChangePassword'],
+    ];
+
+    /** What /api/session answers, every key of it the Nuxt app reads. */
+    private const array SESSION = ['user', 'name', 'now', 'status', 'statusMessage', 'replaceRecoveryCodes', 'demoLocation'];
 
     protected function setUp(): void
     {
@@ -18,5 +59,50 @@ abstract class TestCase extends BaseTestCase
 
         // Pages render without a Vite build.
         $this->withoutVite();
+    }
+
+    /**
+     * One of Keyring's pages as the Nuxt app loads it: JSON that's never
+     * cached or sniffed (its props can hold an emailed link's token), with
+     * the page's name and every prop the app reads.
+     */
+    protected function assertKeyringPage(TestResponse $response, string $page): TestResponse
+    {
+        return $response
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertJsonPath('page', $page)
+            ->assertJsonStructure(['page', 'props' => self::KEYRING_PAGES[$page]]);
+    }
+
+    /**
+     * One of the app's own pages as the Nuxt app loads it: JSON that's never
+     * sniffed, with every key of it the page reads.
+     */
+    protected function assertAppPage(TestResponse $response, string $route): TestResponse
+    {
+        return $response
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertJsonStructure(self::APP_PAGES[$route]);
+    }
+
+    /**
+     * A page only the Inertia shell renders, for the shell's own tests:
+     * the pages anyone could open are the Nuxt app's now.
+     */
+    protected function shellPage(): string
+    {
+        Route::middleware('web')->get('/a-shell-page', fn () => Inertia::render('admin/home'));
+
+        return '/a-shell-page';
+    }
+
+    /** /api/session's answer, with every key the Nuxt app reads. */
+    protected function assertSession(TestResponse $response): TestResponse
+    {
+        return $response->assertJsonStructure(self::SESSION);
     }
 }

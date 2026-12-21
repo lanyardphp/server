@@ -1,11 +1,18 @@
-<!-- The seal at rest, before anyone has signed in: a paper disc in a dashed
-line ring with the mark in off grey (the Sign-in mockup's 64 px glyph). -->
+<script setup lang="ts">
+/**
+ * The seal at rest, before anyone has signed in: a paper disc in a dashed
+ * line ring with the mark in off grey (the Sign-in mockup's 64 px glyph,
+ * 40 px small, as on the challenge page).
+ */
+const { small = false } = defineProps<{ small?: boolean }>();
+</script>
+
 <template>
     <svg
         role="img"
         aria-label="No session yet"
         viewBox="-90 -90 180 180"
-        class="size-16"
+        :class="small ? 'size-10' : 'size-16'"
     >
         <circle
             r="80"

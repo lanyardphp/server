@@ -56,6 +56,8 @@ test('Caddy gets every inline script hash from every page, once each, and HSTS o
             '}',
             "@hsts expression {env.APP_ENV} != 'local'",
             'header @hsts Strict-Transport-Security "max-age=31536000; includeSubDomains"',
+            '@emailed_link path /reset-password/* /email/verify/* /email-changes/* /devices/*/report',
+            'header @emailed_link >Referrer-Policy "no-referrer"',
             '',
         ].join('\n'),
     );
@@ -68,12 +70,66 @@ test('nginx gets the same headers on every response, HSTS included', () => {
         [
             '# The headers of the SPA documents, written after each build by web/scripts/csp.ts:',
             "# script-src holds the sha256 of every inline script in the build's HTML.",
+            'set $lanyard_referrer_policy "same-origin";',
+            'if ($uri ~ "^/reset-password/|^/email/verify/|^/email-changes/|^/devices/[^/]+/report$") {',
+            '\tset $lanyard_referrer_policy "no-referrer";',
+            '}',
             `add_header Content-Security-Policy "${policy}" always;`,
             'add_header X-Frame-Options "DENY" always;',
             'add_header X-Content-Type-Options "nosniff" always;',
-            'add_header Referrer-Policy "same-origin" always;',
+            'add_header Referrer-Policy $lanyard_referrer_policy always;',
             'add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;',
             '',
         ].join('\n'),
     );
+});
+
+// A URL that holds a token or a signature stays out of the Referer of what
+// its page loads: the pages emailed links open, Keyring's, and nothing else.
+test('nginx sends no Referer from the pages emailed links open alone', () => {
+    writeServerConfigs(join(output, 'public'));
+    const pattern = new RegExp(
+        /if \(\$uri ~ "(.+)"\)/.exec(
+            readFileSync(join(output, 'csp.nginx.conf'), 'utf8'),
+        )![1]!,
+    );
+
+    for (const path of [
+        '/reset-password/a-token',
+        '/email/verify/1/a-hash',
+        '/email-changes/1/confirm/a-token',
+        '/email-changes/1/revert/a-token',
+        '/devices/01abc/report',
+    ]) {
+        expect(path, path).toMatch(pattern);
+    }
+
+    for (const path of [
+        '/login',
+        '/email/verify',
+        '/reset-password',
+        '/devices/01abc/report/more',
+        '/settings/reset-password/a-token',
+    ]) {
+        expect(path, path).not.toMatch(pattern);
+    }
+});
+
+// Valet's driver (LocalValetDriver.php) sends the documents' headers from
+// PHP, so it reads them as data: the same headers, no HSTS (Valet is local
+// development), and the emailed links' pattern for their Referrer-Policy.
+test('Valet gets the same headers as JSON, with the emailed links’ pattern', () => {
+    writeServerConfigs(join(output, 'public'));
+    const valet = JSON.parse(
+        readFileSync(join(output, 'csp.json'), 'utf8'),
+    ) as { headers: Record<string, string>; emailedLink: string };
+
+    expect(valet.headers).toEqual({
+        'Content-Security-Policy': policy,
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+    });
+    expect('/reset-password/a-token').toMatch(new RegExp(valet.emailedLink));
+    expect('/login').not.toMatch(new RegExp(valet.emailedLink));
 });

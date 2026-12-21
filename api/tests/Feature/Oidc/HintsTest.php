@@ -3,7 +3,6 @@
 namespace Tests\Feature\Oidc;
 
 use App\Models\User;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Models\Authenticator;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Clients\Clients;
@@ -66,7 +65,7 @@ class HintsTest extends OidcTestCase
 
         $this->app['auth']->forgetGuards();
         $this->flushSession();
-        $this->get($url)->assertRedirect(route('login'));
+        $this->get($url)->assertRedirect('/login');
 
         $this->assertSame('login_required', $this->redirectQuery($this->signedIn($this->bob, $this->bobsTotp)->get($url))['error']);
         $this->assertArrayHasKey('code', $this->redirectQuery($this->signedIn()->get($url)));
@@ -161,15 +160,15 @@ class HintsTest extends OidcTestCase
 
     public function test_a_login_hint_fills_in_the_login_form()
     {
-        $this->get($this->authorizeUrl(['login_hint' => 'alice@example.test']))->assertRedirect(route('login'));
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page->component('auth/login')->where('email', 'alice@example.test'));
+        $this->get($this->authorizeUrl(['login_hint' => 'alice@example.test']))->assertRedirect('/login');
+        $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.email', 'alice@example.test');
 
         $this->flushSession();
-        $this->get($this->authorizeUrl())->assertRedirect(route('login'));
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page->where('email', ''));
+        $this->get($this->authorizeUrl())->assertRedirect('/login');
+        $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.email', '');
 
         $this->flushSession();
-        $this->get('/dashboard?login_hint=alice@example.test')->assertRedirect(route('login'));
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page->where('email', ''));
+        $this->get('/api/dashboard?login_hint=alice@example.test')->assertRedirect('/login');
+        $this->assertKeyringPage($this->getJson(route('login')), 'login')->assertJsonPath('props.email', '');
     }
 }

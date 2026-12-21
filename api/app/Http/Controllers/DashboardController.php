@@ -3,11 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Support\DemoLocator;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
-use Inertia\Response;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
 use Keyring\Login\Verification;
@@ -22,14 +21,14 @@ class DashboardController extends Controller
      * The "things to try" cards. A few depend on how the app was started,
      * so the cards say which settings are on.
      */
-    public function __invoke(Request $request, Launcher $launcher, Sessions $sessions, SessionAssurance $assurance): Response
+    public function __invoke(Request $request, Launcher $launcher, Sessions $sessions, SessionAssurance $assurance): JsonResponse
     {
         [$grants, $clients] = [Lanyard::table('grants'), Lanyard::table('clients')];
         $userId = (string) $request->user()->id;
 
         $signedInAt = $sessions->current($request)?->authenticatedAt;
 
-        return Inertia::render('dashboard', [
+        return response()->json([
             // When this session signed in, what it has proved and the level
             // that reaches, as Keyring counts it.
             'session' => [

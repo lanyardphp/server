@@ -15,8 +15,8 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\ServiceProvider;
-use Inertia\Inertia;
 use Keyring\Facades\Keyring;
 use Keyring\Factors\EmailCode;
 use Keyring\Factors\Password;
@@ -150,8 +150,6 @@ class KeyringServiceProvider extends ServiceProvider
         // UncompromisedVerifier is bound by then.
         $this->app->when(BreachedPassword::class)->needs('$score')->give(fn () => 0);
 
-        // Keyring's pages already match the starter kit's names (auth/login,
-        // auth/challenge...). Step-up confirmation reuses the challenge page.
         // Signing in or confirming for an authorize request names its app:
         // an operator's by its name, an agent known by its metadata document
         // by that document's host, as the consent page does (the name in a
@@ -161,14 +159,14 @@ class KeyringServiceProvider extends ServiceProvider
 
             return $client === null ? null : ($client->metadataDocumentHost() ?? $client->name);
         };
-        Keyring::page('challenge', fn (array $props) => Inertia::render('auth/challenge', [...$props, 'app' => $app()]));
-        Keyring::page('confirm', fn (array $props) => Inertia::render('auth/challenge', [...$props, 'app' => $app()]));
+        Keyring::page('challenge', fn (array $props) => $this->page('challenge', [...$props, 'app' => $app()]));
+        Keyring::page('confirm', fn (array $props) => $this->page('confirm', [...$props, 'app' => $app()]));
 
         // Signing in for an authorize request with a login_hint starts with
         // that email address filled in (OIDC Core 3.1.2.1). The page says
         // how to get an account: by invitation only, unless anyone or an
         // allowed domain may register.
-        Keyring::page('login', fn (array $props) => Inertia::render('auth/login', [
+        Keyring::page('login', fn (array $props) => $this->page('login', [
             ...$props,
             'email' => app(AuthenticationRequests::class)->loginHintFor(request()),
             'app' => $app(),
@@ -178,7 +176,7 @@ class KeyringServiceProvider extends ServiceProvider
         // Registering takes an invitation unless config/registration.php says
         // otherwise (CreateNewUser checks it), so the page says what it
         // takes instead of showing a form that can't work.
-        Keyring::page('register', fn (array $props) => Inertia::render('auth/register', [
+        Keyring::page('register', fn (array $props) => $this->page('register', [
             ...$props,
             'registration' => app(WhoMayRegister::class)->forPage(request()),
         ]));
@@ -188,6 +186,22 @@ class KeyringServiceProvider extends ServiceProvider
         // Keyring's own settings, which lanyard/keyring fills in: see its
         // README, "Configuration"
         // (https://github.com/lanyardphp/lanyard/blob/main/packages/keyring/README.md).
+    }
+
+    /**
+     * One of Keyring's pages with this app's props added, for the Nuxt app,
+     * in Keyring's own shape, which its useChallenge() loads. Like Keyring's
+     * other pages with "pages" off, it answers nothing but JSON.
+     *
+     * @param  array<string, mixed>  $props
+     */
+    protected function page(string $name, array $props): JsonResponse
+    {
+        $request = request();
+
+        abort_unless($request->expectsJson() && ! $request->hasHeader('X-Inertia'), 404);
+
+        return new JsonResponse(['page' => $name, 'props' => $props]);
     }
 
     /**

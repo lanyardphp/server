@@ -52,13 +52,7 @@ class HandleInertiaRequests extends Middleware
             'replaceRecoveryCodes' => fn () => (bool) $request->user()?->keyring->shouldReplaceRecoveryCodes(),
             // The login page's "Pretend to be in" picker, only with the demo
             // locator (KEYRING_LOCATOR=demo).
-            'demoLocation' => fn () => DemoLocator::enabled() ? [
-                'current' => DemoLocator::current($request),
-                'places' => array_map(fn (array $place) => [
-                    'city' => $place['city'],
-                    'country' => $place['country'],
-                ], DemoLocator::PLACES),
-            ] : null,
+            'demoLocation' => fn () => DemoLocator::picker($request),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

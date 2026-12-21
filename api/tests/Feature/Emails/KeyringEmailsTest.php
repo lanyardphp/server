@@ -247,7 +247,7 @@ class KeyringEmailsTest extends TestCase
 
         $this->assertSame('Verify your email address', $mail->subject);
         $this->assertWellFormed($rendered);
-        $this->assertMatchesRegularExpression('#href="'.preg_quote(url('/email/verify/'.$user->id), '#').'/[0-9a-f]+\?expires=\d+&amp;signature=[0-9a-f]+"#', $rendered['html']);
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(url('/api/email/verify/'.$user->id), '#').'/[0-9a-f]+\?expires=\d+&amp;signature=[0-9a-f]+"#', $rendered['html']);
         $this->assertStringContainsString('This link expires in 60 minutes.', $rendered['text']);
     }
 
@@ -283,7 +283,7 @@ class KeyringEmailsTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->post('http://evil.example/forgot-password', ['email' => $user->email]);
+        $this->post('http://evil.example/api/forgot-password', ['email' => $user->email]);
 
         $sent = app('mailer')->getSymfonyTransport()->messages();
         $this->assertCount(1, $sent);

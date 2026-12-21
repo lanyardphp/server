@@ -6,7 +6,6 @@ import {
     Mail,
     type LucideIcon,
 } from 'lucide-react';
-import { ago } from '@/components/keyring/sign-in-methods';
 import { Badge } from '@/components/ui/badge';
 import {
     InsetCard,
@@ -15,7 +14,7 @@ import {
     InsetCardList,
     InsetCardTitle,
 } from '@/components/ui/inset-card';
-import { factorList, factorName, fullDate } from '@/keyring/format';
+import { ago, factorList, factorName, fullDate } from '@/keyring/format';
 
 export type ActivityRow = {
     id: string;

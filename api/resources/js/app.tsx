@@ -1,32 +1,20 @@
+import { configureRoutes } from '@entity/keyring/react';
 import { createInertiaApp } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import AdminLayout from '@/layouts/admin-layout';
-import AppLayout from '@/layouts/app-layout';
-import AuthLayout from '@/layouts/auth-layout';
-import SettingsLayout from '@/layouts/settings/layout';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
+// Keyring's routes answer under /api, beside the Nuxt app's (config/keyring.php).
+configureRoutes({ prefix: 'api' });
+
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
-    layout: (name) => {
-        switch (true) {
-            case name === 'welcome':
-                return null;
-            case name === 'auth/login':
-                return [AuthLayout, { ridge: true }];
-            case name.startsWith('auth/'):
-                return AuthLayout;
-            case name.startsWith('admin/'):
-                return AdminLayout;
-            case name.startsWith('settings/'):
-                return [AppLayout, SettingsLayout];
-            default:
-                return AppLayout;
-        }
-    },
+    // The admin console is all that's left here: every other page is the
+    // Nuxt app's.
+    layout: () => AdminLayout,
     strictMode: true,
     withApp(app) {
         return (

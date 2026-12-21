@@ -84,7 +84,7 @@ class BrowserHeadersTest extends OidcTestCase
 
     public function test_the_starters_own_pages_are_never_sniffed()
     {
-        $this->assertSame('nosniff', $this->get('/login')->assertOk()->headers->get('X-Content-Type-Options'));
+        $this->assertSame('nosniff', $this->get($this->shellPage())->assertOk()->headers->get('X-Content-Type-Options'));
     }
 
     public function test_lanyards_json_answers_are_never_sniffed()

@@ -254,9 +254,11 @@ async function expectRefused(
     expect(attempt.status).toBe(422);
     expect(attempt.reported).toBe(0);
     await expect(
-        page.getByText(
-            "This key couldn't be added. Only certain security keys are accepted here, and this doesn't appear to be one of them.",
-        ),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(
+                "This key couldn't be added. Only certain security keys are accepted here, and this doesn't appear to be one of them.",
+            ),
     ).toBeVisible();
 
     // No recovery codes, the button is ready for another go, and the key is

@@ -7,7 +7,6 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
-use Inertia\Testing\AssertableInertia as Assert;
 use Lanyard\Directory\Invitations;
 use Tests\TestCase;
 
@@ -35,9 +34,16 @@ class InviteOnlyRegistrationTest extends TestCase
 
     public function test_by_default_the_page_says_registering_takes_an_invitation()
     {
-        $this->get(route('register'))->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('auth/register')
-            ->where('registration', ['open' => false, 'invited' => false, 'domains' => []]));
+        $this->assertKeyringPage($this->getJson(route('register'))->assertOk(), 'register')
+            ->assertJsonPath('props.registration', ['open' => false, 'invited' => false, 'domains' => []]);
+    }
+
+    /** As the Nuxt app asks for it: Keyring's page name and props, with this app's own beside them. */
+    public function test_the_nuxt_app_gets_the_page_in_keyrings_shape_with_what_registering_takes()
+    {
+        $this->getJson(route('register'))->assertOk()
+            ->assertJsonPath('page', 'register')
+            ->assertJsonPath('props.registration', ['open' => false, 'invited' => false, 'domains' => []]);
     }
 
     public function test_posting_the_form_without_an_invitation_makes_no_account()
@@ -65,8 +71,8 @@ class InviteOnlyRegistrationTest extends TestCase
     {
         $this->get(app(Invitations::class)->link('Invited@Example.com', self::APP_INVITE))->assertRedirect(route('register'));
 
-        $this->get(route('register'))->assertInertia(fn (Assert $page) => $page
-            ->where('registration', ['open' => false, 'invited' => true, 'domains' => []]));
+        $this->assertKeyringPage($this->getJson(route('register')), 'register')
+            ->assertJsonPath('props.registration', ['open' => false, 'invited' => true, 'domains' => []]);
 
         $this->register('invited@example.com')
             ->assertSessionHasNoErrors()
@@ -123,7 +129,7 @@ class InviteOnlyRegistrationTest extends TestCase
         $this->travel(1)->second();
 
         $this->register('invited@example.com')->assertSessionHasErrors(['email' => self::REFUSED]);
-        $this->get(route('register'))->assertInertia(fn (Assert $page) => $page->where('registration.invited', false));
+        $this->assertKeyringPage($this->getJson(route('register')), 'register')->assertJsonPath('props.registration.invited', false);
         $this->assertSame(0, User::query()->count());
     }
 
@@ -131,8 +137,8 @@ class InviteOnlyRegistrationTest extends TestCase
     {
         config(['registration.allowed_domains' => ['example.com']]);
 
-        $this->get(route('register'))->assertInertia(fn (Assert $page) => $page
-            ->where('registration', ['open' => false, 'invited' => false, 'domains' => ['example.com']]));
+        $this->assertKeyringPage($this->getJson(route('register')), 'register')
+            ->assertJsonPath('props.registration', ['open' => false, 'invited' => false, 'domains' => ['example.com']]);
 
         $this->register('Someone@Example.com')->assertSessionHasNoErrors()->assertSessionHas('status', 'registration-received');
 
@@ -147,8 +153,8 @@ class InviteOnlyRegistrationTest extends TestCase
     {
         config(['registration.mode' => 'open']);
 
-        $this->get(route('register'))->assertInertia(fn (Assert $page) => $page
-            ->where('registration', ['open' => true, 'invited' => false, 'domains' => []]));
+        $this->assertKeyringPage($this->getJson(route('register')), 'register')
+            ->assertJsonPath('props.registration', ['open' => true, 'invited' => false, 'domains' => []]);
 
         $this->register('someone@example.com')->assertSessionHasNoErrors()->assertSessionHas('status', 'registration-received');
         $this->assertSame(1, User::query()->count());
@@ -158,7 +164,7 @@ class InviteOnlyRegistrationTest extends TestCase
     {
         config(['registration.mode' => 'opne']);
 
-        $this->get(route('register'))->assertInertia(fn (Assert $page) => $page->where('registration.open', false));
+        $this->assertKeyringPage($this->getJson(route('register')), 'register')->assertJsonPath('props.registration.open', false);
         $this->register('someone@example.com')->assertSessionHasErrors(['email' => self::REFUSED]);
         $this->assertSame(0, User::query()->count());
     }

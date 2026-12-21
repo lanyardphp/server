@@ -10,7 +10,6 @@ use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
 use Keyring\Models\SecurityEvent;
@@ -60,8 +59,8 @@ class LocationsTest extends TestCase
         $this->withoutMiddleware(PreventRequestForgery::class);
         $user = User::factory()->create();
 
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page->where('demoLocation', null));
-        $this->post(route('demo-location'), ['place' => 'tokyo'])->assertNotFound();
+        $this->assertSession($this->getJson(route('session'))->assertOk())->assertJsonPath('demoLocation', null);
+        $this->postJson(route('demo-location'), ['place' => 'tokyo'])->assertNotFound();
 
         $this->signInFrom($user, 'tokyo');
 
@@ -150,26 +149,26 @@ class LocationsTest extends TestCase
 
     public function test_the_login_page_offers_the_places_only_with_the_demo_locator()
     {
-        $this->get(route('login'))->assertInertia(fn (Assert $page) => $page->where('demoLocation', null));
+        $this->assertSession($this->getJson(route('session'))->assertOk())->assertJsonPath('demoLocation', null);
 
         config(['keyring.devices.locator' => DemoLocator::class]);
 
-        $this->withCookie(DemoLocator::COOKIE, 'tokyo')->get(route('login'))->assertInertia(fn (Assert $page) => $page
-            ->where('demoLocation.current', 'tokyo')
-            ->where('demoLocation.places.paris', ['city' => 'Paris', 'country' => 'FR']));
+        $this->assertSession($this->withCredentials()->withCookie(DemoLocator::COOKIE, 'tokyo')->getJson(route('session'))->assertOk())
+            ->assertJsonPath('demoLocation.current', 'tokyo')
+            ->assertJsonPath('demoLocation.places.paris', ['city' => 'Paris', 'country' => 'FR']);
     }
 
     public function test_picking_a_place_sets_the_cookie()
     {
-        $this->post(route('demo-location'), ['place' => 'tokyo'])->assertNotFound();
+        $this->postJson(route('demo-location'), ['place' => 'tokyo'])->assertNotFound();
 
         config(['keyring.devices.locator' => DemoLocator::class]);
 
-        $this->from(route('login'))->post(route('demo-location'), ['place' => 'tokyo'])
-            ->assertRedirect(route('login'))
+        $this->postJson(route('demo-location'), ['place' => 'tokyo'])
+            ->assertNoContent()
             ->assertCookie(DemoLocator::COOKIE, 'tokyo');
 
-        $this->post(route('demo-location'), ['place' => 'atlantis'])->assertSessionHasErrors('place');
+        $this->postJson(route('demo-location'), ['place' => 'atlantis'])->assertJsonValidationErrors('place');
     }
 
     private function signInFrom(User $user, string $place): TestResponse

@@ -20,7 +20,7 @@ class PasswordResetTest extends TestCase
 
     public function test_reset_password_link_screen_can_be_rendered()
     {
-        $response = $this->get(route('password.request'));
+        $response = $this->getJson(route('password.request'));
 
         $response->assertOk();
     }
@@ -45,7 +45,7 @@ class PasswordResetTest extends TestCase
         $this->post(route('password.email'), ['email' => $user->email]);
 
         Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
-            $response = $this->get(route('password.reset', $notification->token));
+            $response = $this->getJson(route('password.reset', $notification->token));
 
             $response->assertOk();
 

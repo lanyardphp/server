@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Support\DemoLocator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Models\Authenticator;
 use Lanyard\Access\ClientAccess;
@@ -22,7 +21,7 @@ class DashboardTest extends TestCase
     public function test_guests_are_redirected_to_the_login_page()
     {
         $response = $this->get(route('dashboard'));
-        $response->assertRedirect(route('login'));
+        $response->assertRedirect('/login');
     }
 
     public function test_authenticated_users_can_visit_the_dashboard()
@@ -41,23 +40,22 @@ class DashboardTest extends TestCase
     {
         $this->actingAs(User::factory()->withSecondFactor()->create());
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->component('dashboard')
-            ->where('demoSettings', [
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('demoSettings', [
                 'locator' => null,
                 'breachCheck' => ['signIns' => false, 'newPasswords' => false],
                 'emailPreviews' => false,
-            ]));
+            ]);
 
         config(['keyring.devices.locator' => DemoLocator::class, 'keyring.passwords.uncompromised' => true]);
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('demoSettings.locator', 'demo')
-            ->where('demoSettings.breachCheck', ['signIns' => true, 'newPasswords' => true]));
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('demoSettings.locator', 'demo')
+            ->assertJsonPath('demoSettings.breachCheck', ['signIns' => true, 'newPasswords' => true]);
 
         config(['keyring.devices.locator' => HeaderLocator::class]);
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('demoSettings.locator', 'cloudflare'));
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('demoSettings.locator', 'cloudflare');
     }
 
     /**
@@ -76,18 +74,55 @@ class DashboardTest extends TestCase
         $this->registerApp('Hidden', ClientAccess::Assigned, initiateLoginUri: 'https://hidden.test/login');
         $this->actingAs($user);
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('yourApps', [
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('yourApps', [
                 'open' => [['clientId' => $wiki->id, 'name' => 'Wiki', 'url' => 'https://wiki.test/auth/initiate-login?iss=https%3A%2F%2Fidp.example']],
                 'requestable' => [['clientId' => $payroll->id, 'name' => 'Payroll', 'requestState' => null]],
-            ]));
+            ]);
 
         $this->post(route('lanyard.access-requests'), ['client_id' => $payroll->id])
             ->assertStatus(303)
-            ->assertRedirect(route('dashboard'));
+            ->assertRedirect('/dashboard');
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('yourApps.requestable', [['clientId' => $payroll->id, 'name' => 'Payroll', 'requestState' => 'pending']]));
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('yourApps.requestable', [['clientId' => $payroll->id, 'name' => 'Payroll', 'requestState' => 'pending']]);
+    }
+
+    /**
+     * The Nuxt app asks as JSON (a fetch() can't show the redirect Lanyard's
+     * own route answers with), and the list then shows the request.
+     */
+    public function test_asking_from_the_app_answers_as_json_and_the_list_then_shows_it_pending()
+    {
+        $payroll = $this->registerApp('Payroll', ClientAccess::Assigned, requestable: true);
+        $this->actingAs(User::factory()->withSecondFactor()->create());
+
+        $this->postJson(route('access-requests'), ['client_id' => $payroll->id])->assertNoContent();
+
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('yourApps.requestable', [['clientId' => $payroll->id, 'name' => 'Payroll', 'requestState' => 'pending']]);
+    }
+
+    /**
+     * An app the person can't ask for is refused the same way whatever the
+     * reason, and asking counts against Lanyard's limit per person, as the
+     * no-access page's form does.
+     */
+    public function test_asking_from_the_app_is_refused_for_an_app_that_cant_be_asked_for_and_past_the_limit()
+    {
+        $mail = $this->registerApp('Mail', ClientAccess::Everyone);
+        $payroll = $this->registerApp('Payroll', ClientAccess::Assigned, requestable: true);
+        config(['lanyard.rate_limits.access_requests_per_person_per_hour' => 3]);
+        $this->actingAs(User::factory()->withSecondFactor()->create());
+
+        foreach ([$mail->id, 'no-such-app'] as $clientId) {
+            $this->postJson(route('access-requests'), ['client_id' => $clientId])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('client_id');
+        }
+
+        $this->postJson(route('access-requests'), ['client_id' => $payroll->id])->assertNoContent();
+        $this->postJson(route('access-requests'), ['client_id' => $payroll->id])->assertTooManyRequests();
     }
 
     /**
@@ -102,14 +137,14 @@ class DashboardTest extends TestCase
 
         $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
         $this->post(route('keyring.login.verify', 'totp'), ['code' => $this->totpCode($totp)])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('session', [
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('session', [
                 'signedInAt' => now()->toIso8601String(),
                 'factors' => ['password', 'totp'],
                 'assurance' => 'AAL2',
-            ]));
+            ]);
     }
 
     /**
@@ -122,9 +157,9 @@ class DashboardTest extends TestCase
         $wiki = $this->registerApp('Wiki', ClientAccess::Everyone, initiateLoginUri: 'https://wiki.test/auth/initiate-login');
         app(Subjects::class)->grant($wiki, $user);
 
-        $this->actingAs($user)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('connectedApps.0.clientId', $wiki->id)
-            ->where('connectedApps.0.name', 'Wiki'));
+        $this->assertAppPage($this->actingAs($user)->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('connectedApps.0.clientId', $wiki->id)
+            ->assertJsonPath('connectedApps.0.name', 'Wiki');
     }
 
     public function test_your_apps_is_empty_without_apps_to_open_or_ask_for()
@@ -132,8 +167,7 @@ class DashboardTest extends TestCase
         $this->registerApp('Mail', ClientAccess::Everyone);
         $this->actingAs(User::factory()->withSecondFactor()->create());
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('yourApps', ['open' => [], 'requestable' => []]));
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('yourApps', ['open' => [], 'requestable' => []]);
     }
 
     /**
@@ -147,13 +181,11 @@ class DashboardTest extends TestCase
         // Unset, as the app ships. Nothing here calls the API.
         config(['keyring.passwords.uncompromised' => null]);
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => true]));
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => true]);
 
         config(['keyring.passwords.uncompromised' => false]);
 
-        $this->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
-            ->where('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => false]));
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => false]);
     }
 
     /**
@@ -165,7 +197,7 @@ class DashboardTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)->get(route('dashboard'))
-            ->assertRedirect(route('security.edit', absolute: false))
+            ->assertRedirect('/settings/security')
             ->assertSessionHas('status', 'enroll-first');
 
         $this->actingAs($user)->getJson(route('dashboard'))
@@ -183,7 +215,7 @@ class DashboardTest extends TestCase
         Authenticator::factory()->emailCode()->for($user, 'authenticatable')->create();
 
         $this->actingAs($user)->get(route('dashboard'))
-            ->assertRedirect(route('security.edit', absolute: false));
+            ->assertRedirect('/settings/security');
     }
 
     private function registerApp(string $name, ClientAccess $access, bool $requestable = false, ?string $initiateLoginUri = null): Client

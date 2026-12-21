@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
@@ -44,9 +43,11 @@ class DemoOnlyTest extends TestCase
     {
         $this->app['env'] = $environment;
 
-        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('welcome')
-            ->missing('demoAccounts'));
+        $this->assertAppPage($this->getJson(route('home'))->assertOk(), 'home')
+            ->assertJsonMissingPath('demoAccounts')
+            ->assertExactJson([])
+            ->assertDontSee(DatabaseSeeder::TOTP_SECRET, false)
+            ->assertDontSee(DatabaseSeeder::RECOVERY_CODES[0], false);
     }
 
     #[DataProvider('elsewhere')]

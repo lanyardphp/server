@@ -136,7 +136,7 @@ class EnrollmentResumeTest extends OidcTestCase
         ])->assertSessionHas('status', 'registration-received');
 
         $newcomer = User::query()->where('email', 'new@example.test')->sole();
-        $this->get($this->verificationLink($newcomer))->assertRedirect(route('login'));
+        $this->getJson($this->verificationLink($newcomer))->assertUnauthorized()->assertJsonPath('page', 'login');
         $this->post(route('login.store'), ['email' => 'new@example.test', 'password' => 'a-long-new-passphrase'])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($newcomer);
 

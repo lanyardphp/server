@@ -137,7 +137,7 @@ class StepUpTest extends OidcTestCase
     {
         $url = $this->authorizeUrl(['prompt' => 'login']);
 
-        $this->get($url)->assertRedirect(route('login'));
+        $this->get($url)->assertRedirect('/login');
         $this->travel(1)->seconds();
         $this->actingAs($this->user)->verifiedWith($this->totp)->freshAt(now());
         $this->travel(1)->seconds();

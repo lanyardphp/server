@@ -6,7 +6,6 @@ use App\Models\User;
 use App\Providers\KeyringServiceProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Keyring\Testing\VirtualAuthenticator;
 use Keyring\Testing\VirtualManufacturer;
@@ -61,8 +60,7 @@ class SecurityKeyAttestationTest extends TestCase
     {
         $this->add(new VirtualAuthenticator)->assertOk();
 
-        $this->get(route('security.edit'))
-            ->assertInertia(fn (Assert $page) => $page->where('assurance', 'AAL2'));
+        $this->assertAppPage($this->getJson(route('security.edit')), 'security.edit')->assertJsonPath('assurance', 'AAL2');
 
         $this->user->authenticators()->delete();
         $maker = new VirtualManufacturer;
@@ -70,8 +68,7 @@ class SecurityKeyAttestationTest extends TestCase
 
         $this->add($maker->key(self::YUBIKEY))->assertOk();
 
-        $this->get(route('security.edit'))
-            ->assertInertia(fn (Assert $page) => $page->where('assurance', 'AAL3'));
+        $this->assertAppPage($this->getJson(route('security.edit')), 'security.edit')->assertJsonPath('assurance', 'AAL3');
     }
 
     public function test_passkeys_need_no_attestation_either_way()

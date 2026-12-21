@@ -5,14 +5,13 @@
 # checks it against the routes. A path matches exactly, or by its start when
 # it ends in *.
 @laravel {
-	# The API, the protocol endpoints, invitation links and the health checks.
-	path /api/* /oauth/* /.well-known/* /invitations/* /up /ready
+	# The API (/api itself is the start page's data), the protocol
+	# endpoints, invitation links and the health checks.
+	path /api /api/* /oauth/* /.well-known/* /invitations/* /up /ready
 	# Files in api/public: the emails' images and the favicons.
 	path /images/emails/* /favicon.ico /favicon.svg /apple-touch-icon.png /robots.txt
 	# The pages Inertia still serves, its build and the forms they post.
-	path / /dashboard /agents /demo-location /settings /settings/* /admin /admin/* /build/*
-	path /login /login/* /logout /register /forgot-password /reset-password /reset-password/*
-	path /confirm /confirm/* /email/* /email-changes/* /devices/* /user/*
+	path /admin /admin/* /build/*
 }
 
 # While developing (APP_ENV=local) only: the demo's links, the mail previews

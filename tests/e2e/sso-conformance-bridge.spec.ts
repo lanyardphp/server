@@ -84,7 +84,7 @@ test('the conformance bridge gives up on a sign-in that never sticks', async ({
             }),
     );
     await page.route(
-        (url) => url.origin === IDP && url.pathname === '/login',
+        (url) => url.origin === IDP && url.pathname === '/api/login',
         (route) => {
             if (route.request().method() !== 'POST') {
                 return route.continue();
@@ -93,8 +93,12 @@ test('the conformance bridge gives up on a sign-in that never sticks', async ({
             signIns++;
 
             return route.fulfill({
-                status: 409,
-                headers: { 'X-Inertia-Location': `${IDP}/oauth/authorize` },
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    status: 'authenticated',
+                    redirect: `${IDP}/oauth/authorize`,
+                }),
             });
         },
     );

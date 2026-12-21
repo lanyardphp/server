@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
 use Keyring\Enums\Category;
 use Keyring\Enums\Purpose;
 use Keyring\Factors\EmailCode;
@@ -61,16 +62,16 @@ class DemoStateController
         if ($state === 'reset') {
             Artisan::call('example:reset');
 
-            return to_route('login');
+            return $this->appPage('login');
         }
 
         $twoFactor = fn () => User::query()->where('email', '2fa@keyring.test')->firstOrFail();
 
         return match ($state) {
-            'welcome' => to_route('home'),
-            'login' => to_route('login'),
-            'register' => to_route('register'),
-            'forgot-password' => to_route('password.request'),
+            'welcome' => $this->appPage('home'),
+            'login' => $this->appPage('login'),
+            'register' => $this->appPage('register'),
+            'forgot-password' => $this->appPage('password.request'),
             'challenge-app' => $this->challenge($keyring, $attempts, $twoFactor(), Totp::KEY),
             'challenge-email' => $this->emailCode($keyring, $attempts),
             'challenge-recovery' => $this->challenge($keyring, $attempts, $twoFactor(), RecoveryCodes::KEY),
@@ -95,7 +96,7 @@ class DemoStateController
         $attempt->requirement = $requirement ?? $keyring->requirementFor($user, $attempt);
         $attempts->save($attempt);
 
-        return to_route('keyring.login.challenge', ['factor' => $factor]);
+        return $this->appPage('keyring.login.challenge', ['factor' => $factor]);
     }
 
     /**
@@ -130,7 +131,18 @@ class DemoStateController
             $email ? $this->at(Verification::of($email), $at) : null,
         ])));
 
-        return to_route($route);
+        return $this->appPage($route);
+    }
+
+    /**
+     * One of the Nuxt app's pages, by the route that serves its data under
+     * /api (Keyring's among them): that route's path without /api.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    protected function appPage(string $route, array $parameters = []): RedirectResponse
+    {
+        return redirect(Str::after(route($route, $parameters, absolute: false), '/api') ?: '/');
     }
 
     protected function at(Verification $verification, int $at): Verification

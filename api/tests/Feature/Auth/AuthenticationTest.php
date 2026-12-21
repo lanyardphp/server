@@ -6,7 +6,6 @@ use App\Models\User;
 use App\Notifications\Keyring\VerificationCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
-use Inertia\Inertia;
 use Keyring\Enums\Assurance;
 use Keyring\Factors\Totp;
 use Keyring\Models\Authenticator;
@@ -21,7 +20,7 @@ class AuthenticationTest extends TestCase
 
     public function test_login_screen_can_be_rendered()
     {
-        $this->get(route('login'))->assertOk();
+        $this->getJson(route('login'))->assertOk();
     }
 
     /**
@@ -33,7 +32,7 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
     }
@@ -59,7 +58,7 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
 
         $this->post(route('keyring.login.verify', 'totp'), ['code' => app(Google2FA::class)->getCurrentOtp($totp->secret)])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
     }
@@ -82,7 +81,7 @@ class AuthenticationTest extends TestCase
             $this->assertGuest();
         }
 
-        $this->post(route('keyring.login.verify', 'totp'), ['code' => $codeFor(0)])->assertRedirect(route('dashboard', absolute: false));
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $codeFor(0)])->assertRedirect('/dashboard');
         $this->assertAuthenticatedAs($user);
 
         $this->post(route('logout'));
@@ -93,25 +92,23 @@ class AuthenticationTest extends TestCase
     }
 
     /**
-     * Some browsers send no Referer at all, and Laravel doesn't remember
-     * Inertia visits as the previous page on its own. Keyring notes each page
-     * it renders, so "back" is the challenge page and not the login page.
+     * Some browsers send no Referer at all. The Nuxt app's requests are JSON,
+     * so a wrong code is answered where it was sent, on the challenge page,
+     * whatever the Referer, never sent back to the login page.
      */
     public function test_a_wrong_code_returns_to_the_challenge_page_without_a_referer()
     {
         $user = User::factory()->create();
         Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
 
-        $this->get(route('login'))->assertOk();
+        $this->assertKeyringPage($this->getJson(route('login'))->assertOk(), 'login');
 
-        $inertia = ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest', 'X-Inertia-Version' => Inertia::getVersion()];
+        $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password']);
+        $this->assertKeyringPage($this->getJson(route('keyring.login.challenge'))->assertOk(), 'challenge');
 
-        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'], $inertia);
-        $this->get(route('keyring.login.challenge'), $inertia)->assertOk();
-
-        $this->post(route('keyring.login.verify', 'totp'), ['code' => '000000'], $inertia)
-            ->assertRedirect(route('keyring.login.challenge'))
-            ->assertSessionHasErrors('code');
+        $this->postJson(route('keyring.login.verify', 'totp'), ['code' => '000000'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('code');
 
         $this->assertGuest();
     }
@@ -140,12 +137,12 @@ class AuthenticationTest extends TestCase
         });
 
         $this->post(route('keyring.login.verify', 'email-code'), ['code' => $code])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
         $this->assertSame(Assurance::AAL1, app(SessionAssurance::class)->level());
 
-        $this->get(route('dashboard'))->assertRedirect(route('security.edit', absolute: false));
+        $this->get(route('dashboard'))->assertRedirect('/settings/security');
     }
 
     public function test_users_can_sign_in_with_a_passkey_alone()
@@ -161,7 +158,7 @@ class AuthenticationTest extends TestCase
         $options = $this->getJson(route('keyring.login.options', 'passkey'))->json('options');
 
         $this->post(route('keyring.login.factor', 'passkey'), ['credential' => $key->assert($options)])
-            ->assertRedirect(route('dashboard', absolute: false));
+            ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);
     }

@@ -66,7 +66,9 @@ test('lists every session and ends one of them', async ({ page, browser }) => {
         .click();
 
     await expect(
-        page.getByText('That session has been signed out.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('That session has been signed out.'),
     ).toBeVisible();
     await expect(sessions(page)).toHaveCount(1);
 
@@ -106,7 +108,11 @@ test('signs out the other sessions along with adding a sign-in method, when aske
 
     expect(confirmed.postDataJSON().sign_out_others).toBe(true);
 
-    await expect(page.getByText('Sign-in method added.')).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Sign-in method added.'),
+    ).toBeVisible();
     await expect(sessions(page)).toHaveCount(1);
     await expect(
         page.getByRole('listitem').filter({ hasText: /Passkey · last used/ }),
@@ -129,7 +135,11 @@ test('leaves the other sessions alone when the box is not ticked', async ({
     await page.getByRole('menuitem', { name: 'Passkey' }).click();
     await enterPasswordToAdd(page, user.password);
 
-    await expect(page.getByText('Sign-in method added.')).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Sign-in method added.'),
+    ).toBeVisible();
     await expect(sessions(page)).toHaveCount(2);
 
     await elsewhere.goto('/dashboard');
@@ -150,7 +160,9 @@ test('"sign out my other sessions" ends them all, and ending this one signs out'
         .click();
 
     await expect(
-        page.getByText("You've been signed out everywhere else."),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText("You've been signed out everywhere else."),
     ).toBeVisible();
     await expect(sessions(page)).toHaveCount(1);
     await expectSignedOut(elsewhere);
@@ -193,7 +205,9 @@ test('holds someone who has to change their password on the page where they do',
     await page.getByRole('button', { name: 'Save' }).click();
 
     await expect(
-        page.getByText('Your password has been changed.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Your password has been changed.'),
     ).toBeVisible();
     await expect(
         page.getByText('Choose a new password to carry on', { exact: true }),

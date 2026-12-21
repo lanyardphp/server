@@ -110,7 +110,9 @@ function caretToEnd(event: Event) {
         </div>
 
         <!-- Over the boxes, but unseen: its text, caret and selection are
-        transparent. 16px keeps iOS from zooming in. -->
+        transparent. 16px keeps iOS from zooming in. The active box shows
+        focus, so the input draws no outline of its own; app.css's
+        :focus-visible rule is unlayered, so no utility can turn it off. -->
         <input
             v-bind="$attrs"
             :id="id"
@@ -124,7 +126,8 @@ function caretToEnd(event: Event) {
             :disabled="disabled"
             :aria-invalid="invalid || undefined"
             :value="code"
-            class="absolute inset-0 size-full cursor-text bg-transparent text-base text-transparent caret-transparent outline-none selection:bg-transparent disabled:cursor-not-allowed"
+            class="absolute inset-0 size-full cursor-text bg-transparent text-base text-transparent caret-transparent selection:bg-transparent disabled:cursor-not-allowed"
+            style="outline: none"
             @input="keepDigits"
             @select="caretToEnd"
             @focus="focused = true"

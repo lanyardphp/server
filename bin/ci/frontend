@@ -39,5 +39,21 @@ cd ../web
 npx --no nuxi prepare
 npm run types:check
 npm run check
+
+# No shield or padlock glyph, red or not: the person's pages say what they
+# mean in words (Lanyard's design, the One Meaning rule).
+if grep -rnE 'lucide[-:](shield|lock)' app; then
+    echo 'A shield or padlock icon in web/app (above): say it in words instead.' >&2
+    exit 1
+fi
+
 npm test
 npm run build
+
+# Each built document is one document: nothing after its </html>.
+find .output/public -name '*.html' | while read -r document; do
+    if [[ $(grep -o '</html>' "$document" | wc -l) -ne 1 ]]; then
+        echo "$document holds more than one document's end: the build wrote over it." >&2
+        exit 1
+    fi
+done

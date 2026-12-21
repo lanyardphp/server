@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Keyring\Contracts\SessionRegistry;
+use Keyring\Enums\Assurance;
+use Keyring\Facades\Keyring;
 use Lanyard\Agents\YourAgents;
 use Lanyard\Consent\Consents;
 use Lanyard\Models\Client;
@@ -120,7 +122,7 @@ class LogoutTest extends OidcTestCase
         $this->post(route('logout'))->assertRedirect('/');
 
         $this->assertGuest();
-        $this->get('/dashboard')->assertRedirect(route('login'));
+        $this->get('/api/dashboard')->assertRedirect('/login');
         Http::assertSent(fn (HttpRequest $request) => $request->url() === 'http://a.test/backchannel');
         Http::assertSent(fn (HttpRequest $request) => $request->url() === 'http://b.test/backchannel' && $request['logout_token'] !== null);
     }
@@ -135,6 +137,49 @@ class LogoutTest extends OidcTestCase
 
         $this->assertGuest();
         $this->assertLoggedOutAtBothClients();
+    }
+
+    /**
+     * Someone who has to choose a new password is kept on the security page,
+     * but a client can still sign them out, with a hint or by asking.
+     */
+    public function test_rp_initiated_logout_still_signs_out_someone_held_for_a_new_password()
+    {
+        Keyring::requirePasswordChange($this->user, 'Asked for by a test.');
+
+        $this->get('/oauth/logout?'.http_build_query([
+            'id_token_hint' => $this->idTokens[$this->client->id],
+            'post_logout_redirect_uri' => 'http://a.test/',
+        ]))->assertRedirect('http://a.test/');
+
+        $this->assertGuest();
+        $this->assertLoggedOutAtBothClients();
+    }
+
+    public function test_the_logout_question_still_signs_out_someone_held_for_a_new_password()
+    {
+        Keyring::requirePasswordChange($this->user, 'Asked for by a test.');
+        $parameters = ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'];
+
+        $this->get('/oauth/logout?'.http_build_query($parameters))->assertOk()->assertViewIs('oidc.logout');
+        $this->post(route('lanyard.logout.confirm'), [...$parameters, '_token' => session()->token()])->assertRedirect('http://a.test/');
+
+        $this->assertGuest();
+        $this->assertLoggedOutAtBothClients();
+    }
+
+    public function test_the_logout_question_still_signs_out_someone_who_has_yet_to_add_a_second_factor()
+    {
+        // Someone else in a browser of their own.
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->actingAs(User::factory()->create())->withAssurance(Assurance::AAL1);
+        $parameters = ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'];
+
+        $this->get('/oauth/logout?'.http_build_query($parameters))->assertOk()->assertViewIs('oidc.logout');
+        $this->post(route('lanyard.logout.confirm'), [...$parameters, '_token' => session()->token()])->assertRedirect('http://a.test/');
+
+        $this->assertGuest();
     }
 
     public function test_a_post_logout_redirect_uri_must_be_registered_for_the_client()

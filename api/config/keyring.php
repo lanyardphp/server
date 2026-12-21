@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\FlashStatusForFullPageLoads;
 use App\Http\Middleware\RefusePasswordRemoval;
+use App\Http\Middleware\SendPageLoadsToTheApp;
 use App\Support\DemoLocator;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
@@ -29,15 +31,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Route Middleware
+    | Routes and Pages
     |--------------------------------------------------------------------------
     |
-    | Keyring's own, and RefusePasswordRemoval: nothing here offers removing
-    | the password, so its route answers 404.
+    | Keyring's routes answer the Nuxt app under /api, beside the app's own,
+    | and its pages are the app's, at the same paths without /api. So nothing
+    | here renders them: a request for one that isn't JSON is a 404.
+    |
+    | Keyring's middleware, RefusePasswordRemoval (nothing here offers
+    | removing the password, so its route answers 404),
+    | SendPageLoadsToTheApp (a page load of one of Keyring's routes, such as
+    | an emailed link, goes to the app's page before the route runs) and
+    | FlashStatusForFullPageLoads (a JSON answer's status is flashed for a
+    | page the app loads in full).
     |
     */
 
-    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class],
+    'prefix' => 'api',
+
+    'pages' => false,
+
+    'middleware' => ['web', AddSecurityHeaders::class, RefusePasswordRemoval::class, SendPageLoadsToTheApp::class, FlashStatusForFullPageLoads::class],
 
     /*
     |--------------------------------------------------------------------------
@@ -100,9 +114,11 @@ return [
     'enrollment_url' => '/settings/security',
 
     // The pages anyone can open stay open to them meanwhile, and so do the
-    // local-only links into each state of the app (example:links), and
-    // signing out from a relying party (OIDC RP-initiated logout).
-    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout'],
+    // local-only links into each state of the app (example:links), signing
+    // out from a relying party (OIDC RP-initiated logout, its question's
+    // answer included), what every page of the Nuxt app reads first and the
+    // security page's own data (routes/api.php).
+    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended', 'security.edit'],
 
     /*
     |--------------------------------------------------------------------------
@@ -130,6 +146,12 @@ return [
     */
 
     'password_change_url' => '/settings/security',
+
+    // As for enrollment: what's open outside the account stays open, and so
+    // do what every page of the Nuxt app reads first and the security
+    // page's own data. Signing out from a relying party, its question's
+    // answer included, still signs them out.
+    'password_change_except' => ['well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended', 'security.edit'],
 
     /*
     |--------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 import { h, type Component } from 'vue';
 import { UButton, UInput, UModal } from '#components';
+import { returnFocusTo } from '~/utils/focus';
 import { mountInApp } from './in-app';
 
 // UInput is generic, which h() can't infer.
@@ -61,4 +62,26 @@ test('a dialog’s actions fill its width, stacked, on a phone and sit in a row 
     expect(slot('footer')).not.toContain('items-center');
 
     page.unmount();
+});
+
+test('a dialog gives focus back to its button as it closes, unless focus has moved on to what follows it', () => {
+    document.body.innerHTML =
+        '<button id="add"></button><div id="dialog"><input id="code"></div><button id="next"></button>';
+    const element = (id: string) => document.getElementById(id)!;
+    const { onCloseAutoFocus } = returnFocusTo(() => element('add'));
+    element('dialog').addEventListener('close', onCloseAutoFocus);
+    const closeWith = (focused: string) => {
+        element(focused).focus();
+        element('dialog').dispatchEvent(
+            new Event('close', { cancelable: true }),
+        );
+    };
+
+    closeWith('code');
+    expect(document.activeElement?.id).toBe('add');
+
+    closeWith('next');
+    expect(document.activeElement?.id).toBe('next');
+
+    document.body.innerHTML = '';
 });

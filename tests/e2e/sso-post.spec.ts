@@ -87,7 +87,7 @@ test('a form posted from app A leaves the IdP session alone, and a posted logout
 
     // Any other page of the IdP's is refused before a session starts, so
     // the browser keeps its cookies (none replaced) and stays signed in.
-    expect(await postFromAppA(page, `${IDP}/logout`, [])).toBe(403);
+    expect(await postFromAppA(page, `${IDP}/api/logout`, [])).toBe(403);
     expect(await page.context().cookies(IDP)).toEqual(cookies);
     await page.goto(`${IDP}/dashboard`);
     await expect(page).toHaveURL(`${IDP}/dashboard`);
