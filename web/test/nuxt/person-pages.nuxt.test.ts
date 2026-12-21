@@ -353,6 +353,36 @@ describe('a session that has just ended', () => {
     });
 });
 
+describe('a failed answer from /api/session', () => {
+    test('is asked again, and the session it answers then shows no status', async () => {
+        answering({
+            'GET /api/session': [
+                [503, { message: 'Service Unavailable' }],
+                [200, signedIn],
+            ],
+            'GET /api/dashboard': [200, dashboard],
+        });
+
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        expect(page.find('[role=status]').exists()).toBe(false);
+        expect(page.get('h1').text()).toContain('Ada');
+
+        page.unmount();
+    });
+
+    test('failing again, is a guest’s with nothing to say', async () => {
+        answering({ 'GET /api/session': [500, { message: 'Server Error' }] });
+
+        expect(await useSession()).toMatchObject({
+            user: null,
+            status: null,
+            statusMessage: null,
+        });
+        expect(sentTo('GET')).toEqual(['/api/session', '/api/session']);
+    });
+});
+
 describe('a status', () => {
     test('is only for the page it sends the browser to: one sent on at once loses it', async () => {
         await useRouter().push('/dashboard');

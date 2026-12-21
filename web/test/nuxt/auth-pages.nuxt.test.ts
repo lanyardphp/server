@@ -178,6 +178,26 @@ describe("a Keyring page's props", () => {
         expect(sent.map(({ url }) => url)).toEqual(['/api/session']);
         expect(wentTo()).toEqual(['/dashboard']);
     });
+
+    test('a guest’s page stays put while /api/session fails, asking it twice, with no status to show', async () => {
+        await useRouter().push('/login');
+        answering({
+            'GET /api/session': [503, { message: 'Service Unavailable' }],
+            'GET /api/login': [200, { page: 'login', props: loginProps }],
+        });
+
+        expect(await loadKeyringPage({ forGuests: true })).toEqual({
+            props: loginProps,
+            refused: null,
+        });
+        expect(sent.map(({ url }) => url)).toEqual([
+            '/api/session',
+            '/api/session',
+            '/api/login',
+        ]);
+        expect(wentTo()).toEqual([]);
+        expect(await takeStatus()).toBeNull();
+    });
 });
 
 describe('the login page', () => {
