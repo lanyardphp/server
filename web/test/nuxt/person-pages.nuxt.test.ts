@@ -140,6 +140,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
 });
@@ -906,6 +907,56 @@ describe('a person’s own pages', () => {
         expect(before).not.toBeNull();
         expect(dark()).toBe(before);
         expect(document.activeElement).toBe(before);
+
+        app.unmount();
+    });
+
+    test('leave focus to the page the person menu opens, never back on its button, which Escape gets', async () => {
+        answering({
+            'GET /api/dashboard': [200, dashboard],
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+        const app = await mountSuspended(App, {
+            route: '/dashboard',
+            attachTo: document.body,
+        });
+        await flushPromises();
+        const menuButton = document.querySelector<HTMLButtonElement>(
+            'header button[aria-haspopup=menu]',
+        )!;
+        const open = async () => {
+            menuButton.focus();
+            menuButton.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+            );
+            await flushPromises();
+        };
+        // The menu gives focus back a moment after it has gone.
+        const afterItCloses = async () => {
+            await flushPromises();
+            vi.runAllTimers();
+            await flushPromises();
+        };
+        vi.useFakeTimers();
+
+        await open();
+        document.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+        await afterItCloses();
+        expect(document.activeElement).toBe(menuButton);
+
+        await open();
+        [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+            .find((item) => item.textContent?.trim() === 'Settings')!
+            .click();
+        await afterItCloses();
+
+        expect(useRouter().currentRoute.value.path).toBe('/settings/profile');
+        expect(document.activeElement).not.toBe(menuButton);
 
         app.unmount();
     });
