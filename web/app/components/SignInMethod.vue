@@ -208,7 +208,7 @@ function removed(answer: Answer) {
                     :id="`remove-${method.id}`"
                     @submit.prevent="remove(password)"
                 >
-                    <Field label="Password" :error="passwordError">
+                    <Field label="Password" :error="passwordError" announce>
                         <UInput
                             v-model="password"
                             type="password"

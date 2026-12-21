@@ -605,6 +605,13 @@ describe('the profile page', () => {
         expect(page.text()).toContain(
             'Nothing on your account can confirm this.',
         );
+        // Said as it appears: focus stays on the button, which says nothing.
+        expect(
+            page
+                .findAll('[role=alert]')
+                .map((alert) => alert.text())
+                .filter((text) => text.includes('Nothing on your account')),
+        ).toEqual(['Nothing on your account can confirm this.']);
 
         page.unmount();
     });
@@ -770,6 +777,37 @@ describe('the security page', () => {
         await flushPromises();
 
         expect(document.activeElement).toBe(manage);
+
+        page.unmount();
+    });
+
+    test('a refused password to remove the last second factor is said as it appears beside the field', async () => {
+        const tooShort =
+            'Without a second factor your password needs at least 15 characters. Change it first, then remove this.';
+        answering({
+            'GET /api/settings/security': [200, security],
+            'DELETE /api/user/authenticators/app-1': [
+                422,
+                {
+                    message: tooShort,
+                    errors: { password: [tooShort] },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const method = page.findComponent({ name: 'SignInMethod' });
+
+        await method.vm.$.setupState.remove();
+        await flushPromises();
+        expect(document.querySelector('[role=dialog] [role=alert]')).toBeNull();
+
+        await method.vm.$.setupState.remove('password');
+        await flushPromises();
+
+        expect(
+            document.querySelector('[role=dialog] [role=alert]')?.textContent,
+        ).toContain(tooShort);
+        expect(toasts()).toEqual([]);
 
         page.unmount();
     });

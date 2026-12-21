@@ -166,7 +166,11 @@ async function resendVerification() {
                     >
                         Cancel the change
                     </UButton>
-                    <InputError v-if="cancelRefused" :message="cancelRefused" />
+                    <InputError
+                        v-if="cancelRefused"
+                        :message="cancelRefused"
+                        role="alert"
+                    />
                 </div>
 
                 <form v-else class="space-y-4" @submit.prevent="changeEmail">
