@@ -12,9 +12,9 @@ return [
     // encrypt what is stored (Lanyard\Security\Secrets). A comma-separated
     // list of "id:base64-secret" (at least 32 random bytes each), the current
     // one first. To rotate, put a new one in front and run
-    // lanyard:keys:rotate; remove the old one only once nothing made with it
-    // is left (refresh chains, IdP sessions, stream headers): the steps are
-    // in Lanyard's docs/host-operations.md
+    // lanyard:keys:rotate --unless-too-soon; remove the old one only once
+    // nothing made with it is left (refresh chains, IdP sessions, stream
+    // headers): the steps are in Lanyard's docs/host-operations.md
     // (https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md).
     'secrets' => env('LANYARD_SECRETS'),
 
