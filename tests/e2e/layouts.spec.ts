@@ -213,3 +213,33 @@ test('a person’s page whose data fails says so under its header, never left bl
     ).toBeVisible();
     await expect(page).toHaveURL(/\/dashboard$/);
 });
+
+test('the sign-in page stays put while /api/session fails, taking the failure for no one signed in', async ({
+    page,
+}) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+
+        if (path.startsWith('/api/')) {
+            asked.push(`${request.method()} ${path}`);
+        }
+    });
+    await page.route('**/api/session', (route) =>
+        route.fulfill({
+            status: 503,
+            json: { message: 'Service Unavailable' },
+        }),
+    );
+
+    await page.goto('/login');
+
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByText('Service Unavailable')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/login$/);
+    expect(asked.filter((request) => request === 'GET /api/session')).toEqual([
+        'GET /api/session',
+        'GET /api/session',
+    ]);
+    expect(asked).not.toContain('GET /api/dashboard');
+});
