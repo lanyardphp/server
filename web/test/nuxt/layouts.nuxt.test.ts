@@ -226,6 +226,22 @@ test('below md the admin nav opens as a sheet from “Toggle sidebar”, which a
     page.unmount();
 });
 
+test('an admin frame with no nav to show has no sidebar, nor a sheet to open below md', async () => {
+    const page = await mountInApp(() =>
+        h(AdminLayout, { nav: [], roles: [], breakGlass: [], user }, () =>
+            h('h1', 'You can’t open this page'),
+        ),
+    );
+
+    expect(page.find('button[aria-label="Toggle sidebar"]').exists()).toBe(
+        false,
+    );
+    expect(document.querySelector('nav[aria-label="Admin"]')).toBeNull();
+    expect(page.get('main').text()).toBe('You can’t open this page');
+
+    page.unmount();
+});
+
 test('the tenant’s initial stays a square tile when a long name has to wrap beside it', async () => {
     const page = await mountInApp(() =>
         h(TenantMark, { name: 'Gemeente Westerkwartier Medewerkersportaal' }),

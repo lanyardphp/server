@@ -19,9 +19,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ago, factorName, fullDate } from '@/keyring/format';
-import { Panel, dateTime, when } from '@/components/console';
+import { Panel, appPage, dateTime, when } from '@/components/console';
 import { people } from '@/routes/admin';
-import { show } from '@/routes/admin/apps';
 
 type Props = {
     person: {
@@ -67,12 +66,12 @@ function Until({ until }: { until: string | null }) {
 
 function AppLink({ id, name }: { id: string; name: string }) {
     return (
-        <Link
-            href={show(id)}
+        <a
+            href={appPage(id)}
             className="rounded-sm font-semibold text-ink underline-offset-3 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
             {name}
-        </Link>
+        </a>
     );
 }
 

@@ -1,8 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import Table from '@/components/table';
 import { Badge } from '@/components/ui/badge';
-import { Code, Panel } from '@/components/console';
-import { show as app } from '@/routes/admin/apps';
+import { Code, Panel, appPage } from '@/components/console';
 import { show as group } from '@/routes/admin/groups';
 
 type Props = {
@@ -72,14 +71,12 @@ export default function MinimumLevels() {
                             {apps.map((item) => (
                                 <tr key={item.id}>
                                     <td>
-                                        <Link
-                                            href={app(item.id, {
-                                                query: { tab: 'sign-in' },
-                                            })}
+                                        <a
+                                            href={appPage(item.id, 'sign-in')}
                                             className={link}
                                         >
                                             {item.name}
-                                        </Link>
+                                        </a>
                                     </td>
                                     <td>
                                         <Level acr={item.minAcr} />

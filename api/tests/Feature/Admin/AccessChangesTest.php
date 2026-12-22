@@ -170,20 +170,19 @@ class AccessChangesTest extends OidcTestCase
 
     public function test_giving_a_group_and_a_person_access_to_an_app_is_in_the_audit_log_by_the_admin(): void
     {
-        $this->console()->post(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->staff->id, 'until' => null])
-            ->assertRedirect(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Staff may use Payroll.');
-        $this->console()->post(route('admin.assignments.store', $this->payroll->id), ['email' => 'dana@example.com', 'until' => '2026-12-31T12:00:00Z'])
-            ->assertRedirect(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes may use Payroll.');
+        $this->console()->postJson(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->staff->id, 'until' => null])
+            ->assertOk()
+            ->assertJsonPath('message', 'Staff may use Payroll.');
+        $this->console()->postJson(route('admin.assignments.store', $this->payroll->id), ['email' => 'dana@example.com', 'until' => '2026-12-31T12:00:00Z'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes may use Payroll.');
 
-        $this->console()->get(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('who', [
-                    'groups' => [['id' => $this->staff->id, 'name' => 'Staff', 'until' => null]],
-                    'people' => [['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'until' => '2026-12-31T12:00:00+00:00', 'canRemove' => true]],
-                ])
-                ->where('groups', [['id' => $this->engineering->id, 'displayName' => 'Engineering'], ['id' => $this->staff->id, 'displayName' => 'Staff']]));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access'])), 'admin.apps.show')
+            ->assertJsonPath('who', [
+                'groups' => [['id' => $this->staff->id, 'name' => 'Staff', 'until' => null]],
+                'people' => [['id' => (string) $this->dana->id, 'name' => 'Dana Reyes', 'until' => '2026-12-31T12:00:00+00:00', 'canRemove' => true]],
+            ])
+            ->assertJsonPath('groups', [['id' => $this->engineering->id, 'displayName' => 'Engineering'], ['id' => $this->staff->id, 'displayName' => 'Staff']]);
         $rows = DB::table(self::TABLE)->where('action', 'assigned')->orderBy('id')->get();
         $this->assertSame([[null, $this->staff->id], [(string) $this->dana->id, null]], $rows->map(fn ($row) => [$row->user_id, $row->group_id === null ? null : (int) $row->group_id])->all());
         $this->assertSame([(string) $this->owner->id], $rows->pluck('actor_id')->unique()->values()->all());
@@ -195,11 +194,11 @@ class AccessChangesTest extends OidcTestCase
     {
         $before = DB::table(self::TABLE)->count();
 
-        $this->console()->post(route('admin.assignments.groups.store', $this->payroll->id), ['group' => 999])->assertSessionHasErrors('group');
-        $this->console()->post(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->staff->id, 'until' => '2026-11-27T09:00:00Z'])->assertSessionHasErrors('until');
-        $this->console()->post(route('admin.assignments.store', $this->payroll->id), ['email' => 'nobody@example.com'])
-            ->assertSessionHasErrors(['email' => 'Nobody signs in as nobody@example.com.']);
-        $this->console()->post(route('admin.assignments.store', 'no-such-app'), ['email' => 'dana@example.com'])->assertNotFound();
+        $this->console()->postJson(route('admin.assignments.groups.store', $this->payroll->id), ['group' => 999])->assertJsonValidationErrors('group');
+        $this->console()->postJson(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->staff->id, 'until' => '2026-11-27T09:00:00Z'])->assertJsonValidationErrors('until');
+        $this->console()->postJson(route('admin.assignments.store', $this->payroll->id), ['email' => 'nobody@example.com'])
+            ->assertJsonValidationErrors(['email' => 'Nobody signs in as nobody@example.com.']);
+        $this->console()->postJson(route('admin.assignments.store', 'no-such-app'), ['email' => 'dana@example.com'])->assertNotFound();
 
         $this->assertSame(0, DB::table('lanyard_client_assignments')->count());
         $this->assertSame($before, DB::table(self::TABLE)->count());
@@ -211,17 +210,17 @@ class AccessChangesTest extends OidcTestCase
         $assignments->assignGroup($this->payroll, 'staff', null, null);
         $assignments->assignPerson($this->payroll, 'dana@example.com', null, null);
 
-        $this->console()->delete(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))
-            ->assertRedirect(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Staff may no longer use Payroll.');
-        $this->console()->delete(route('admin.assignments.destroy', [$this->payroll->id, $this->dana->id]))
-            ->assertRedirect(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']))
-            ->assertSessionHas('inertia.flash_data.toast.message', 'Dana Reyes may no longer use Payroll.');
+        $this->console()->deleteJson(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Staff may no longer use Payroll.');
+        $this->console()->deleteJson(route('admin.assignments.destroy', [$this->payroll->id, $this->dana->id]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes may no longer use Payroll.');
 
         $this->assertSame(0, DB::table('lanyard_client_assignments')->count());
         $this->assertSame(2, DB::table(self::TABLE)->where('action', 'unassigned')->where('actor_id', (string) $this->owner->id)->count());
-        $this->console()->delete(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))->assertNotFound();
-        $this->console()->delete(route('admin.assignments.destroy', [$this->payroll->id, $this->dana->id]))->assertNotFound();
+        $this->console()->deleteJson(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))->assertNotFound();
+        $this->console()->deleteJson(route('admin.assignments.destroy', [$this->payroll->id, $this->dana->id]))->assertNotFound();
     }
 
     public function test_an_apps_access_wants_an_access_admin_over_the_app_not_over_the_group(): void
@@ -230,18 +229,18 @@ class AccessChangesTest extends OidcTestCase
         $overStaff = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($this->staff->id));
         $as = fn () => $this->actingAs($overStaff)->withAssurance(Assurance::AAL2);
 
-        $as()->get(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']))
-            ->assertInertia(fn (Assert $page) => $page->where('can.manageAccess', false)->where('groups', []));
-        $as()->post(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->staff->id])->assertForbidden();
-        $as()->delete(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))->assertForbidden();
-        $as()->post(route('admin.assignments.store', $this->payroll->id), ['email' => 'dana@example.com'])->assertForbidden();
+        $this->assertAppPage($as()->getJson(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access'])), 'admin.apps.show')
+            ->assertJsonPath('can.manageAccess', false)->assertJsonPath('groups', []);
+        $as()->postJson(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->staff->id])->assertForbidden();
+        $as()->deleteJson(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))->assertForbidden();
+        $as()->postJson(route('admin.assignments.store', $this->payroll->id), ['email' => 'dana@example.com'])->assertForbidden();
         $this->assertSame(1, DB::table('lanyard_client_assignments')->count());
 
         $this->flushSession();
         $overPayroll = $this->activeAdmin(Role::AccessAdmin, RoleScope::client($this->payroll->id));
         $this->actingAs($overPayroll)->withAssurance(Assurance::AAL2)
-            ->post(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->engineering->id])
-            ->assertRedirect();
+            ->postJson(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->engineering->id])
+            ->assertOk();
         $this->assertDatabaseHas(self::TABLE, ['action' => 'assigned', 'group_id' => $this->engineering->id, 'actor_id' => (string) $overPayroll->id]);
     }
 
@@ -253,13 +252,13 @@ class AccessChangesTest extends OidcTestCase
         app(Assignments::class)->assignPerson($this->payroll, 'priya@example.com', null, null);
         $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
 
-        $as()->post(route('admin.assignments.store', $this->payroll->id), ['email' => $admin->email])
-            ->assertSessionHasErrors(['email' => 'You can’t change your own access.']);
-        $as()->post(route('admin.assignments.store', $this->payroll->id), ['email' => 'priya@example.com'])
-            ->assertSessionHasErrors(['email' => 'Only an owner changes an admin’s access.']);
-        $as()->delete(route('admin.assignments.destroy', [$this->payroll->id, $appAdmin->id]))->assertForbidden();
-        $as()->get(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access']))
-            ->assertInertia(fn (Assert $page) => $page->where('who.people.0.canRemove', false));
+        $as()->postJson(route('admin.assignments.store', $this->payroll->id), ['email' => $admin->email])
+            ->assertJsonValidationErrors(['email' => 'You can’t change your own access.']);
+        $as()->postJson(route('admin.assignments.store', $this->payroll->id), ['email' => 'priya@example.com'])
+            ->assertJsonValidationErrors(['email' => 'Only an owner changes an admin’s access.']);
+        $as()->deleteJson(route('admin.assignments.destroy', [$this->payroll->id, $appAdmin->id]))->assertForbidden();
+        $this->assertAppPage($as()->getJson(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'access'])), 'admin.apps.show')
+            ->assertJsonPath('who.people.0.canRemove', false);
 
         $this->assertSame(1, DB::table('lanyard_client_assignments')->count());
     }
@@ -269,9 +268,9 @@ class AccessChangesTest extends OidcTestCase
         app(Assignments::class)->assignGroup($this->payroll, 'staff', null, null);
         app(Clients::class)->retire($this->payroll, null);
 
-        $this->console()->post(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->engineering->id])->assertNotFound();
-        $this->console()->post(route('admin.assignments.store', $this->payroll->id), ['email' => 'dana@example.com'])->assertNotFound();
-        $this->console()->delete(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))->assertNotFound();
+        $this->console()->postJson(route('admin.assignments.groups.store', $this->payroll->id), ['group' => $this->engineering->id])->assertNotFound();
+        $this->console()->postJson(route('admin.assignments.store', $this->payroll->id), ['email' => 'dana@example.com'])->assertNotFound();
+        $this->console()->deleteJson(route('admin.assignments.groups.destroy', [$this->payroll->id, $this->staff->id]))->assertNotFound();
         $this->assertSame(1, DB::table('lanyard_client_assignments')->count());
     }
 

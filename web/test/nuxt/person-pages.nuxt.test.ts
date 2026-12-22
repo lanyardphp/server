@@ -1150,7 +1150,9 @@ describe('a person’s own pages', () => {
             vi.runAllTimers();
             await flushPromises();
         };
-        vi.useFakeTimers();
+        // Not requestAnimationFrame: the bar a loading page shows moves on
+        // it while the page loads, so running every timer would never end.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
         await open();
         document.dispatchEvent(

@@ -126,13 +126,21 @@ test('an owner gives the app to the group and to a person and takes each away, e
     const group = page.getByRole('form', { name: 'Give a group access' });
     await group.getByLabel('Group').selectOption({ label: QA });
     await group.getByRole('button', { name: 'Give access' }).click();
-    await expect(page.getByText(`${QA} may use ${WIKI}.`)).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`${QA} may use ${WIKI}.`),
+    ).toBeVisible();
 
     const person = page.getByRole('form', { name: 'Give a person access' });
     await person.getByLabel('Email').fill(SECOND.email);
     await person.getByLabel('Until (optional)').fill(inDays(10));
     await person.getByRole('button', { name: 'Give access' }).click();
-    await expect(page.getByText(`Second User may use ${WIKI}.`)).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`Second User may use ${WIKI}.`),
+    ).toBeVisible();
 
     await expect(
         who.getByRole('listitem').filter({ hasText: QA }),
@@ -148,7 +156,9 @@ test('an owner gives the app to the group and to a person and takes each away, e
         });
         await dialog.getByRole('button', { name: 'Take away access' }).click();
         await expect(
-            page.getByText(`${name} may no longer use ${WIKI}.`),
+            page
+                .getByRole('region', { name: /^Notifications/ })
+                .getByText(`${name} may no longer use ${WIKI}.`),
         ).toBeVisible();
         await expect(dialog).toHaveCount(0);
     }

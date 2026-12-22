@@ -64,10 +64,6 @@ function leavingFor(answer: Answer): Destination | null {
         return answer.to;
     }
 
-    if (answer.error?.status === 403 && answer.data?.reason === 'activate') {
-        return redirectTo('/admin/activate', answer);
-    }
-
     if (answer.error?.status === 403 && answer.message === UNVERIFIED) {
         return redirectTo('/email/verify', answer);
     }
@@ -156,7 +152,7 @@ export async function follow(
         typeof to === 'string' ? to : (to.redirect ?? routes.login),
         {
             origin: location.origin,
-            isAppPage: (path) => router.resolve(path).name !== 'not-found',
+            isAppPage,
             isEmailedLinkPage: (path) =>
                 router.resolve(path).meta.emailedLink === true,
             onEmailedLinkPage:
@@ -174,6 +170,11 @@ export async function follow(
     await navigateTo('load' in move ? move.load : move.push, {
         external: true,
     });
+}
+
+/** Whether this app shows the page at `path`, rather than Laravel. */
+export function isAppPage(path: string): boolean {
+    return useRouter().resolve(path).name !== 'not-found';
 }
 
 /**
@@ -331,9 +332,12 @@ export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
  * under /api, and a way to ask for it again after a change. It's null
  * once call() has taken the browser where a refusal sent it (a guest to
  * sign in, someone held to the security page), or while the page shows a
- * failure nothing sent the browser on from, whose status is `refused`
- * (a 5xx, say). Once the browser has left the page, asking again does
- * nothing: a refusal would send it on from where it is now, a guest's
+ * refusal or failure nothing sent the browser on from, whose status is
+ * `refused` (a 403, 404 or 5xx). Asked again while the browser is still
+ * on the page, it's for the page's query now, which a link to another of
+ * its filters or tabs changes, and an answer to an earlier ask that comes
+ * after it is dropped. Once the browser has left the page, asking again
+ * does nothing: a refusal would send it on from where it is now, a guest's
  * noting the sign-in page as the one to come back to.
  */
 export async function usePageData<
@@ -341,16 +345,22 @@ export async function usePageData<
 >() {
     const router = useRouter();
     const { path } = router.currentRoute.value;
-    const url = pageDataUrl();
     const data = ref<P | null>(null) as Ref<P | null>;
     const refused = ref<number | null>(null);
+    let asks = 0;
 
     async function reload(): Promise<void> {
         if (router.currentRoute.value.path !== path) {
             return;
         }
 
-        const answer = await call<P>('GET', url);
+        const ask = ++asks;
+        const answer = await call<P>('GET', pageDataUrl());
+
+        if (ask !== asks) {
+            return;
+        }
+
         data.value = answer.ok ? answer.data : null;
         refused.value =
             answer.ok || leavingFor(answer) !== null

@@ -111,8 +111,8 @@ class AccessRequestsTest extends OidcTestCase
 
         $this->console()->get(route('admin.requests'))
             ->assertInertia(fn (Assert $page) => $page->where('counts.waiting', 0)->where('requests', []));
-        $this->console()->get(route('admin.apps'))
-            ->assertInertia(fn (Assert $page) => $page->where('waiting', []));
+        $this->assertAppPage($this->console()->getJson(route('admin.apps')), 'admin.apps')
+            ->assertJsonPath('waiting', []);
     }
 
     public function test_an_access_admin_over_the_app_approves_until_a_moment_as_themselves(): void

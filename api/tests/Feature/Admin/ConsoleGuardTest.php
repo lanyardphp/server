@@ -3,12 +3,12 @@
 namespace Tests\Feature\Admin;
 
 use App\Admin\ConsoleAuthorizer;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as Routes;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
 use Lanyard\Access\Groups;
 use Lanyard\Admin\Ability;
@@ -23,14 +23,15 @@ use Tests\TestCase;
  * active is sent to activate one; anyone else gets a 403. Each route that
  * changes something names the ability it needs, checked over the group or
  * app it acts on. The tests walk the route list, so a new route can't skip
- * any of it.
+ * any of it. The Nuxt app's pages read their data under /api/admin, where
+ * the walk finds those routes too.
  */
 class ConsoleGuardTest extends TestCase
 {
     use RefreshDatabase;
 
     /** The routes someone eligible may use with no role active. */
-    private const array EXEMPT = ['admin.activate'];
+    private const array EXEMPT = ['admin.activate', 'admin.context'];
 
     public function test_the_walk_finds_the_console(): void
     {
@@ -82,9 +83,37 @@ class ConsoleGuardTest extends TestCase
             if (in_array($route['name'], self::EXEMPT, true)) {
                 $this->assertNotContains($response->getStatusCode(), [302, 303, 403], "{$route['name']} is open to them");
             } else {
-                $response->assertRedirect(route('admin.activate'));
+                $response->assertRedirect('/admin/activate');
             }
         }
+    }
+
+    /**
+     * The Nuxt app asks in JSON and is told why, and where to go: a form's
+     * refusal is followed only as one of Keyring's redirects. A page Inertia
+     * renders loads the activation page in full.
+     */
+    public function test_the_app_is_told_someone_eligible_with_no_role_active_must_activate_one(): void
+    {
+        $person = User::factory()->withSecondFactor()->create();
+        app(AdminRoles::class)->grant((string) $person->id, Role::AccessAdmin, RoleScope::everything(), null);
+
+        foreach ($this->consoleRoutes() as $route) {
+            if (in_array($route['name'], self::EXEMPT, true)) {
+                continue;
+            }
+
+            $this->actingAs($person)->withAssurance(Assurance::AAL2)
+                ->json($route['method'], $route['uri'])
+                ->assertForbidden()
+                ->assertJsonPath('reason', 'activate')
+                ->assertJsonPath('redirect', '/admin/activate');
+        }
+
+        $this->actingAs($person)->withAssurance(Assurance::AAL2)
+            ->get(route('admin.people'), ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', '/admin/activate');
     }
 
     public function test_the_activation_page_shows_what_they_may_activate(): void
@@ -92,13 +121,11 @@ class ConsoleGuardTest extends TestCase
         $person = User::factory()->withSecondFactor()->create();
         app(AdminRoles::class)->grant((string) $person->id, Role::AccessAdmin, RoleScope::everything(), null);
 
-        $this->actingAs($person)->withAssurance(Assurance::AAL2)
-            ->get(route('admin.activate'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/activate')
-                ->where('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]])
-                ->where('adminNav', []));
+        $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.activate')), 'admin.activate')
+            ->assertExactJson([]);
+        $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
+            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]])
+            ->assertJsonPath('adminNav', []);
     }
 
     public function test_a_role_whose_time_is_up_sends_its_admin_to_activate_again(): void
@@ -111,7 +138,7 @@ class ConsoleGuardTest extends TestCase
 
         $this->actingAs($owner)->withAssurance(Assurance::AAL2)
             ->get(route('admin.home'))
-            ->assertRedirect(route('admin.activate'));
+            ->assertRedirect('/admin/activate');
         $this->assertDatabaseCount('lanyard_audit_events', 3);
         $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'admin_role_ended', 'user_id' => (string) $owner->id, 'actor_id' => null]);
     }
@@ -125,21 +152,19 @@ class ConsoleGuardTest extends TestCase
         $staff = app(Groups::class)->create('staff', 'Staff', null);
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($staff->id), minutes: 60);
 
-        $this->actingAs($admin)->withAssurance(Assurance::AAL2)
-            ->get(route('admin.home'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/home')
-                ->where('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
-                ->where('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
-                ->where('adminNav', [
-                    ['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]],
-                    ['title' => 'Directory', 'items' => [['title' => 'People', 'href' => '/admin/people'], ['title' => 'Groups', 'href' => '/admin/groups']]],
-                    ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
-                    ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests'], ['title' => 'Minimum levels', 'href' => '/admin/minimum-levels'], ['title' => 'Lockouts', 'href' => '/admin/lockouts']]],
-                    ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
-                    ['title' => 'Settings', 'items' => [['title' => 'Signing keys', 'href' => '/admin/keys']]],
-                ]));
+        $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.home')), 'admin.home')
+            ->assertExactJson([]);
+        $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
+            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
+            ->assertJsonPath('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
+            ->assertJsonPath('adminNav', [
+                ['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]],
+                ['title' => 'Directory', 'items' => [['title' => 'People', 'href' => '/admin/people'], ['title' => 'Groups', 'href' => '/admin/groups']]],
+                ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
+                ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests'], ['title' => 'Minimum levels', 'href' => '/admin/minimum-levels'], ['title' => 'Lockouts', 'href' => '/admin/lockouts']]],
+                ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
+                ['title' => 'Settings', 'items' => [['title' => 'Signing keys', 'href' => '/admin/keys']]],
+            ]);
     }
 
     public function test_every_route_that_changes_something_is_in_the_ability_map(): void
@@ -207,7 +232,7 @@ class ConsoleGuardTest extends TestCase
      */
     private function consoleRoutes(array $parameters = []): array
     {
-        $routes = array_filter(Routes::getRoutes()->getRoutes(), fn (Route $route) => $route->uri() === 'admin' || str_starts_with($route->uri(), 'admin/'));
+        $routes = array_filter(Routes::getRoutes()->getRoutes(), fn (Route $route) => preg_match('#^(api/)?admin(/|$)#', $route->uri()) === 1);
 
         return array_values(array_map(fn (Route $route) => [
             'name' => (string) $route->getName(),

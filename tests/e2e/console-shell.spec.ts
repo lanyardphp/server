@@ -16,9 +16,11 @@ test('someone never made an admin gets a 403 from the console', async ({
     await signInOnIdp(page, SECOND);
     await expect(page).toHaveURL(`${IDP}/dashboard`);
 
-    const response = await page.goto(`${IDP}/admin`);
+    // The page is the Nuxt app's static document; its data carries the 403.
+    const answer = page.waitForResponse(`${IDP}/api/admin`);
+    await page.goto(`${IDP}/admin`);
 
-    expect(response?.status()).toBe(403);
+    expect((await answer).status()).toBe(403);
     await logOutOfIdp(page, 'Second User');
 });
 

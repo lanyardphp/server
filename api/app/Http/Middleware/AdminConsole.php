@@ -3,17 +3,14 @@
 namespace App\Http\Middleware;
 
 use App\Admin\ConsoleAuthorizer;
-use App\Models\User;
+use App\Admin\ConsoleContext;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\ResponseFactory;
-use Lanyard\Access\Groups;
-use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRole;
 use Lanyard\Admin\AdminRoles;
-use Lanyard\Admin\Role;
-use Lanyard\Admin\RoleScope;
-use Lanyard\Clients\Clients;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -21,45 +18,21 @@ use Symfony\Component\HttpFoundation\Response;
  * verification: someone never made an admin gets a 403, someone eligible
  * with no role active is sent to activate one (admin:eligible lets them
  * through, for that page), and the route must allow what an active role
- * holds (ConsoleAuthorizer). It shares what the admin layout shows: the nav
- * as far as their roles reach, their roles, and any break-glass owner.
+ * holds (ConsoleAuthorizer). The Nuxt app asks in JSON, so it's told why
+ * (a 403 with the reason "activate") and where to go, as one of Keyring's
+ * redirects, which its forms follow too. The console's
+ * pages Inertia still renders get what the admin layout shows
+ * (ConsoleContext) as shared props.
  *
  * @internal
  */
 final readonly class AdminConsole
 {
-    /** The nav, by group: each link's title, route and the ability that shows it. */
-    private const array NAV = [
-        'Console' => [
-            ['Overview', 'admin.home', Ability::ReadConsole],
-        ],
-        'Directory' => [
-            ['People', 'admin.people', Ability::ReadConsole],
-            ['Groups', 'admin.groups', Ability::ReadConsole],
-        ],
-        'Apps' => [
-            ['Apps', 'admin.apps', Ability::ReadConsole],
-            ['Agents', 'admin.agents', Ability::ReadConsole],
-        ],
-        'Access' => [
-            ['Requests', 'admin.requests', Ability::ReadConsole],
-            ['Minimum levels', 'admin.minimums', Ability::ReadConsole],
-            ['Lockouts', 'admin.lockouts', Ability::ReadConsole],
-        ],
-        'Activity' => [
-            ['Activity', 'admin.activity', Ability::ReadConsole],
-        ],
-        'Settings' => [
-            ['Signing keys', 'admin.keys', Ability::ReadConsole],
-        ],
-    ];
-
     public function __construct(
         private AdminRoles $roles,
         private ConsoleAuthorizer $authorizer,
+        private ConsoleContext $context,
         private ResponseFactory $inertia,
-        private Groups $groups,
-        private Clients $clients,
     ) {}
 
     public function handle(Request $request, Closure $next, string $needs = 'active'): Response
@@ -72,78 +45,32 @@ final readonly class AdminConsole
 
         if ($needs !== 'eligible') {
             if (! array_filter($roles, fn (AdminRole $role) => $role->isActive())) {
-                return redirect()->route('admin.activate');
+                return $this->toActivate($request);
             }
 
             $this->authorizer->authorizeRoute($request, $adminId);
         }
 
         $this->inertia->share([
-            'adminNav' => fn () => $this->nav($adminId),
-            'adminRoles' => fn () => array_map(fn (AdminRole $role) => [
-                'role' => self::label($role->role),
-                'scope' => $this->scope($role->scope),
-                'activeUntil' => $role->activeUntil?->format(DATE_ATOM),
-            ], $roles),
-            'breakGlass' => fn () => $this->breakGlass(),
+            'adminNav' => fn () => $this->context->nav($adminId),
+            'adminRoles' => fn () => $this->context->roles($adminId),
+            'breakGlass' => fn () => $this->context->breakGlass(),
         ]);
 
         return $next($request);
     }
 
-    /** @return list<array{title: string, items: list<array{title: string, href: string}>}> */
-    private function nav(string $adminId): array
+    private function toActivate(Request $request): Response
     {
-        $groups = [];
-
-        foreach (self::NAV as $title => $links) {
-            $items = [];
-
-            foreach ($links as [$label, $route, $ability]) {
-                if ($this->authorizer->allows($adminId, $ability)) {
-                    $items[] = ['title' => $label, 'href' => route($route, absolute: false)];
-                }
-            }
-
-            if ($items !== []) {
-                $groups[] = ['title' => $title, 'items' => $items];
-            }
+        if ($request->expectsJson()) {
+            return new JsonResponse([
+                'message' => 'Activate an admin role first.',
+                'reason' => 'activate',
+                'redirect' => ConsoleContext::page('admin.activate'),
+            ], 403);
         }
 
-        return $groups;
-    }
-
-    /** @return list<array{name: string, activeUntil: string|null}> every owner activated from the shell, while it lasts */
-    private function breakGlass(): array
-    {
-        $activations = array_filter($this->roles->all(), fn (AdminRole $role) => $role->breakGlass && $role->isActive());
-        $names = User::query()->whereKey(array_map(fn (AdminRole $role) => $role->userId, $activations))->pluck('name', 'id');
-
-        return array_values(array_map(fn (AdminRole $role) => [
-            'name' => (string) ($names[$role->userId] ?? $role->userId),
-            'activeUntil' => $role->activeUntil?->format(DATE_ATOM),
-        ], $activations));
-    }
-
-    /** The group's or app's name, or null for everything. */
-    private function scope(RoleScope $scope): ?string
-    {
-        $group = $scope->groupId();
-        $client = $scope->clientId();
-
-        return match (true) {
-            $group !== null => $this->groups->all()->firstWhere('id', $group)->display_name ?? "Group {$group}",
-            $client !== null => $this->clients->stored($client)->name ?? $client,
-            default => null,
-        };
-    }
-
-    private static function label(Role $role): string
-    {
-        return match ($role) {
-            Role::Owner => 'Owner',
-            Role::AppAdmin => 'App admin',
-            Role::AccessAdmin => 'Access admin',
-        };
+        // A full load from a page Inertia renders: the activation page is the Nuxt app's.
+        return Inertia::location(ConsoleContext::page('admin.activate'));
     }
 }

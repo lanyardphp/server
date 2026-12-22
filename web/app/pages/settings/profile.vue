@@ -106,6 +106,8 @@ async function resendVerification() {
                     />
                 </Field>
 
+                <FormError :error="profile.error" />
+
                 <UButton
                     type="submit"
                     :disabled="profile.processing"
@@ -192,6 +194,8 @@ async function resendVerification() {
                             class="sm:max-w-sm"
                         />
                     </Field>
+
+                    <FormError :error="newEmail.error" />
 
                     <UButton type="submit" :disabled="newEmail.processing">
                         Send confirmation

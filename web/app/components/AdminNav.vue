@@ -4,7 +4,7 @@ import type { AdminNavGroup } from '~/types/api';
 /**
  * The console's grouped nav. The link the page is under says so with
  * aria-current: the deepest one, so /admin/apps/new is under Apps, not
- * Overview's /admin.
+ * Overview's /admin. A page Laravel still serves loads in full.
  */
 const { groups } = defineProps<{ groups: AdminNavGroup[] }>();
 const emit = defineEmits<{ navigate: [] }>();
@@ -35,6 +35,7 @@ const current = computed(
                     <ULink
                         raw
                         :to="item.href"
+                        :external="!isAppPage(item.href)"
                         :active="item.href === current"
                         :aria-current="
                             item.href === current ? 'page' : undefined

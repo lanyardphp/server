@@ -45,7 +45,23 @@ abstract class TestCase extends BaseTestCase
         'agents' => ['agents'],
         'profile.edit' => ['mustVerifyEmail', 'pendingEmail'],
         'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'mustChangePassword'],
+        'admin.context' => ['adminNav', 'adminRoles', 'breakGlass'],
+        'admin.home' => [],
+        'admin.activate' => [],
+        'admin.apps' => ['agents', 'kind', 'counts' => ['all'], 'apps' => ['*' => self::APP_ROW], 'waiting' => ['*' => ['name', 'app', 'at']], 'signingKey', 'canAddApp'],
+        'admin.agents' => ['agents', 'apps' => ['*' => self::APP_ROW]],
+        'admin.apps.create' => [],
+        'admin.apps.show' => [
+            'tab',
+            'app' => ['id', 'name', 'host', 'kind', 'retired', 'retiredAt', 'minimumLevel', 'minimumRaised', 'access', 'signals', 'lastSignInAt', 'confidential', 'metadataDocument', 'redirectUris', 'postLogoutRedirectUris', 'backchannelLogoutUri', 'scopes', 'claims', 'sector', 'minAcr', 'initiateLoginUri', 'refreshTokens', 'firstParty', 'everyone', 'requestable', 'previousSecretUntil'],
+            'levels', 'who' => ['groups', 'people'], 'groups', 'waiting', 'stream', 'deliveries', 'activity',
+            'can' => ['changeSettings', 'manageAccess', 'makeFirstParty', 'rotateSecret', 'retire'],
+        ],
+        'admin.keys' => ['keys' => ['*' => ['kid', 'state', 'retiredAt']], 'canManage'],
     ];
+
+    /** One app in the console's lists, as the Nuxt app reads it. */
+    private const array APP_ROW = ['id', 'name', 'host', 'kind', 'retired', 'retiredAt', 'minimumLevel', 'minimumRaised', 'access', 'signals', 'lastSignInAt'];
 
     /** What /api/session answers, every key of it the Nuxt app reads. */
     private const array SESSION = ['user', 'name', 'now', 'status', 'statusMessage', 'replaceRecoveryCodes', 'demoLocation'];
@@ -95,7 +111,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function shellPage(): string
     {
-        Route::middleware('web')->get('/a-shell-page', fn () => Inertia::render('admin/home'));
+        Route::middleware('web')->get('/a-shell-page', fn () => Inertia::render('admin/people'));
 
         return '/a-shell-page';
     }
