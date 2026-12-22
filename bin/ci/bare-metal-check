@@ -10,6 +10,9 @@
 #   has removed in time; and another account on the server (nobody) can read
 #   neither the cached config nor the backup, nor reach FrankenPHP's admin
 #   API;
+# - a checkout, its permissions set as the guide's source install says (the
+#   0.0.1 tarball, the same build, stands in for it): the app caches its
+#   config there, and nobody can read its .env or that cache;
 # - 0.0.2, from a copy of this checkout whose Nuxt app differs, so its pages
 #   carry other script hashes, goes in as upgrading.md says: unpacked beside
 #   it, current switched, FrankenPHP reloaded, migrated, the worker and the
@@ -250,6 +253,19 @@ for backup in "${backups[@]}"; do
 done
 others_shut_out
 echo "/ready answers 200, / carries the build's policy, the backup is in ${backups[*]}, and other accounts reach neither the cached config, the backup nor the admin API"
+
+echo '==> install-bare-metal.md, from source'
+source=/srv/source/server
+docker exec "$container" mkdir -p "$source"
+docker exec "$container" tar -xzf /root/lanyard-server-0.0.1.tar.gz -C "$source" --strip-components=1
+run "$install" source 0.0.1 "$source/web"
+docker exec --workdir "$source/api" "$container" runuser -u lanyard -- php artisan config:cache >/dev/null
+for file in .env bootstrap/cache/config.php; do
+    if docker exec --user nobody "$container" cat "$source/api/$file" >/dev/null 2>&1; then
+        fail "another account on the server reads the checkout's api/$file"
+    fi
+done
+echo "the app caches a checkout's config, and other accounts read neither it nor the checkout's .env"
 
 echo '==> upgrading.md, to 0.0.2'
 run "$upgrade" unpack 0.0.2

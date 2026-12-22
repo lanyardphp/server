@@ -223,4 +223,16 @@ npm ci
 npm run build
 ```
 
-The checkout then runs as a release does, with `LANYARD_ROOT` naming it and its `.env` in `api/`.
+The checkout then runs as a release does, with `LANYARD_ROOT` naming it and the `lanyard` user made as above. Its `.env` goes in `api/`, readable by the app alone, and the app writes to `api/storage` and `api/bootstrap/cache`, whose caches hold `.env`'s settings, so close that to the server's other accounts too:
+
+<!-- check: source -->
+```sh
+cd ..
+cp .env.example api/.env
+chown root:lanyard api/.env
+chmod 640 api/.env
+chown -R lanyard:lanyard api/storage api/bootstrap/cache
+chmod 750 api/bootstrap/cache
+```
+
+Then fill in `api/.env` as [above](#fill-in-env).
