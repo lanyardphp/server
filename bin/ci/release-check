@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# A release as bin/release/build makes it (the release workflow runs the same
+# build on a tag), for this machine's architecture, as version 0.0.0, into a
+# folder of its own, then checked:
+# - the tarball holds every path `bin/release/files tarball` lists and
+#   nothing else (the build itself refuses an env file, a test,
+#   node_modules, a database, a log or Valet's driver in it);
+# - SHA256SUMS covers the tarball, compose.yaml and env.example, and
+#   `sha256sum -c` passes; env.example names the release;
+# - the image holds no api/.env, and once migrated on SQLite answers /ready
+#   with 200;
+# - the tarball, unpacked in a plain container of the image's base (PHP and
+#   FrankenPHP, no Composer, no Node), migrates on SQLite, makes its signing
+#   keys and answers /ready with 200 through its own docker/Caddyfile;
+# - actionlint, from its image, finds nothing in release.yml.
+# Not part of bin/ci/all. Removes its image, containers and folder.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+version=0.0.0
+image=ghcr.io/lanyardphp/server:$version
+top=lanyard-server-$version
+out=$(mktemp -d)
+image_run=lanyard-release-check-image
+tarball_run=lanyard-release-check-tarball
+actionlint=mirror.gcr.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+tear_down() {
+    local status=$? name
+    for name in "$image_run" "$tarball_run"; do
+        if (( status != 0 )) && docker container inspect "$name" >/dev/null 2>&1; then
+            echo "==> $name's log" >&2
+            docker logs --tail 40 "$name" >&2 2>&1 || true
+        fi
+    done
+    docker rm --force "$image_run" "$tarball_run" >/dev/null 2>&1 || true
+    docker image rm "$image" >/dev/null 2>&1 || true
+    rm -rf "$out"
+    exit "$status"
+}
+trap tear_down EXIT
+
+fail() {
+    echo "release-check: $*" >&2
+    exit 1
+}
+
+# Each entry of the tarball under one of the listed paths (or a folder
+# holding one), and each listed path in it.
+unlisted_entries() { # <tarball>
+    tar -tzf "$1" | listed=$(bin/release/files tarball) awk -v top="$top/" '
+        BEGIN { count = split(ENVIRON["listed"], paths, "\n"); for (i = 1; i <= count; i++) present[paths[i]] = 0 }
+        {
+            entry = $0
+            sub(/\/$/, "", entry)
+            if (entry "/" == top) next
+            if (index(entry, top) != 1) { print "outside " top ": " $0; next }
+            entry = substr(entry, length(top) + 1)
+            for (i = 1; i <= count; i++) {
+                if (entry == paths[i]) { present[entry] = 1; next }
+                if (index(entry, paths[i] "/") == 1 || index(paths[i], entry "/") == 1) next
+            }
+            print "not listed: " entry
+        }
+        END { for (path in present) if (!present[path]) print "listed, but missing: " path }'
+}
+
+# A container of <image> that runs <unpack> in its working directory, then
+# migrates on SQLite, makes the signing keys and runs FrankenPHP on its
+# docker/Caddyfile. Created, not started.
+create_server() { # <name> <image> <unpack>
+    docker create --name "$1" --publish 127.0.0.1::80 \
+        --env SERVER_NAME=:80 \
+        --env APP_URL=http://localhost \
+        --env APP_KEY="base64:$(openssl rand -base64 32)" \
+        --env LANYARD_SECRETS="1:$(openssl rand -base64 32)" \
+        --env DB_CONNECTION=sqlite \
+        --env DB_DATABASE=/tmp/lanyard.sqlite \
+        --env CACHE_STORE=file \
+        --env LOG_CHANNEL=stderr \
+        "$2" sh -c "set -e
+$3
+touch \"\$DB_DATABASE\"
+php api/artisan migrate --force
+php api/artisan lanyard:keys:rotate --if-missing
+exec frankenphp run --config docker/Caddyfile --adapter caddyfile" >/dev/null
+}
+
+wait_for_ready() { # <name>
+    local address tries=0
+    docker start "$1" >/dev/null
+    address=$(docker port "$1" 80/tcp | head -1)
+    until [[ $(curl -s -o /dev/null -w '%{http_code}' "http://$address/ready") == 200 ]]; do
+        [[ $(docker inspect --format '{{.State.Running}}' "$1") == true ]] || fail "$1 stopped before /ready answered"
+        (( ++tries < 60 )) || fail "$1: /ready never answered 200"
+        sleep 2
+    done
+}
+
+bin/release/build "$version" "$out"
+tarball=$out/$top.tar.gz
+
+echo '==> the tarball holds what bin/release/files lists'
+unlisted=$(unlisted_entries "$tarball")
+[[ -z $unlisted ]] || fail "the tarball doesn't match bin/release/files tarball:"$'\n'"$unlisted"
+echo "$(tar -tzf "$tarball" | wc -l | tr -d ' ') entries, each under a listed path, every listed path present"
+
+echo '==> SHA256SUMS'
+assets=$(find "$out" -maxdepth 1 -type f ! -name SHA256SUMS -exec basename {} \; | sort)
+[[ $assets == $(awk '{ print $2 }' "$out/SHA256SUMS" | sort) ]] || fail "SHA256SUMS doesn't list every asset: $(cat "$out/SHA256SUMS")"
+(cd "$out" && sha256sum -c SHA256SUMS)
+grep -qx "LANYARD_VERSION=$version" "$out/env.example" || fail "env.example doesn't name $version"
+cmp -s compose.yaml "$out/compose.yaml" || fail "the release's compose.yaml isn't this checkout's"
+
+echo '==> the image'
+docker run --rm "$image" test ! -e api/.env || fail 'the image holds api/.env'
+echo 'no api/.env'
+create_server "$image_run" "$image" ''
+wait_for_ready "$image_run"
+echo '/ready answers 200'
+
+echo '==> the tarball, unpacked where there is no Composer or Node'
+base=$(sed -n 's/^FROM \(.*\) AS base$/\1/p' Dockerfile)
+[[ -n $base ]] || fail "no base stage in the Dockerfile"
+create_server "$tarball_run" "$base" '
+if command -v composer || command -v node || command -v npm; then
+    echo "Composer or Node is installed here" >&2
+    exit 1
+fi
+mkdir /srv/lanyard
+tar -xzf /tmp/release.tar.gz -C /srv/lanyard --strip-components=1
+cd /srv/lanyard
+export LANYARD_ROOT=/srv/lanyard'
+docker cp "$tarball" "$tarball_run:/tmp/release.tar.gz"
+wait_for_ready "$tarball_run"
+echo '/ready answers 200'
+
+echo '==> actionlint'
+docker run --rm --volume "$PWD/.github:/repo/.github:ro" --workdir /repo "$actionlint" -no-color .github/workflows/release.yml
+echo 'release.yml is clean'

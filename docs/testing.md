@@ -7,7 +7,7 @@ Each CI job is one script in `bin/ci/` (`.github/workflows/ci.yml` and `conforma
 
 ```bash
 bin/ci/all                            # the full local CI run, every job below: lint and the frontend check side by side, then the PHP suite on its three databases at the same time, then the browser suites, then the two conformance plans at the same time; non-zero if any failed
-bin/ci/lint                           # the tests and modules the monorepo's packages/keyring/WHAT-KEYRING-ADDS.md names, the env table in docs/environment.md, then Pint, PHPStan and composer-require-checker
+bin/ci/lint                           # the tests and modules the monorepo's packages/keyring/WHAT-KEYRING-ADDS.md names, the env table in docs/environment.md, .dockerignore against bin/release/files, then Pint, PHPStan and composer-require-checker
 bin/ci/frontend                       # the frontend: npm run types:check (tsc) and npm run check (vp check: Oxfmt and Oxlint) for the specs here and the emails' build in api/, then in web/ nuxi prepare, npm run types:check (nuxi typecheck), npm run check, npm test (Vitest) and npm run build (nuxi generate and the headers with the build's script and style hashes)
 bin/ci/php-tests sqlite|pgsql|mysql   # this app's PHPUnit suite, in parallel (php artisan test --parallel); PostgreSQL and MySQL in a Docker container of the run's own, on a free local port
 bin/ci/touched < paths                # the suite a pull request runs for the changed paths on stdin, one per line, and frontend for the frontend
@@ -16,6 +16,7 @@ bin/ci/e2e                            # the SSO and console browser suite in doc
 bin/ci/conformance op                 # the OpenID conformance suite's four provider plans against the same compose IdP, against the baseline in conformance/
 bin/ci/conformance ssf                # the SSF transmitter plan (CAEP interop profile), push and poll, against the compose IdP, against the baseline in conformance/ssf/
 bin/ci/compose-smoke                  # compose.yaml as an install runs it (the image built here, a .env made from .env.example, on free ports of 127.0.0.1) with tests/e2e/compose-smoke.spec.ts (playwright.compose.config.ts) and a restart, then compose.dev.yaml through nuxt dev; not part of bin/ci/all
+bin/ci/release-check                  # a release as the release workflow builds it, for this machine's architecture (bin/release/build 0.0.0): the tarball holds what bin/release/files lists, SHA256SUMS checks out, the image has no api/.env and answers /ready, the tarball unpacked in a plain FrankenPHP container (no Composer, no Node) migrates and answers /ready through its own docker/Caddyfile, and actionlint passes release.yml; not part of bin/ci/all
 ```
 
 They run on the `php` first on `PATH`, which Composer and the tools in `vendor/bin` use too, so putting another PHP's `bin` first runs them there: `PATH=/opt/homebrew/opt/php/bin:$PATH bin/ci/php-tests sqlite` (Homebrew's `php`, 8.6 as of November 2026). `bin/ci/e2e` and `bin/ci/conformance` are the exception: they run in containers on PHP 8.5, the IdP on the image's own. `bin/ci/lint` refuses 8.6: composer-require-checker must run on the minimum, where `Time\Duration` and `clamp()` still come from polyfills. CI runs the PHP suite on PHP 8.5, the minimum, and 8.6, and the rest on 8.5.

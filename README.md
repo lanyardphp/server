@@ -18,7 +18,7 @@ npm ci                       # the browser suites' tools
 (cd api && composer install && npm ci)   # npm for the emails' build
 (cd web && npm ci && npm run build)
 (cd ../lanyard-dev/tests/relying-party && composer install)
-bin/ci/lint                  # the keyring page's tests and the env table in docs/environment.md, then Pint, PHPStan and composer-require-checker
+bin/ci/lint                  # the keyring page's tests, the env table in docs/environment.md and .dockerignore, then Pint, PHPStan and composer-require-checker
 bin/ci/php-tests sqlite      # this app's suite (or pgsql, mysql)
 bin/ci/all                   # everything CI runs
 ```
@@ -36,6 +36,12 @@ docker build --build-context monorepo=../lanyard-dev --tag lanyard-server .
 ```bash
 export UID GID=$(id -g)                    # bash or zsh: PHP runs as you, so it can write api/storage on Linux
 docker compose -f compose.dev.yaml up -d   # then https://localhost:8443 (HTTPS_PORT picks another port)
+```
+
+Each `vX.Y.Z` tag is a release (`.github/workflows/release.yml`). The image goes to GHCR as `ghcr.io/lanyardphp/server`, tagged `X.Y.Z` and `X.Y`, for amd64 and arm64. The GitHub Release holds `lanyard-server-X.Y.Z.tar.gz` for servers without Docker (the image's app: `api/` with its production dependencies, the Nuxt app's build with its header files, and `docker/`, plus `.env.example`), so such a server needs PHP and a web server but neither Composer nor Node. Beside it are `compose.yaml`, `env.example` (the production `.env.example` with the release in `LANYARD_VERSION`) and `SHA256SUMS`. The workflow builds against the monorepo tag `.github/monorepo-ref` names, so that file names a tag when a release is cut. `bin/release/files` lists what the tarball holds and writes `.dockerignore`. To build a release here, for this machine's architecture and without pushing anything, run `bin/release/build`; `bin/ci/release-check` builds one and checks it:
+
+```bash
+bin/release/build 1.2.3 ../release   # the image ghcr.io/lanyardphp/server:1.2.3, and the assets in ../release
 ```
 
 A change to the packages is a pull request on the monorepo. When one changes a package's `composer.json` requirements, run `composer update 'lanyard/*'` in `api/` and commit the lock with the app change that goes with it; `.github/monorepo-ref` names the monorepo branch CI checks out beside this repo.

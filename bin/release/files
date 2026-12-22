@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# What a release is made of: the one list behind the image's build context
+# and the tarball.
+#
+#   bin/release/files dockerignore   prints .dockerignore, committed as it
+#                                    prints (bin/ci/lint checks it)
+#   bin/release/files tarball        prints the paths the tarball holds, a
+#                                    line each (bin/ci/release-check checks
+#                                    them)
+#
+# The image copies the app's own paths as they are and builds the rest:
+# api/vendor from api/composer.json and composer.lock, without dev
+# dependencies, and web/.output from the Nuxt app's sources.
+# bin/release/build copies the image's /app into the tarball and adds
+# .env.example.
+set -euo pipefail
+
+# This repo's paths the image ships as they are.
+app=(
+    api/app
+    api/artisan
+    api/bootstrap
+    api/composer.json
+    api/composer.lock
+    api/config
+    api/database
+    api/public
+    api/resources/views
+    api/routes
+    api/storage
+    docker
+)
+
+# What the image builds web/.output from, and doesn't ship.
+web_sources=(
+    web/app
+    web/nuxt.config.ts
+    web/.npmrc
+    web/package.json
+    web/package-lock.json
+    web/public
+    web/scripts
+    web/shared
+    web/tsconfig.json
+)
+
+# What the image's build makes, and ships.
+built=(
+    api/vendor
+    web/.output
+)
+
+case ${1:-} in
+    dockerignore)
+        cat <<'EOF'
+# Made by bin/release/files, which lists what a release holds. An allow-list:
+# the image's build reads only what the Dockerfile copies, so what a working
+# tree holds beside it never reaches the image.
+*
+EOF
+        printf '!%s\n' "${app[@]}" "${web_sources[@]}"
+        cat <<'EOF'
+
+# Inside those, what only a working tree holds: env files, databases, logs,
+# caches, sessions and keys, the files FrankenPHP and Octane leave, and
+# installed dependencies. Storage keeps its empty folders.
+**/.env*
+**/*.sqlite*
+**/node_modules
+api/bootstrap/cache/*
+!api/bootstrap/cache/.gitignore
+api/storage/**
+!api/storage/**/.gitignore
+api/public/frankenphp-worker.php
+api/public/hot
+api/public/storage
+EOF
+        ;;
+    tarball)
+        printf '%s\n' "${app[@]}" "${built[@]}" .env.example
+        ;;
+    *)
+        echo 'usage: bin/release/files dockerignore|tarball' >&2
+        exit 64
+        ;;
+esac

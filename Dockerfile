@@ -40,7 +40,8 @@ USER $UID:$GID
 
 # api/ with its production dependencies. api/composer.json's path repository
 # finds Lanyard's packages at ../../lanyard-dev/packages and copies them into
-# vendor/, without the installs a working checkout holds.
+# vendor/, without the installs and lock files a working checkout holds, so
+# a release built from one matches a release built from a clean clone.
 FROM base AS vendor
 USER root
 RUN apt-get update \
@@ -48,7 +49,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_MIRROR_PATH_REPOS=1
 COPY --from=mirror.gcr.io/library/composer:2.11.2@sha256:cd3a90dc5624c59a2f9ddf80dad08569f06416db31de519024f249d63bca554b /usr/bin/composer /usr/local/bin/composer
-COPY --from=monorepo --exclude=*/vendor --exclude=*/node_modules packages /lanyard-dev/packages
+COPY --from=monorepo --exclude=*/vendor --exclude=*/node_modules --exclude=*/composer.lock packages /lanyard-dev/packages
 COPY api/composer.json api/composer.lock api/
 RUN composer install --no-dev --no-autoloader --no-scripts --no-interaction --no-progress --working-dir=api
 COPY api api
@@ -58,8 +59,9 @@ RUN composer dump-autoload --no-dev --optimize --working-dir=api \
 
 # The Nuxt app's build, and beside it the headers its pages need, for Caddy
 # and for nginx (web/scripts/csp.ts). nuxt.config.ts takes Keyring's browser
-# helpers from the Composer package.
-FROM mirror.gcr.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS web
+# helpers from the Composer package. Static files, the same on every
+# platform, so a multi-platform build makes them once, natively.
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS web
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN npm ci --no-audit --no-fund

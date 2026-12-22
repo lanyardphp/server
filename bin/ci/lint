@@ -30,6 +30,9 @@
 # bin/ci/breeze-app pins, fetched by Composer: the rest is Laravel's own) is a
 # row, and every row is read in api/config/. A miss prints the name.
 #
+# Then .dockerignore, which must be what bin/release/files makes from its
+# list of what a release holds.
+#
 # Then the steps that rotate LANYARD_SECRETS: wherever the docs, .env.example
 # and config comments say to put a new secret in front and rotate the keys,
 # the command is lanyard:keys:rotate --unless-too-soon, as the schedule runs
@@ -171,6 +174,12 @@ fi
 composer create-project "laravel/laravel:${laravel:?no laravel= pin in $monorepo/bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
 reads=$(env_reads api/config/*.php)
 check_env_table docs/environment.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads"
+
+printf '.dockerignore, as bin/release/files makes it\n'
+if ! diff -u .dockerignore <(bin/release/files dockerignore); then
+    echo '.dockerignore differs from what bin/release/files makes: run bin/release/files dockerignore >.dockerignore' >&2
+    exit 1
+fi
 
 printf 'the steps that rotate LANYARD_SECRETS rotate the keys with --unless-too-soon\n'
 rotation_steps=ok

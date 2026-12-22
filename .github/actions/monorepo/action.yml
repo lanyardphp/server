@@ -4,7 +4,9 @@
 # It's private, so the job passes a token with read access to its contents
 # (LANYARD_MONOREPO_TOKEN).
 # The ref is the one in .github/monorepo-ref: the monorepo branch this
-# repo's main goes with. A job using this checks this repo out at server/.
+# repo's main goes with, or at release time a monorepo tag, which the release
+# workflow asks for with tag: true, so a branch there fails its checkout. A
+# job using this checks this repo out at server/.
 name: Monorepo
 description: Checks out lanyardphp/lanyard at lanyard-dev/, beside server/, at the ref in server/.github/monorepo-ref.
 
@@ -12,6 +14,9 @@ inputs:
   token:
     description: A token with read access to lanyardphp/lanyard's contents.
     required: true
+  tag:
+    description: Whether the ref must be a tag.
+    default: 'false'
 
 runs:
   using: composite
@@ -27,7 +32,14 @@ runs:
         fi
     - id: ref
       shell: bash
-      run: echo "ref=$(cat server/.github/monorepo-ref)" >> "$GITHUB_OUTPUT"
+      env:
+        TAG: ${{ inputs.tag }}
+      run: |
+        ref=$(cat server/.github/monorepo-ref)
+        if [[ $TAG == true ]]; then
+          ref=refs/tags/$ref
+        fi
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: lanyardphp/lanyard
