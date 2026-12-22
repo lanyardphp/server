@@ -1,7 +1,8 @@
 // Writes the headers of the SPA's documents beside the build, for the web
 // server to send: .output/csp.caddy, which docker/Caddyfile imports,
-// .output/csp.nginx.conf, which the nginx example includes, and
-// .output/csp.json, which Valet's driver reads (LocalValetDriver.php). Run after every
+// .output/csp.nginx.conf and csp.nginx.http.conf, which the nginx example
+// (docs/nginx.conf) includes, and .output/csp.json, which Valet's driver
+// reads (LocalValetDriver.php). Run after every
 // nuxi generate: script-src allows exactly the inline scripts the build's HTML
 // holds (Nuxt's config and import map, new with every build) by their sha256,
 // so the server reloads its config after each new build.
@@ -54,6 +55,10 @@ export function writeServerConfigs(
     writeFileSync(
         join(dirname(publicDir), 'csp.nginx.conf'),
         nginxConfig(headers),
+    );
+    writeFileSync(
+        join(dirname(publicDir), 'csp.nginx.http.conf'),
+        nginxReferrerPolicy(headers),
     );
     writeFileSync(join(dirname(publicDir), 'csp.json'), valetConfig(headers));
 }
@@ -140,17 +145,12 @@ function caddyConfig(headers: Record<string, string>): string {
 
 /**
  * nginx serves production only, so HSTS always goes out. The include sits
- * in a server or location block, where set and if may go.
+ * in the location serving the documents; the Referrer-Policy comes from
+ * csp.nginx.http.conf.
  */
 function nginxConfig(headers: Record<string, string>): string {
-    const emailedLink = emailedLinks.map(nginxPattern).join('|');
-
     return [
         ...preamble,
-        `set $lanyard_referrer_policy "${headers['Referrer-Policy']}";`,
-        `if ($uri ~ "${emailedLink}") {`,
-        '\tset $lanyard_referrer_policy "no-referrer";',
-        '}',
         ...Object.entries({
             ...headers,
             'Referrer-Policy': '$lanyard_referrer_policy',
@@ -160,6 +160,27 @@ function nginxConfig(headers: Record<string, string>): string {
                 ? `add_header ${name} ${value} always;`
                 : `add_header ${name} "${value}" always;`,
         ),
+        '',
+    ].join('\n');
+}
+
+/**
+ * The documents' Referrer-Policy as a map, which only nginx's http block
+ * takes. It goes by $request_uri, the address the browser asked for: an if
+ * in the location would make nginx drop the location's try_files for the
+ * pages it matched, and $uri is already 200.html when the headers go out.
+ * Case is ignored, as Caddy's path matcher ignores it.
+ */
+function nginxReferrerPolicy(headers: Record<string, string>): string {
+    return [
+        "# The Referrer-Policy of the SPA documents, for nginx's http block, written after",
+        '# each build by web/scripts/csp.ts beside csp.nginx.conf, which sends it.',
+        'map $request_uri $lanyard_referrer_policy {',
+        `\tdefault "${headers['Referrer-Policy']}";`,
+        ...emailedLinks.map(
+            (path) => `\t"~*${nginxRequestPattern(path)}" "no-referrer";`,
+        ),
+        '}',
         '',
     ].join('\n');
 }
@@ -184,6 +205,11 @@ function nginxPattern(path: string): string {
     return path.endsWith('*')
         ? `^${path.slice(0, -1)}`
         : `^${path.replaceAll('*', '[^/]+')}$`;
+}
+
+/** The same for a request URI, where a query may follow the path. */
+function nginxRequestPattern(path: string): string {
+    return nginxPattern(path).replace(/\$$/, '(\\?|$)');
 }
 
 if (import.meta.main) {

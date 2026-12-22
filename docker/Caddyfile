@@ -1,8 +1,10 @@
 # FrankenPHP serving the server: Laravel (api/public) on the paths
 # caddy/laravel-paths lists, the Nuxt app's build (web/.output/public) on
 # every other. SERVER_NAME is the site's address (a host name gets automatic
-# HTTPS; tests/e2e/serve.sh uses http://localhost:<port>) and LANYARD_ROOT the
-# folder holding api/, web/ and docker/.
+# HTTPS; tests/e2e/serve.sh uses http://localhost:<port>), LANYARD_ROOT the
+# folder holding api/, web/ and docker/, and CADDY_SERVER_EXTRA_DIRECTIVES
+# goes in the site as written (the SSO suite's certificate, as
+# tls /ca/server.crt /ca/server.key).
 {
 	skip_install_trust
 	{$CADDY_GLOBAL_OPTIONS}
@@ -14,6 +16,7 @@
 }
 
 {$SERVER_NAME:localhost} {
+	{$CADDY_SERVER_EXTRA_DIRECTIVES}
 	import caddy/laravel-paths
 
 	handle @laravel {

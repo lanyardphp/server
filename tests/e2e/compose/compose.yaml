@@ -1,9 +1,9 @@
 # The SSO demo for the browser tests, in place of Valet: bin/ci/e2e runs it.
-# The identity provider and both apps answer on their Valet hostnames, as
-# aliases of a TLS proxy using a CA made for the run. This repo and the
-# monorepo checkout, which holds the relying party (tests/relying-party), are
-# copies in volumes, at the same paths in every container. No port is
-# published.
+# The identity provider and both apps answer on their Valet hostnames with a
+# certificate from a CA made for the run: the identity provider as the image
+# serves it, both apps behind a TLS proxy. This repo and the monorepo
+# checkout, which holds the relying party (tests/relying-party), are copies in
+# volumes, at the same paths in every container. No port is published.
 name: lanyard-server-ci-e2e
 
 x-php: &php
@@ -29,11 +29,27 @@ services:
             - monorepo:/src/lanyard-dev
             - ca:/ca
 
+    # The image's base stage (the Dockerfile) on docker/Caddyfile, serving
+    # lanyard.test itself with the run's certificate: the routing and headers
+    # that ship, while PHP sees HTTPS and the real Host without trusting any
+    # forwarded headers.
     idp:
-        <<: *php
+        image: lanyard-server-ci-base
+        build:
+            context: ../../..
+            target: base
+        command: frankenphp run --config /src/lanyard/docker/Caddyfile --adapter caddyfile
+        environment:
+            SERVER_NAME: lanyard.test
+            LANYARD_ROOT: /src/lanyard
+            CADDY_SERVER_EXTRA_DIRECTIVES: tls /ca/server.crt /ca/server.key
         volumes:
             - idp:/src/lanyard
             - ca:/ca:ro
+        networks:
+            default:
+                aliases:
+                    - lanyard.test
         healthcheck:
             <<: *https-up
             test: curl -fsS -o /dev/null --cacert /ca/ca.crt https://lanyard.test/up
@@ -65,13 +81,11 @@ services:
         image: mirror.gcr.io/library/caddy:2.11.9-alpine
         volumes:
             - ./Caddyfile:/etc/caddy/Caddyfile:ro
-            - idp:/src/lanyard:ro
             - monorepo:/src/lanyard-dev:ro
             - ca:/ca:ro
         networks:
             default:
                 aliases:
-                    - lanyard.test
                     - test-relying-party.test
                     - test-relying-party-b.test
 

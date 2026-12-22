@@ -70,10 +70,6 @@ test('nginx gets the same headers on every response, HSTS included', () => {
         [
             '# The headers of the SPA documents, written after each build by web/scripts/csp.ts:',
             "# script-src holds the sha256 of every inline script in the build's HTML.",
-            'set $lanyard_referrer_policy "same-origin";',
-            'if ($uri ~ "^/reset-password/|^/email/verify/|^/email-changes/|^/devices/[^/]+/report$") {',
-            '\tset $lanyard_referrer_policy "no-referrer";',
-            '}',
             `add_header Content-Security-Policy "${policy}" always;`,
             'add_header X-Frame-Options "DENY" always;',
             'add_header X-Content-Type-Options "nosniff" always;',
@@ -103,14 +99,34 @@ test('styles are allowed by hash alone, from the pages and from what the app add
     );
 });
 
+// nginx chooses the documents' Referrer-Policy in its http block, by the
+// address the browser asked for: an if in the location would lose its
+// try_files, and $uri is 200.html by the time the headers go out.
+test('nginx chooses the Referrer-Policy by the address asked for, in its http block', () => {
+    writeServerConfigs(join(output, 'public'));
+
+    expect(readFileSync(join(output, 'csp.nginx.http.conf'), 'utf8')).toBe(
+        [
+            "# The Referrer-Policy of the SPA documents, for nginx's http block, written after",
+            '# each build by web/scripts/csp.ts beside csp.nginx.conf, which sends it.',
+            'map $request_uri $lanyard_referrer_policy {',
+            '\tdefault "same-origin";',
+            '\t"~*^/reset-password/" "no-referrer";',
+            '\t"~*^/email/verify/" "no-referrer";',
+            '\t"~*^/email-changes/" "no-referrer";',
+            '\t"~*^/devices/[^/]+/report(\\?|$)" "no-referrer";',
+            '}',
+            '',
+        ].join('\n'),
+    );
+});
+
 // A URL that holds a token or a signature stays out of the Referer of what
 // its page loads: the pages emailed links open, Keyring's, and nothing else.
 test('nginx sends no Referer from the pages emailed links open alone', () => {
     writeServerConfigs(join(output, 'public'));
-    const pattern = new RegExp(
-        /if \(\$uri ~ "(.+)"\)/.exec(
-            readFileSync(join(output, 'csp.nginx.conf'), 'utf8'),
-        )![1]!,
+    const policyFor = referrerPolicyMap(
+        readFileSync(join(output, 'csp.nginx.http.conf'), 'utf8'),
     );
 
     for (const path of [
@@ -119,8 +135,11 @@ test('nginx sends no Referer from the pages emailed links open alone', () => {
         '/email-changes/1/confirm/a-token',
         '/email-changes/1/revert/a-token',
         '/devices/01abc/report',
+        '/reset-password/a-token?email=someone%40example.com',
+        '/devices/01abc/report?signature=a-signature',
+        '/Reset-Password/a-token',
     ]) {
-        expect(path, path).toMatch(pattern);
+        expect(policyFor(path), path).toBe('no-referrer');
     }
 
     for (const path of [
@@ -129,10 +148,26 @@ test('nginx sends no Referer from the pages emailed links open alone', () => {
         '/reset-password',
         '/devices/01abc/report/more',
         '/settings/reset-password/a-token',
+        '/login?next=/reset-password/a-token',
     ]) {
-        expect(path, path).not.toMatch(pattern);
+        expect(policyFor(path), path).toBe('same-origin');
     }
 });
+
+/**
+ * The map's answer for a request URI, as nginx gives it: the value of the
+ * first regex that matches (~* ignores case), or the default.
+ */
+function referrerPolicyMap(config: string): (requestUri: string) => string {
+    const entries = [...config.matchAll(/^\t"~\*(.+)" "(.+)";$/gm)].map(
+        ([, pattern, value]) => ({ pattern: new RegExp(pattern!, 'i'), value }),
+    );
+    const fallback = /^\tdefault "(.+)";$/m.exec(config)![1]!;
+
+    return (requestUri) =>
+        entries.find(({ pattern }) => pattern.test(requestUri))?.value ??
+        fallback;
+}
 
 // Valet's driver (LocalValetDriver.php) sends the documents' headers from
 // PHP, so it reads them as data: the same headers, no HSTS (Valet is local

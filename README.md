@@ -23,6 +23,14 @@ bin/ci/php-tests sqlite      # this app's suite (or pgsql, mysql)
 bin/ci/all                   # everything CI runs
 ```
 
+The image (`Dockerfile`) runs the app on FrankenPHP as `docker/Caddyfile` says, as a user other than root. It builds from this repo, which `.dockerignore` narrows to what the image needs, and the monorepo as a second build context:
+
+```bash
+docker build --build-context monorepo=../lanyard-dev --tag lanyard-server .
+```
+
+[`docs/nginx.conf`](docs/nginx.conf) is the same split for nginx with PHP-FPM.
+
 A change to the packages is a pull request on the monorepo. When one changes a package's `composer.json` requirements, run `composer update 'lanyard/*'` in `api/` and commit the lock with the app change that goes with it; `.github/monorepo-ref` names the monorepo branch CI checks out beside this repo.
 
 ### The SSO demo

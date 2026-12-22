@@ -1,0 +1,7 @@
+#!/bin/sh
+# The image's entrypoint: caches Laravel's config, routes, events and views
+# for this container's environment, then runs the command (FrankenPHP on
+# docker/Caddyfile unless another is given).
+set -e
+php /app/api/artisan optimize
+exec "$@"
