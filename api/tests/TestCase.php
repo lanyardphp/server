@@ -58,6 +58,21 @@ abstract class TestCase extends BaseTestCase
             'can' => ['changeSettings', 'manageAccess', 'makeFirstParty', 'rotateSecret', 'retire'],
         ],
         'admin.keys' => ['keys' => ['*' => ['kid', 'state', 'retiredAt']], 'canManage'],
+        'admin.requests' => [
+            'state',
+            'counts' => ['waiting', 'approved', 'declined', 'ended'],
+            'requests' => ['*' => ['id', 'appId', 'app', 'person', 'email', 'groups', 'reason', 'at', 'level', 'factors', 'decidedBy', 'decidedAt', 'until', 'canDecide']],
+            'ending' => ['*' => ['personId', 'person', 'email', 'app', 'appId', 'group', 'groupId', 'givenBy', 'why', 'until', 'canExtend']],
+        ],
+        'admin.activity' => [
+            'kind',
+            'lines' => ['*' => ['id', 'at', 'key', 'text', 'wentWell']],
+            'before',
+            'sent' => ['*' => ['app', 'status', 'deliveredAt', 'queued', 'failed', 'lastAnswer', 'triedAt', 'nextTryAt']],
+            'received' => ['*' => ['issuer', 'app', 'events', 'receivedAt']],
+            'canExport',
+            'csrfToken',
+        ],
     ];
 
     /** One app in the console's lists, as the Nuxt app reads it. */

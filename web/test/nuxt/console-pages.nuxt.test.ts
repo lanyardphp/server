@@ -3,7 +3,15 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import App from '~/app.vue';
-import type { AdminContext, AppPage, AppsPage, Session } from '~/types/api';
+import type {
+    ActivityPage,
+    AdminContext,
+    AppPage,
+    AppsPage,
+    RequestCard,
+    RequestsPage,
+    Session,
+} from '~/types/api';
 
 const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
 mockNuxtImport('navigateTo', () => navigateTo);
@@ -588,6 +596,277 @@ describe('the console', () => {
 
         await open('/admin/keys');
         expect(navigateTo).toHaveBeenCalledWith('/admin/activate');
+    });
+});
+
+const waiting: RequestCard = {
+    id: 7,
+    appId: 'payroll',
+    app: 'Payroll',
+    person: 'Dana Reyes',
+    email: 'dana@example.test',
+    groups: ['Finance'],
+    reason: 'Covering the December run',
+    at: '2026-12-19T11:00:00+00:00',
+    level: 'aal2',
+    factors: ['totp'],
+    decidedBy: null,
+    decidedAt: null,
+    until: null,
+    canDecide: true,
+};
+
+const requests = (cards: RequestCard[]): RequestsPage => ({
+    state: 'waiting',
+    counts: { waiting: cards.length, approved: 0, declined: 0, ended: 0 },
+    requests: cards,
+    ending: [
+        {
+            personId: '4',
+            person: 'Dana Reyes',
+            email: 'dana@example.test',
+            app: 'Wiki',
+            appId: 'wiki',
+            group: null,
+            groupId: null,
+            givenBy: 'Sam Okafor',
+            why: 'Year-end close',
+            until: '2026-12-24T10:00:00+00:00',
+            canExtend: true,
+        },
+    ],
+});
+
+const activity = (given: Partial<ActivityPage> = {}): ActivityPage => ({
+    kind: 'all',
+    lines: [],
+    before: null,
+    sent: [],
+    received: [],
+    canExport: true,
+    csrfToken: 'the-csrf-token',
+    ...given,
+});
+
+const field = (id: string) =>
+    document.getElementById(id) as HTMLInputElement | null;
+
+function fill(id: string, value: string) {
+    field(id)!.value = value;
+    field(id)!.dispatchEvent(new Event('input'));
+}
+
+function button(name: string, within: ParentNode = document) {
+    return [...within.querySelectorAll('button')].find(
+        (element) => element.textContent?.trim() === name,
+    );
+}
+
+describe('access requests', () => {
+    test('an approval ends with the day chosen, says so and reads the page again', async () => {
+        answering({
+            'GET /api/admin/requests': [
+                [200, requests([waiting])],
+                [200, requests([])],
+            ],
+            'POST /api/admin/apps/payroll/requests/7/approve': [
+                200,
+                { message: 'Dana Reyes may use Payroll.' },
+            ],
+        });
+        await open('/admin/requests');
+        const card = document.querySelector(
+            'article[aria-label="Dana Reyes asks for Payroll"]',
+        )!;
+
+        expect(card.textContent).toContain('Covering the December run');
+        expect(card.textContent).toContain(
+            'Payroll needs aal2, Dana has an authenticator app',
+        );
+        fill('until-7', '2026-12-24');
+        card.querySelector('form')?.dispatchEvent(
+            new Event('submit', { cancelable: true }),
+        );
+        await vi.waitFor(() =>
+            expect(text()).toContain('No requests are waiting.'),
+        );
+
+        expect(sent.find(({ method }) => method === 'POST')).toEqual({
+            method: 'POST',
+            url: '/api/admin/apps/payroll/requests/7/approve',
+            body: { until: new Date(2026, 11, 24, 23, 59, 59).toISOString() },
+        });
+        expect(text()).toContain('Dana Reyes may use Payroll.');
+    });
+
+    test('an end that doesn’t count is said beside its field', async () => {
+        answering({
+            'GET /api/admin/requests': [200, requests([waiting])],
+            'POST /api/admin/apps/payroll/requests/7/approve': [
+                422,
+                {
+                    message: 'The expiry has to be in the future.',
+                    errors: { until: ['The expiry has to be in the future.'] },
+                },
+            ],
+        });
+        await open('/admin/requests');
+
+        button('Approve')?.click();
+        await vi.waitFor(() =>
+            expect(field('until-7')?.getAttribute('aria-invalid')).toBe('true'),
+        );
+
+        const described = field('until-7')?.getAttribute('aria-describedby');
+        expect(document.getElementById(described!)?.textContent).toContain(
+            'The expiry has to be in the future.',
+        );
+    });
+
+    test('a request the admin may not decide offers nothing to press, and says who decides', async () => {
+        answering({
+            'GET /api/admin/requests': [
+                200,
+                requests([{ ...waiting, canDecide: false }]),
+            ],
+        });
+        await open('/admin/requests');
+        const card = document.querySelector('article')!;
+
+        expect(card.querySelectorAll('button')).toHaveLength(0);
+        expect(card.textContent).toContain(
+            'An access admin for Payroll decides this one.',
+        );
+    });
+
+    test('Extend gives the access a new end, closes and reads the page again', async () => {
+        answering({
+            'GET /api/admin/requests': [
+                [200, requests([])],
+                [200, requests([])],
+            ],
+            'PATCH /api/admin/apps/wiki/people/4/until': [
+                200,
+                { message: 'Dana Reyes’s access to Wiki is extended.' },
+            ],
+        });
+        await open('/admin/requests');
+
+        button('Extend')?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        fill('extend-until', '2026-12-31');
+        button('Extend', document.querySelector('[role="dialog"]')!)?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).toBeNull(),
+        );
+
+        expect(sent.find(({ method }) => method === 'PATCH')?.body).toEqual({
+            until: new Date(2026, 11, 31, 23, 59, 59).toISOString(),
+        });
+        expect(
+            sentTo('GET').filter((url) => url === '/api/admin/requests'),
+        ).toHaveLength(2);
+    });
+});
+
+describe('activity', () => {
+    test('an owner exports with a plain form post to Laravel: the token, the chip’s kind and the format', async () => {
+        answering({
+            'GET /api/admin/activity?kind=access': [
+                200,
+                activity({ kind: 'access' }),
+            ],
+        });
+        await open('/admin/activity?kind=access');
+        const form = document.querySelector<HTMLFormElement>(
+            'form[aria-label="Export"]',
+        )!;
+
+        expect(form.method).toBe('post');
+        expect(form.getAttribute('action')).toBe('/api/admin/activity/export');
+        expect(Object.fromEntries(new FormData(form))).toEqual({
+            _token: 'the-csrf-token',
+            kind: 'access',
+        });
+        expect(
+            [...form.querySelectorAll('button')].map((element) => [
+                element.type,
+                element.name,
+                element.value,
+                element.textContent?.trim(),
+            ]),
+        ).toEqual([
+            ['submit', 'format', 'csv', 'Export CSV'],
+            ['submit', 'format', 'jsonl', 'Export JSON Lines'],
+        ]);
+    });
+
+    test('nobody but an owner is offered the export', async () => {
+        answering({
+            'GET /api/admin/activity': [
+                200,
+                activity({ canExport: false, csrfToken: null }),
+            ],
+        });
+        await open('/admin/activity');
+
+        expect(heading()).toBe('Activity');
+        expect(document.querySelector('form[aria-label="Export"]')).toBeNull();
+    });
+
+    test('the log reads one line a row, with a quiet line where a day ends', async () => {
+        answering({
+            'GET /api/admin/activity': [
+                200,
+                activity({
+                    lines: [
+                        {
+                            id: 2,
+                            at: '2026-12-19T10:02:00+00:00',
+                            key: 'sign-in',
+                            text: 'Signed in · Dana Reyes · Payroll',
+                            wentWell: true,
+                        },
+                        {
+                            id: 1,
+                            at: '2026-12-17T09:00:00+00:00',
+                            key: 'access',
+                            text: 'Member added · Dana Reyes · Staff',
+                            wentWell: false,
+                        },
+                    ],
+                    before: 1,
+                }),
+            ],
+        });
+        await open('/admin/activity');
+        const lines = [
+            ...document.querySelectorAll(
+                '[role="group"][aria-label="Activity, newest first"] li',
+            ),
+        ].map((line) =>
+            [...line.children].map((part) => part.textContent?.trim()),
+        );
+
+        expect(lines.map((line) => line.slice(1))).toEqual([
+            ['sign-in', 'Signed in · Dana Reyes · Payroll'],
+            [
+                '·',
+                new Date('2026-12-17T09:00:00+00:00').toLocaleDateString([], {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                }),
+            ],
+            ['access', 'Member added · Dana Reyes · Staff'],
+        ]);
+        expect(
+            [...document.querySelectorAll('a')]
+                .find((link) => link.textContent?.trim() === 'Older →')
+                ?.getAttribute('href'),
+        ).toBe('/admin/activity?before=1');
     });
 });
 

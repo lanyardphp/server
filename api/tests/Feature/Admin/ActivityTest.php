@@ -6,8 +6,8 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Enums\Assurance;
+use Keyring\Models\Authenticator;
 use Lanyard\Access\ClientAccess;
 use Lanyard\Access\Groups;
 use Lanyard\Admin\AdminRoles;
@@ -81,10 +81,9 @@ class ActivityTest extends OidcTestCase
         $log->record('logout_failed', null, $dana, $this->payroll->id, details: ['error' => 'HTTP 503']);
         $log->record('requested', $dana, $dana, $this->payroll->id, details: ['request_id' => 1]);
 
-        $this->console()->get(route('admin.activity'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('admin/activity')->where('kind', 'all')->where('before', null));
-        $lines = $this->console()->get(route('admin.activity'))->inertiaProps('lines');
+        $this->assertAppPage($this->console()->getJson(route('admin.activity')), 'admin.activity')
+            ->assertJsonPath('kind', 'all')->assertJsonPath('before', null);
+        $lines = $this->assertAppPage($this->console()->getJson(route('admin.activity')), 'admin.activity')->json('lines');
 
         $this->assertSame([
             ['2026-11-27T10:02:00+00:00', 'access', 'Access requested · Dana Reyes · Payroll', false],
@@ -104,8 +103,8 @@ class ActivityTest extends OidcTestCase
             app(AuditLog::class)->record("action_{$i}", null);
         }
 
-        $first = $this->console()->get(route('admin.activity'))->inertiaProps();
-        $second = $this->console()->get(route('admin.activity', ['before' => $first['before']]))->inertiaProps();
+        $first = $this->assertAppPage($this->console()->getJson(route('admin.activity')), 'admin.activity')->json();
+        $second = $this->assertAppPage($this->console()->getJson(route('admin.activity', ['before' => $first['before']])), 'admin.activity')->json();
 
         $this->assertCount(100, $first['lines']);
         $this->assertSame('Action 101', $first['lines'][0]['text']);
@@ -123,7 +122,7 @@ class ActivityTest extends OidcTestCase
         $log->record('logout_delivered', null, $dana, $this->payroll->id);
         $log->record('stream_set', null, null, $this->payroll->id);
         $log->record('admin_role_activated', $dana, $dana, details: ['role' => 'owner']);
-        $chip = fn (string $kind) => array_column($this->console()->get(route('admin.activity', ['kind' => $kind]))->inertiaProps('lines'), 'text');
+        $chip = fn (string $kind) => array_column($this->assertAppPage($this->console()->getJson(route('admin.activity', ['kind' => $kind])), 'admin.activity')->json('lines'), 'text');
 
         $this->assertSame(['Signed in · Dana Reyes · Research assistant (agent.example)', 'Signed in · Dana Reyes · Payroll'], $chip('sign-ins'));
         $this->assertSame(['Assigned · Dana Reyes · Payroll'], $chip('access'));
@@ -167,16 +166,16 @@ class ActivityTest extends OidcTestCase
 
     public function test_only_an_owner_exports_and_only_an_owner_is_offered_it(): void
     {
-        $this->console()->get(route('admin.activity'))
-            ->assertInertia(fn (Assert $page) => $page->where('canExport', true)->where('csrfToken', fn (mixed $token) => is_string($token) && $token !== ''));
+        $this->assertAppPage($this->console()->getJson(route('admin.activity')), 'admin.activity')
+            ->assertJsonPath('canExport', true)->assertJsonPath('csrfToken', fn (mixed $token) => is_string($token) && $token !== '');
 
         foreach ([Role::AppAdmin, Role::AccessAdmin] as $role) {
             $this->flushSession();
             $admin = $this->activeAdmin($role, RoleScope::everything());
 
-            $this->actingAs($admin)->withAssurance(Assurance::AAL2)->get(route('admin.activity'))
+            $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.activity')), 'admin.activity')
                 ->assertOk()
-                ->assertInertia(fn (Assert $page) => $page->where('canExport', false)->where('csrfToken', null));
+                ->assertJsonPath('canExport', false)->assertJsonPath('csrfToken', null);
             $this->actingAs($admin)->withAssurance(Assurance::AAL2)
                 ->post(route('admin.activity.export'), ['format' => 'csv'])
                 ->assertForbidden();
@@ -196,6 +195,29 @@ class ActivityTest extends OidcTestCase
             ->post(route('admin.activity.export'), ['format' => 'csv'])
             ->assertOk();
         $this->assertSame(1, DB::table(self::TABLE)->where('action', AuditLog::EXPORTED)->count());
+    }
+
+    /**
+     * The export is a plain form post from the app's activity page, so a
+     * verification that's too old takes the owner to the confirm page, and
+     * from there back to the page and filter they exported from.
+     */
+    public function test_an_export_that_wants_a_new_verification_brings_the_owner_back_to_the_activity_page_after_it(): void
+    {
+        $page = url('/admin/activity?kind=access');
+        $totp = Authenticator::query()->where('authenticatable_id', $this->owner->id)->sole();
+
+        $this->console()->freshAt(now()->subMinutes(6))
+            ->withHeader('Referer', $page)
+            ->post(route('admin.activity.export'), ['format' => 'csv', 'kind' => 'access'])
+            ->assertRedirect(route('keyring.confirm.challenge'));
+        $this->assertSame($page, session('url.intended'));
+
+        $this->postJson(route('keyring.confirm.verify', 'totp'), ['code' => $this->totpCode($totp)])->assertAccepted();
+        $this->postJson(route('keyring.confirm.verify', 'password'), ['password' => 'password'])
+            ->assertOk()
+            ->assertJsonPath('redirect', $page);
+        $this->assertSame(0, DB::table(self::TABLE)->where('action', AuditLog::EXPORTED)->count());
     }
 
     public function test_an_export_names_its_format(): void
@@ -229,16 +251,15 @@ class ActivityTest extends OidcTestCase
             DB::table('lanyard_received_signals')->insert(['issuer' => 'https://mdm.example', 'jti_hash' => hash('sha256', $at), 'issued_at' => $at, 'received_at' => $at]);
         }
 
-        $this->console()->get(route('admin.activity'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('sent', [
-                    ['app' => 'Billing', 'status' => 'enabled', 'deliveredAt' => null, 'queued' => 0, 'failed' => 0, 'lastAnswer' => null, 'triedAt' => null, 'nextTryAt' => null],
-                    ['app' => 'Payroll', 'status' => 'enabled', 'deliveredAt' => '2026-11-27T09:44:00+00:00', 'queued' => 2, 'failed' => 1, 'lastAnswer' => 503, 'triedAt' => '2026-11-27T09:50:00+00:00', 'nextTryAt' => '2026-11-27T10:20:00+00:00'],
-                ])
-                ->where('received', [
-                    ['issuer' => 'https://mdm.example', 'app' => null, 'events' => ['credential-change', 'session-revoked'], 'receivedAt' => '2026-11-27T09:44:00+00:00'],
-                    ['issuer' => 'https://quiet.example', 'app' => 'Billing', 'events' => [], 'receivedAt' => null],
-                ]));
+        $this->assertAppPage($this->console()->getJson(route('admin.activity')), 'admin.activity')
+            ->assertJsonPath('sent', [
+                ['app' => 'Billing', 'status' => 'enabled', 'deliveredAt' => null, 'queued' => 0, 'failed' => 0, 'lastAnswer' => null, 'triedAt' => null, 'nextTryAt' => null],
+                ['app' => 'Payroll', 'status' => 'enabled', 'deliveredAt' => '2026-11-27T09:44:00+00:00', 'queued' => 2, 'failed' => 1, 'lastAnswer' => 503, 'triedAt' => '2026-11-27T09:50:00+00:00', 'nextTryAt' => '2026-11-27T10:20:00+00:00'],
+            ])
+            ->assertJsonPath('received', [
+                ['issuer' => 'https://mdm.example', 'app' => null, 'events' => ['credential-change', 'session-revoked'], 'receivedAt' => '2026-11-27T09:44:00+00:00'],
+                ['issuer' => 'https://quiet.example', 'app' => 'Billing', 'events' => [], 'receivedAt' => null],
+            ]);
     }
 
     /**

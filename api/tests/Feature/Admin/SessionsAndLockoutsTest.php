@@ -63,8 +63,8 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->assertSame(['198.51.100.7'], app(Sessions::class)->active($this->dana)->pluck('ip')->all());
         $row = DB::table(self::TABLE)->where('action', 'sessions_ended')->sole();
         $this->assertSame([(string) $this->dana->id, (string) $this->owner->id, '{"sessions":"one"}'], [$row->user_id, $row->actor_id, $row->details]);
-        $this->assertSame('Sessions ended · Dana Reyes · one browser · by Sam Okafor', $this->console()
-            ->get(route('admin.activity', ['kind' => 'logout']))->inertiaProps('lines')[0]['text']);
+        $this->assertSame('Sessions ended · Dana Reyes · one browser · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'logout'])), 'admin.activity')->json('lines')[0]['text']);
 
         $this->console()->delete(route('admin.sessions.destroy', [$this->dana->id, $handle]))->assertNotFound();
         $this->console()->delete(route('admin.sessions.destroy', [$this->dana->id, 'x']))->assertNotFound();
@@ -83,8 +83,8 @@ class SessionsAndLockoutsTest extends OidcTestCase
 
         $this->assertCount(0, app(Sessions::class)->active($this->dana));
         $this->assertDatabaseHas(self::TABLE, ['action' => 'sessions_ended', 'user_id' => (string) $this->dana->id, 'actor_id' => (string) $this->owner->id, 'details' => '{"sessions":"all"}']);
-        $this->assertSame('Sessions ended · Dana Reyes · everywhere · by Sam Okafor', $this->console()
-            ->get(route('admin.activity', ['kind' => 'logout']))->inertiaProps('lines')[0]['text']);
+        $this->assertSame('Sessions ended · Dana Reyes · everywhere · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'logout'])), 'admin.activity')->json('lines')[0]['text']);
     }
 
     public function test_a_persons_page_offers_ending_their_sessions_to_who_may(): void
@@ -136,8 +136,8 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->assertFalse(app(RiskLocks::class)->locked($this->dana));
         $row = DB::table(self::TABLE)->where('action', 'account_unlocked')->sole();
         $this->assertSame([(string) $this->dana->id, (string) $this->owner->id, '{"factors":["password","totp"]}'], [$row->user_id, $row->actor_id, $row->details]);
-        $this->assertSame('Account unlocked · Dana Reyes · password totp · by Sam Okafor', $this->console()
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines')[0]['text']);
+        $this->assertSame('Account unlocked · Dana Reyes · password totp · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
         $this->console()->get(route('admin.lockouts'))->assertInertia(fn (Assert $page) => $page->where('people', []));
 
         $this->console()->post(route('admin.people.unlock', 999))->assertNotFound();

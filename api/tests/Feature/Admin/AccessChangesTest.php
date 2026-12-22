@@ -67,8 +67,8 @@ class AccessChangesTest extends OidcTestCase
         $this->assertSame((string) $this->owner->id, $membership->added_by);
         $row = DB::table(self::TABLE)->where('action', 'member_added')->sole();
         $this->assertSame([(string) $this->dana->id, (string) $this->owner->id, $this->staff->id], [$row->user_id, $row->actor_id, (int) $row->group_id]);
-        $this->assertSame('Member added · Dana Reyes · Staff · by Sam Okafor', $this->console()
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines')[0]['text']);
+        $this->assertSame('Member added · Dana Reyes · Staff · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
     }
 
     public function test_a_member_is_added_by_an_address_someone_signs_in_with_and_an_end_still_to_come(): void
@@ -186,8 +186,8 @@ class AccessChangesTest extends OidcTestCase
         $rows = DB::table(self::TABLE)->where('action', 'assigned')->orderBy('id')->get();
         $this->assertSame([[null, $this->staff->id], [(string) $this->dana->id, null]], $rows->map(fn ($row) => [$row->user_id, $row->group_id === null ? null : (int) $row->group_id])->all());
         $this->assertSame([(string) $this->owner->id], $rows->pluck('actor_id')->unique()->values()->all());
-        $this->assertSame(['Assigned · Dana Reyes · Payroll · by Sam Okafor', 'Assigned · Payroll · Staff · by Sam Okafor'], array_slice(array_column($this->console()
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines'), 'text'), 0, 2));
+        $this->assertSame(['Assigned · Dana Reyes · Payroll · by Sam Okafor', 'Assigned · Payroll · Staff · by Sam Okafor'], array_slice(array_column($this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines'), 'text'), 0, 2));
     }
 
     public function test_giving_access_wants_a_group_or_someone_who_signs_in_and_an_end_still_to_come(): void

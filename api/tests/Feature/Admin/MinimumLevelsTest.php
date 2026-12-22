@@ -86,8 +86,8 @@ class MinimumLevelsTest extends OidcTestCase
         $this->assertDatabaseHas('lanyard_security_events', ['type' => 'minimum.raised', 'user_id' => (string) $this->dana->id, 'client_id' => $this->payroll->id]);
         $row = DB::table('lanyard_audit_events')->where('action', 'group_minimum_set')->sole();
         $this->assertSame([(string) $this->owner->id, $this->staff->id], [$row->actor_id, (int) $row->group_id]);
-        $this->assertSame('Group minimum set · Staff · aal2 · by Sam Okafor', $this->console()
-            ->get(route('admin.activity', ['kind' => 'access']))->inertiaProps('lines')[0]['text']);
+        $this->assertSame('Group minimum set · Staff · aal2 · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
     }
 
     public function test_without_apply_now_the_minimum_holds_from_each_members_next_sign_in(): void
