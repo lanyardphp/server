@@ -28,6 +28,17 @@ abstract class OidcTestCase extends TestCase
 
     public const string SECRET = 'a-client-secret-of-at-least-forty-characters-long';
 
+    /**
+     * What each of Lanyard's pages the Nuxt app shows answers, by kind, as
+     * web/app/types/api.ts has it: every key the page reads.
+     */
+    private const array INTERACTION_PAGES = [
+        'consent' => ['client' => ['name', 'host'], 'app', 'redirectHost', 'loopback', 'scopes' => ['*' => ['name', 'description', 'remembered']], 'continue'],
+        'no-access' => ['client' => ['name', 'host'], 'pending', 'requestable'],
+        'logout' => ['client'],
+        'error' => ['reason'],
+    ];
+
     /** Any address outside IANA's special-purpose ranges: what every name resolves to unless a test says otherwise. */
     public const string PUBLIC_ADDRESS = '192.0.43.8';
 
@@ -136,6 +147,50 @@ abstract class OidcTestCase extends TestCase
         });
 
         return $this;
+    }
+
+    /**
+     * The handle an authorize or logout request sent the browser to the
+     * Nuxt app's page of this kind with (lanyard.interactions.frontend).
+     */
+    protected function handleFrom(TestResponse $response, string $kind): string
+    {
+        $location = (string) $response->assertStatus(303)->headers->get('Location');
+        $this->assertStringStartsWith(url("/interaction/{$kind}?handle="), $location);
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        return (string) ($query['handle'] ?? '');
+    }
+
+    /**
+     * The page behind a handle as the Nuxt app loads it: JSON that's never
+     * cached or sniffed, with its kind, its status and every key it reads.
+     */
+    protected function interactionPage(string $kind, string $handle): TestResponse
+    {
+        return $this->getJson(route('lanyard.interactions.show', ['kind' => $kind, 'handle' => $handle]))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertJsonPath('kind', $kind)
+            ->assertJsonStructure(['kind', 'status', ...self::INTERACTION_PAGES[$kind]]);
+    }
+
+    /** The Nuxt app's page of this kind that a request sent the browser to, as the page loads it. */
+    protected function interactionPageFrom(TestResponse $response, string $kind): TestResponse
+    {
+        return $this->interactionPage($kind, $this->handleFrom($response, $kind));
+    }
+
+    /**
+     * The person's answer to the page behind a handle, as the Nuxt app sends it.
+     *
+     * @param  array<string, string>  $answer
+     * @param  array<string, string>  $headers
+     */
+    protected function answer(string $kind, string $handle, array $answer = [], array $headers = []): TestResponse
+    {
+        return $this->postJson(route('lanyard.interactions.decide', ['kind' => $kind, 'handle' => $handle]), $answer, $headers);
     }
 
     /** @return array<string, string> the redirect's query */

@@ -161,8 +161,9 @@ class LogoutTest extends OidcTestCase
         Keyring::requirePasswordChange($this->user, 'Asked for by a test.');
         $parameters = ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'];
 
-        $this->get('/oauth/logout?'.http_build_query($parameters))->assertOk()->assertViewIs('oidc.logout');
-        $this->post(route('lanyard.logout.confirm'), [...$parameters, '_token' => session()->token()])->assertRedirect('http://a.test/');
+        $handle = $this->handleFrom($this->get('/oauth/logout?'.http_build_query($parameters)), 'logout');
+        $this->interactionPage('logout', $handle);
+        $this->answer('logout', $handle)->assertOk()->assertJsonPath('redirect', 'http://a.test/');
 
         $this->assertGuest();
         $this->assertLoggedOutAtBothClients();
@@ -176,8 +177,9 @@ class LogoutTest extends OidcTestCase
         $this->actingAs(User::factory()->create())->withAssurance(Assurance::AAL1);
         $parameters = ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'];
 
-        $this->get('/oauth/logout?'.http_build_query($parameters))->assertOk()->assertViewIs('oidc.logout');
-        $this->post(route('lanyard.logout.confirm'), [...$parameters, '_token' => session()->token()])->assertRedirect('http://a.test/');
+        $handle = $this->handleFrom($this->get('/oauth/logout?'.http_build_query($parameters)), 'logout');
+        $this->interactionPage('logout', $handle);
+        $this->answer('logout', $handle)->assertOk()->assertJsonPath('redirect', 'http://a.test/');
 
         $this->assertGuest();
     }
@@ -185,22 +187,22 @@ class LogoutTest extends OidcTestCase
     public function test_a_post_logout_redirect_uri_must_be_registered_for_the_client()
     {
         foreach (['http://evil.test/', 'http://b.test/', 'http://a.test/elsewhere'] as $uri) {
-            $this->get('/oauth/logout?'.http_build_query([
+            $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query([
                 'id_token_hint' => $this->idTokens[$this->client->id],
                 'post_logout_redirect_uri' => $uri,
-            ]))->assertStatus(400);
+            ])), 'error')->assertJsonPath('status', 400);
         }
 
-        $this->get('/oauth/logout?'.http_build_query(['post_logout_redirect_uri' => 'http://a.test/']))->assertStatus(400);
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query(['post_logout_redirect_uri' => 'http://a.test/'])), 'error')->assertJsonPath('status', 400);
         $this->assertAuthenticatedAs($this->user);
     }
 
     public function test_the_hint_and_client_id_have_to_agree()
     {
-        $this->get('/oauth/logout?'.http_build_query([
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query([
             'id_token_hint' => $this->idTokens[$this->client->id],
             'client_id' => $this->other->id,
-        ]))->assertStatus(400);
+        ])), 'error')->assertJsonPath('status', 400);
 
         $this->assertAuthenticatedAs($this->user);
     }
@@ -211,7 +213,7 @@ class LogoutTest extends OidcTestCase
         $sid = $this->verify($this->idTokens[$this->client->id])['sid'];
         $hint = app(Tokens::class)->idToken($this->client->id, app(Subjects::class)->of($this->client, $bob), $sid, [], ['auth_time' => time(), 'acr' => 'aal2', 'amr' => ['pwd']]);
 
-        $this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $hint]))->assertOk()->assertViewIs('oidc.logout');
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $hint])), 'logout');
 
         $this->assertAuthenticatedAs($this->user);
     }
@@ -259,7 +261,7 @@ class LogoutTest extends OidcTestCase
         $hint = $this->exchange($this->codeFor($this->client), $this->client)->json('id_token');
         $this->assertNotSame($this->verify($this->idTokens[$this->client->id])['sid'], $this->verify($hint)['sid']);
 
-        $this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $this->idTokens[$this->client->id]]))->assertOk()->assertViewIs('oidc.logout');
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $this->idTokens[$this->client->id]])), 'logout');
         $this->assertAuthenticatedAs($this->user);
 
         $this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $hint]))->assertRedirect('/');
@@ -285,33 +287,34 @@ class LogoutTest extends OidcTestCase
         foreach ([['client_id' => $this->client->id], []] as $client) {
             $parameters = ['id_token_hint' => $forged, ...$client, 'post_logout_redirect_uri' => 'http://a.test/', 'state' => 'bye'];
 
-            $this->get('/oauth/logout?'.http_build_query($parameters))->assertOk()->assertViewIs('oidc.logout');
+            $handle = $this->handleFrom($this->get('/oauth/logout?'.http_build_query($parameters)), 'logout');
+            $this->interactionPage('logout', $handle);
             $this->assertAuthenticatedAs($this->user);
         }
         Http::assertNothingSent();
 
         // Never back to the client after a hint that failed (RP-Initiated Logout 1.0, section 4).
-        $this->post(route('lanyard.logout.confirm'), [...$parameters, '_token' => session()->token()])->assertRedirect('/');
+        $this->answer('logout', $handle)->assertOk()->assertJsonPath('redirect', url('/'));
         $this->assertGuest();
         $this->assertLoggedOutAtBothClients();
     }
 
     public function test_without_a_hint_it_asks_before_signing_out()
     {
-        $this->get('/oauth/logout?'.http_build_query(['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/']))
-            ->assertOk()->assertViewIs('oidc.logout')->assertSee('App A asked to sign you out')
-            ->assertSee('action="'.route('lanyard.logout.confirm').'"', false);
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query(['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'])), 'logout')
+            ->assertJsonPath('client', ['name' => 'App A', 'host' => null])
+            ->assertJsonMissingPath('confirmUrl');
 
         $this->assertAuthenticatedAs($this->user);
         Http::assertNothingSent();
 
         // Posted from elsewhere, without this session's token: asks again.
-        $this->followingRedirects()->post('/oauth/logout', ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'])
-            ->assertOk()->assertViewIs('oidc.logout');
+        $asked = $this->post('/oauth/logout', ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'])->assertStatus(303);
+        $handle = $this->handleFrom($this->get((string) $asked->headers->get('Location')), 'logout');
+        $this->interactionPage('logout', $handle);
         $this->assertAuthenticatedAs($this->user);
 
-        $this->post(route('lanyard.logout.confirm'), ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/', '_token' => session()->token()])
-            ->assertRedirect('http://a.test/');
+        $this->answer('logout', $handle)->assertOk()->assertJsonPath('redirect', 'http://a.test/');
 
         $this->assertGuest();
         $this->assertLoggedOutAtBothClients();
@@ -344,10 +347,25 @@ class LogoutTest extends OidcTestCase
         $this->assertLoggedOutAtBothClients();
     }
 
+    public function test_only_the_answer_with_this_sessions_token_signs_out()
+    {
+        $handle = $this->handleFrom($this->get('/oauth/logout?'.http_build_query(['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'])), 'logout');
+        $this->checkingCsrfTokens();
+
+        $this->answer('logout', $handle)->assertStatus(419);
+        $this->answer('logout', $handle, [], ['X-CSRF-TOKEN' => 'not-this-sessions'])->assertStatus(419);
+        $this->assertAuthenticatedAs($this->user);
+        Http::assertNothingSent();
+
+        $this->answer('logout', $handle, [], ['X-CSRF-TOKEN' => session()->token()])->assertOk()->assertJsonPath('redirect', 'http://a.test/');
+        $this->assertGuest();
+        $this->assertLoggedOutAtBothClients();
+    }
+
     public function test_the_confirmation_form_still_checks_where_it_sends_the_browser()
     {
-        $this->post(route('lanyard.logout.confirm'), ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://evil.test/'])->assertStatus(400);
-        $this->post(route('lanyard.logout.confirm'), ['post_logout_redirect_uri' => 'http://a.test/'])->assertStatus(400);
+        $this->interactionPageFrom($this->post(route('lanyard.logout.confirm'), ['client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://evil.test/']), 'error')->assertJsonPath('status', 400);
+        $this->interactionPageFrom($this->post(route('lanyard.logout.confirm'), ['post_logout_redirect_uri' => 'http://a.test/']), 'error')->assertJsonPath('status', 400);
 
         $this->assertAuthenticatedAs($this->user);
     }
@@ -371,8 +389,7 @@ class LogoutTest extends OidcTestCase
         $signOut === null ? app(SecurityEvents::class)->accessRemoved((string) $this->user->getAuthIdentifier(), $this->client) : $signOut();
         $this->assertNotNull(DB::table('lanyard_session_clients')->where('client_id', $this->client->id)->value('security_event_id'));
 
-        $this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $this->idTokens[$this->client->id]]))
-            ->assertOk()->assertViewIs('oidc.logout');
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $this->idTokens[$this->client->id]])), 'logout');
 
         $this->assertAuthenticatedAs($this->user);
         $this->assertSame(0, DB::table('lanyard_sessions')->whereNotNull('ended_at')->count());

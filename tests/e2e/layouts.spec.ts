@@ -243,3 +243,98 @@ test('the sign-in page stays put while /api/session fails, taking the failure fo
     ]);
     expect(asked).not.toContain('GET /api/dashboard');
 });
+
+/** The consent page for a handle whose answer is stubbed: what Lanyard would show for it. */
+async function openConsent(page: Page, shown: object): Promise<void> {
+    await page.route('**/oauth/interactions/consent/handle', (route) =>
+        route.fulfill({
+            json: {
+                kind: 'consent',
+                status: 200,
+                app: null,
+                scopes: [],
+                ...shown,
+            },
+        }),
+    );
+
+    await page.goto('/interaction/consent?handle=handle');
+}
+
+test('the consent page keeps a long app name inside the button that continues to it', async ({
+    page,
+}) => {
+    // An app's name is free text: it may be one word too long for its line.
+    for (const app of ['Acme Desktop Sync', 'AcmeDesktopSynchronizer']) {
+        await openConsent(page, {
+            client: { name: app, host: null },
+            redirectHost: '127.0.0.1',
+            loopback: true,
+            continue: true,
+        });
+
+        for (const width of [375, 1280]) {
+            await page.setViewportSize({ width, height: 740 });
+
+            for (const name of ['Cancel', `Continue to ${app}`]) {
+                // The label is the paper colour: what spills past its fill can't be read.
+                const spills = await page
+                    .getByRole('button', { name })
+                    .evaluate((button) => {
+                        const label = document.createRange();
+                        label.selectNodeContents(button);
+                        const text = label.getBoundingClientRect();
+                        const box = button.getBoundingClientRect();
+
+                        return (
+                            text.left < box.left ||
+                            text.right > box.right ||
+                            text.top < box.top ||
+                            text.bottom > box.bottom
+                        );
+                    });
+                expect(spills, `${name} at ${width} px`).toBe(false);
+            }
+            await expectSignInParts(page);
+        }
+    }
+});
+
+test('on a phone the consent page breaks a host too long for its line only after a hyphen or dot', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    await openConsent(page, {
+        client: { name: 'App T', host: 'test-relying-party.test' },
+        redirectHost: 'test-relying-party.test',
+        loopback: false,
+        continue: false,
+    });
+    await expect(page.locator('main dd')).toHaveCount(2);
+
+    const lines = await page.locator('main dd').evaluateAll(async (hosts) => {
+        await document.fonts.ready;
+
+        return hosts.map((host) => {
+            const text = host.firstChild as Text;
+            const letter = document.createRange();
+            const byTop = new Map<number, string>();
+            for (let at = 0; at < text.length; at++) {
+                letter.setStart(text, at);
+                letter.setEnd(text, at + 1);
+                const box = letter.getBoundingClientRect();
+                // The template's spaces around the host collapse to nothing.
+                if (box.width > 0) {
+                    const top = Math.round(box.top);
+                    byTop.set(top, (byTop.get(top) ?? '') + text.data[at]);
+                }
+            }
+
+            return [...byTop.values()];
+        });
+    });
+    expect(lines).toEqual([
+        ['test-relying-', 'party.test'],
+        ['test-relying-', 'party.test'],
+    ]);
+});

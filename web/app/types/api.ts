@@ -254,3 +254,42 @@ export type SecurityPage = {
     /** Held by Keyring::requirePasswordChange() until the password changes. */
     mustChangePassword: boolean;
 };
+
+/** The kinds of Lanyard's pages the app shows at /interaction/{kind}. */
+export type InteractionKind = 'consent' | 'no-access' | 'logout' | 'error';
+
+/** An app as Lanyard's pages name it: the host of its metadata document when that is its ID. */
+export type InteractionClient = { name: string; host: string | null };
+
+/** What each of Lanyard's pages shows, with the status Lanyard's own page would have answered. */
+type Interaction<K extends InteractionKind, P> = P & {
+    kind: K;
+    status: number;
+};
+
+export type ConsentInteraction = Interaction<
+    'consent',
+    {
+        client: InteractionClient;
+        /** The app whose resource the client asks to use for the person, if any. */
+        app: InteractionClient | null;
+        redirectHost: string;
+        /** The client sends the code to this device, so it can't be checked. */
+        loopback: boolean;
+        scopes: { name: string; description: string; remembered: boolean }[];
+        /** A first-party app on this device: one click, no list. */
+        continue: boolean;
+    }
+>;
+
+export type NoAccessInteraction = Interaction<
+    'no-access',
+    { client: InteractionClient; pending: boolean; requestable: boolean }
+>;
+
+export type LogoutInteraction = Interaction<
+    'logout',
+    { client: InteractionClient | null }
+>;
+
+export type ErrorInteraction = Interaction<'error', { reason: string }>;

@@ -23,17 +23,14 @@ test('someone without access to app B gets the IdP’s page, whose way back give
     await page.goto(APP_B);
     await page.getByRole('link', { name: 'Sign in' }).click();
 
-    // The authorize request's full page load, not the login form's Inertia
-    // visit to it (answered 409) or the first one, sent to the form (302).
-    const noAccess = page.waitForResponse(
-        (response) =>
-            response.url().startsWith(`${IDP}/oauth/authorize?`) &&
-            response.request().resourceType() === 'document' &&
-            !(response.headers().location ?? '').startsWith(`${IDP}/login`),
+    // The page the authorize request sends the browser to reads what it
+    // shows, with the status Lanyard's own page would have answered.
+    const noAccess = page.waitForResponse((response) =>
+        response.url().startsWith(`${IDP}/oauth/interactions/no-access/`),
     );
     await signInOnIdp(page, SECOND);
 
-    expect((await noAccess).status()).toBe(403);
+    expect((await (await noAccess).json()).status).toBe(403);
     await expect(
         page.getByRole('heading', { name: 'You can’t use App B' }),
     ).toBeVisible();

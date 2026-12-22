@@ -155,10 +155,10 @@ class SigningKeysTest extends OidcTestCase
         openssl_pkey_export($stranger, $strangerPem);
 
         foreach (['an-unknown-kid', $this->kid(SigningKeyState::Current)] as $kid) {
-            $this->get('/oauth/logout?'.http_build_query([
+            $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query([
                 'id_token_hint' => JWT::encode($claims, $strangerPem, 'RS256', $kid),
                 'post_logout_redirect_uri' => 'http://a.test/',
-            ]))->assertOk()->assertViewIs('oidc.logout');
+            ])), 'logout');
         }
 
         $this->assertAuthenticatedAs($this->user);
@@ -171,7 +171,7 @@ class SigningKeysTest extends OidcTestCase
         app(SigningKeys::class)->revoke($this->kid(SigningKeyState::Current));
         $parameters = ['id_token_hint' => $idToken, 'client_id' => $this->client->id, 'post_logout_redirect_uri' => 'http://a.test/'];
 
-        $this->get('/oauth/logout?'.http_build_query($parameters))->assertOk()->assertViewIs('oidc.logout');
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query($parameters)), 'logout');
         $this->post(route('lanyard.logout.confirm'), [...$parameters, '_token' => session()->token()])->assertRedirect('/');
 
         $this->assertGuest();
@@ -275,8 +275,7 @@ class SigningKeysTest extends OidcTestCase
         $this->signedIn();
 
         $this->assertSame('invalid_request', $this->redirectQuery($this->get($this->authorizeUrl(['id_token_hint' => $hint])))['error']);
-        $this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $hint, 'post_logout_redirect_uri' => 'http://a.test/']))
-            ->assertOk()->assertViewIs('oidc.logout');
+        $this->interactionPageFrom($this->get('/oauth/logout?'.http_build_query(['id_token_hint' => $hint, 'post_logout_redirect_uri' => 'http://a.test/'])), 'logout');
         $this->assertAuthenticatedAs($this->user);
     }
 

@@ -232,7 +232,7 @@ class OidcProviderTest extends OidcTestCase
 
     public function test_prompt_consent_shows_the_consent_page()
     {
-        $this->signedIn()->get($this->authorizeUrl(['prompt' => 'consent']))->assertOk()->assertViewIs('oidc.consent');
+        $this->interactionPageFrom($this->signedIn()->get($this->authorizeUrl(['prompt' => 'consent'])), 'consent');
     }
 
     public function test_an_inertia_visit_becomes_a_full_page_load()

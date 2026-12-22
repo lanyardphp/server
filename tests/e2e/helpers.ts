@@ -344,11 +344,11 @@ export async function expectSignInParts(page: Page): Promise<void> {
 }
 
 /**
- * One of the starter's copies of Lanyard's pages (consent, no access, sign
- * out, error) in both themes, reloaded for each: the system's theme unless
- * the appearance cookie says otherwise, with no script; app.css's ground and
- * ink; the webfonts loaded from this origin, which the page's own policy
- * allows (nothing refused); and the sign-in card's parts.
+ * One of Lanyard's pages the app shows (consent, no access, sign out,
+ * error) in both themes, reloaded for each: the system's theme unless the
+ * appearance cookie says otherwise, set before the page draws; app.css's
+ * ground and ink; the webfonts loaded from this origin, which the app's
+ * policy allows (nothing refused); and the sign-in card's parts.
  */
 export async function expectBothThemes(page: Page): Promise<void> {
     const refused: string[] = [];
