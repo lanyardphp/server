@@ -4,7 +4,14 @@ import { moveTo, type Here } from '../../app/utils/move';
 const here: Here = {
     origin: 'https://lanyard.test',
     isAppPage: (path) =>
-        ['/login', '/login/challenge', '/confirm', '/dashboard'].includes(path),
+        [
+            '/login',
+            '/login/challenge',
+            '/confirm',
+            '/dashboard',
+            '/email/verify/7/abc',
+        ].includes(path),
+    isEmailedLinkPage: (path) => path.startsWith('/email/verify/'),
     onEmailedLinkPage: false,
 };
 
@@ -68,6 +75,12 @@ describe('a URL from Keyring, url.intended or an added method’s continue', () 
         expect(
             moveTo('/api/login', { ...here, onEmailedLinkPage: true }),
         ).toEqual({ load: '/login' });
+    });
+
+    test('entering a page an emailed link opens is a full load, so its document sends no Referer', () => {
+        expect(
+            moveTo('/email/verify/7/abc?expires=1&signature=s', here),
+        ).toEqual({ load: '/email/verify/7/abc?expires=1&signature=s' });
     });
 });
 

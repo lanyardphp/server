@@ -1,6 +1,7 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import App from '~/app.vue';
 import type {
     ActivityPage,
@@ -14,6 +15,14 @@ import type {
 
 const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
 mockNuxtImport('navigateTo', () => navigateTo);
+
+// The app's page as it is, watched for the ref its secret waits in.
+const useShownSecretMock = mockNuxtImport<
+    typeof useShownSecret,
+    Mock<typeof useShownSecret>
+>('useShownSecret', (original) => vi.fn(original));
+/** The secret waiting to be shown once: a module's ref, not useState(). */
+const shownSecret = () => useShownSecretMock.mock.results.at(-1)?.value;
 
 type Sent = { method: string; url: string; body: unknown };
 
@@ -129,6 +138,10 @@ const sentTo = (method: string) =>
     sent.filter((request) => request.method === method).map(({ url }) => url);
 const text = () => document.body.textContent ?? '';
 const heading = () => document.querySelector('h1')?.textContent?.trim();
+/** How the bar along the top shows: '1' while the next page's data is on its way. */
+const bar = () =>
+    document.querySelector<HTMLElement>('.nuxt-loading-indicator')?.style
+        .opacity;
 
 beforeEach(() => {
     sent = [];
@@ -140,7 +153,10 @@ beforeEach(() => {
     );
     useState('session').value = null;
     useState('admin-context').value = null;
-    useState('shown-secret').value = null;
+    const secret = shownSecret();
+    if (secret) {
+        secret.value = null;
+    }
     vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string, init: RequestInit) => {
@@ -166,6 +182,7 @@ beforeEach(() => {
 afterEach(() => {
     mounted.forEach((app) => app.unmount());
     mounted = [];
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
 });
@@ -231,6 +248,15 @@ describe('an app’s secret, shown once', () => {
         ).not.toContain(SECRET);
     });
 
+    test('is kept out of Nuxt’s state, which a reload Nuxt makes after a deploy writes to sessionStorage', async () => {
+        await register();
+
+        expect(text()).toContain(SECRET);
+        expect(JSON.stringify(useNuxtApp().payload.state)).not.toContain(
+            SECRET,
+        );
+    });
+
     test('is gone once the tab is hidden (pagehide), for the back/forward cache', async () => {
         await register();
         expect(text()).toContain(SECRET);
@@ -240,7 +266,7 @@ describe('an app’s secret, shown once', () => {
 
         expect(text()).not.toContain(SECRET);
         expect(heading()).toBe('Payroll');
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
     });
 
     test('is gone once the page moves on, and not there on coming back', async () => {
@@ -265,7 +291,7 @@ describe('an app’s secret, shown once', () => {
         await useRouter().push('/admin/apps');
         await flushPromises();
 
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
         expect(text()).not.toContain(SECRET);
 
         await useRouter().push('/admin/apps/payroll');
@@ -287,7 +313,7 @@ describe('an app’s secret, shown once', () => {
         await useRouter().push('/admin/apps/payroll?tab=activity');
         await flushPromises();
 
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
         expect(text()).not.toContain(SECRET);
     });
 });
@@ -307,6 +333,147 @@ describe('the console', () => {
         expect(document.querySelector('header')?.textContent).toContain(
             'Owner · until',
         );
+    });
+
+    test.each([
+        ['/admin', '/api/admin'],
+        ['/admin/activate', '/api/admin/activate'],
+    ])(
+        'draws the roles on %s from the frame, the one answer that holds them',
+        async (route, data) => {
+            answering({ [`GET ${data}`]: [200, []] });
+
+            await open(route);
+
+            expect(
+                document.querySelector('ul[aria-label="Your admin roles"]')
+                    ?.textContent,
+            ).toContain('Owner');
+        },
+    );
+
+    test('shows another page is on its way while its data takes more than a moment, until it comes', async () => {
+        answering({ 'GET /api/admin/apps': [200, apps(null)] });
+        await open('/admin/apps');
+        const overview = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url === '/api/admin' ? overview.promise : answer(url, init),
+        );
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        // Async, so promises settle between timers as in a browser.
+        void useRouter().push('/admin');
+        await vi.advanceTimersByTimeAsync(249);
+        expect(bar()).toBe('0');
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(heading()).toBe('Apps');
+        expect(bar()).toBe('1');
+
+        overview.resolve(
+            new Response('[]', {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        // The page's own code may still be loading; the bar goes 500 ms
+        // after the page comes.
+        await vi.waitFor(() => expect(heading()).toBe('Overview'));
+        await vi.advanceTimersByTimeAsync(500);
+        expect(bar()).toBe('0');
+    });
+
+    test.each([
+        {
+            move: 'a filter',
+            from: '/admin/apps',
+            to: '/admin/apps?kind=public',
+            page: apps(null),
+            data: apps('public'),
+            shown: 'No apps of this kind.',
+        },
+        {
+            move: 'an app’s tab',
+            from: '/admin/apps/payroll',
+            to: '/admin/apps/payroll?tab=access',
+            page: payroll,
+            data: { ...payroll, tab: 'access' },
+            shown: 'Who may use it',
+        },
+    ])(
+        'shows $move is on its way while its data takes more than a moment, until it comes',
+        async ({ from, to, page, data, shown }) => {
+            answering({ [`GET /api${from}`]: [200, page] });
+            await open(from);
+            const held = Promise.withResolvers<Response>();
+            const answer = globalThis.fetch;
+            vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+                url === `/api${to}` ? held.promise : answer(url, init),
+            );
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+            // Async, so promises settle between timers as in a browser. The
+            // address changes a frame after the push (Nuxt lets the browser
+            // paint first), and the bar waits its 250 ms from then.
+            void useRouter().push(to);
+            await vi.advanceTimersByTimeAsync(249);
+            expect(bar()).toBe('0');
+
+            await vi.advanceTimersByTimeAsync(51);
+            expect(bar()).toBe('1');
+
+            await vi.advanceTimersByTimeAsync(1700);
+            expect(text()).not.toContain(shown);
+            expect(bar()).toBe('1');
+
+            held.resolve(
+                new Response(JSON.stringify(data), {
+                    headers: { 'Content-Type': 'application/json' },
+                }),
+            );
+            await flushPromises();
+            expect(text()).toContain(shown);
+            await vi.advanceTimersByTimeAsync(500);
+            expect(bar()).toBe('0');
+        },
+    );
+
+    test('keeps the bar up until the tab opened last has its data, whatever answers first', async () => {
+        answering({ 'GET /api/admin/apps/payroll': [200, payroll] });
+        await open('/admin/apps/payroll');
+        const access = Promise.withResolvers<Response>();
+        const signIn = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+            if (url === '/api/admin/apps/payroll?tab=access') {
+                return access.promise;
+            }
+
+            return url === '/api/admin/apps/payroll?tab=sign-in'
+                ? signIn.promise
+                : answer(url, init);
+        });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        void useRouter().push('/admin/apps/payroll?tab=access');
+        await vi.advanceTimersByTimeAsync(100);
+        void useRouter().push('/admin/apps/payroll?tab=sign-in');
+        await vi.advanceTimersByTimeAsync(400);
+        access.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'access' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(bar()).toBe('1');
+
+        signIn.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'sign-in' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await vi.advanceTimersByTimeAsync(500);
+        expect(bar()).toBe('0');
     });
 
     test('loads a page Laravel still serves in full, and its own pages in place', async () => {
@@ -349,6 +516,66 @@ describe('the console', () => {
         expect(document.activeElement).toBe(chip);
     });
 
+    test('shows the tab the address names when the tab opened before it answers last', async () => {
+        answering({
+            'GET /api/admin/apps/payroll': [200, payroll],
+            'GET /api/admin/apps/payroll?tab=sign-in': [
+                200,
+                { ...payroll, tab: 'sign-in' },
+            ],
+        });
+        await open('/admin/apps/payroll');
+        const access = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url === '/api/admin/apps/payroll?tab=access'
+                ? access.promise
+                : answer(url, init),
+        );
+
+        await useRouter().push('/admin/apps/payroll?tab=access');
+        await useRouter().push('/admin/apps/payroll?tab=sign-in');
+        await flushPromises();
+        access.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'access' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await flushPromises();
+
+        expect(useRouter().currentRoute.value.fullPath).toBe(
+            '/admin/apps/payroll?tab=sign-in',
+        );
+        expect(
+            [
+                ...document.querySelectorAll(
+                    'nav[aria-label="Payroll sections"] [aria-current="page"]',
+                ),
+            ].map((tab) => tab.textContent?.trim()),
+        ).toEqual(['Sign-in']);
+        expect(text()).not.toContain('Who may use it');
+    });
+
+    test.each([
+        ['/admin/apps/new', 403, 'You can’t open this page'],
+        ['/admin/apps/gone', 404, 'Not found'],
+        ['/admin', 500, 'Something went wrong'],
+    ])(
+        'titles %s, refused with a %i, by what it says in its place',
+        async (route, status, title) => {
+            answering({
+                [`GET /api${route}`]: [status, { message: 'Refused' }],
+            });
+
+            await open(route);
+
+            expect(heading()).toBe(title);
+            await vi.waitFor(() =>
+                expect(document.title).toBe(`${title} - Lanyard`),
+            );
+        },
+    );
+
     test('says so where a page is refused, and sends someone with no role active to activate one', async () => {
         answering({
             'GET /api/admin/apps/new': [403, { message: 'Forbidden' }],
@@ -357,6 +584,7 @@ describe('the console', () => {
                 {
                     message: 'Activate an admin role first.',
                     reason: 'activate',
+                    redirect: '/admin/activate',
                 },
             ],
         });
@@ -640,4 +868,52 @@ describe('activity', () => {
                 ?.getAttribute('href'),
         ).toBe('/admin/activity?before=1');
     });
+});
+
+describe('a console form', () => {
+    /** Saves who may use Payroll from its Access tab, answered so. */
+    async function saveAccess(status: number, body: unknown) {
+        answering({
+            'GET /api/admin/apps/payroll?tab=access': [
+                200,
+                { ...payroll, tab: 'access' },
+            ],
+            'PATCH /api/admin/apps/payroll/access': [status, body],
+        });
+        await open('/admin/apps/payroll?tab=access');
+        const form = [...document.querySelectorAll('form')].find((element) =>
+            element.textContent?.includes('Who may use Payroll'),
+        )!;
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flushPromises();
+
+        return form;
+    }
+
+    test('refused for want of an active role goes to activate one, as a button’s refusal does', async () => {
+        await saveAccess(403, {
+            message: 'Activate an admin role first.',
+            reason: 'activate',
+            redirect: '/admin/activate',
+        });
+
+        expect(sentTo('PATCH')).toEqual(['/api/admin/apps/payroll/access']);
+        expect(navigateTo).toHaveBeenCalledWith('/admin/activate');
+    });
+
+    test.each([
+        [404, { message: '' }, 'Something went wrong.'],
+        [429, { message: 'Too Many Attempts.' }, 'Too Many Attempts.'],
+        [500, { message: 'Server Error' }, 'Server Error'],
+    ])(
+        'refused with a %i that names no field says why, where it was sent, and stays',
+        async (status, body, said) => {
+            const form = await saveAccess(status, body);
+
+            expect(
+                form.querySelector('[role="alert"]')?.textContent?.trim(),
+            ).toBe(said);
+            expect(navigateTo).not.toHaveBeenCalled();
+        },
+    );
 });

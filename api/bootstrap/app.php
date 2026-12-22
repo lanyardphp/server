@@ -18,10 +18,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
-        health: '/up',
-        then: function () {
-            // Readiness for a load balancer, beside /up's liveness: outside
-            // the web group (no session) and not throttled.
+        // Liveness and readiness for a load balancer: outside the web group
+        // (no session) and not throttled. /up is JSON, not Laravel's health
+        // page (health:), which loads a script and fonts from CDNs.
+        then: function (): void {
+            Route::get('up', fn () => response()->json(['status' => 'up']))->name('up');
             Route::get('ready', [Readiness::class, 'response'])->name('ready');
 
             // The Nuxt app's API keeps the web group's session and CSRF
