@@ -342,14 +342,12 @@ describe('the console', () => {
         );
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
+        // Async, so promises settle between timers as in a browser.
         void useRouter().push('/admin');
-        await flushPromises();
-        vi.advanceTimersByTime(249);
-        await flushPromises();
+        await vi.advanceTimersByTimeAsync(249);
         expect(bar()).toBe('0');
 
-        vi.advanceTimersByTime(1);
-        await flushPromises();
+        await vi.advanceTimersByTimeAsync(1);
         expect(heading()).toBe('Apps');
         expect(bar()).toBe('1');
 
@@ -358,10 +356,10 @@ describe('the console', () => {
                 headers: { 'Content-Type': 'application/json' },
             }),
         );
-        await flushPromises();
-        vi.advanceTimersByTime(500);
-        await flushPromises();
-        expect(heading()).toBe('Overview');
+        // The page's own code may still be loading; the bar goes 500 ms
+        // after the page comes.
+        await vi.waitFor(() => expect(heading()).toBe('Overview'));
+        await vi.advanceTimersByTimeAsync(500);
         expect(bar()).toBe('0');
     });
 
