@@ -192,6 +192,8 @@ export type ProfilePage = {
         needsCurrentConfirmation: boolean;
         expiresAt: string;
     } | null;
+    /** The person's keys that can sign an email change in this session, by factor. */
+    emailChangeKeys: string[];
 };
 
 /**

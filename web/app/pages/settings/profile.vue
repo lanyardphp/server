@@ -15,7 +15,24 @@ const status = ref(page.value === null ? null : await takeStatus());
 
 const { tell } = useChanges();
 const profile = useForm({ name: session.user?.name ?? '' }, { navigate: go });
-const newEmail = useForm({ email: '' }, { navigate: go });
+const emailChange = useEmailChange(
+    () => page.value?.emailChangeKeys ?? [],
+    async (answer) => {
+        status.value = answer.data.message ?? null;
+        await reload();
+    },
+);
+const { form: newEmail, signers } = emailChange;
+
+/** What a key that can sign the change spares the person, when they have one. */
+const keyHint = computed(() => {
+    const names = signers.value.map(({ name }) => name);
+
+    return names.length === 0
+        ? undefined
+        : `Can’t open your current mailbox? Confirm with your ${names.join(' or ')} instead, and only the new address needs to confirm.`;
+});
+
 const cancelling = ref(false);
 const cancelRefused = ref<string | null>(null);
 
@@ -30,16 +47,18 @@ async function saveName() {
 
 /**
  * Keyring protects the address: the new one confirms from an emailed
- * link, and the current one may have to as well (or undo it).
+ * link, and the current one has to as well (or undo it), unless the
+ * button pressed was one of the person's keys, which signs the change.
  */
-async function changeEmail() {
-    const answer = await newEmail.post('/api/user/email');
+function changeEmail(event: SubmitEvent) {
+    const key =
+        event.submitter instanceof HTMLButtonElement
+            ? event.submitter.value
+            : '';
 
-    if (answer.ok) {
-        newEmail.reset();
-        status.value = answer.data.message ?? null;
-        await reload();
-    }
+    return key === ''
+        ? emailChange.request()
+        : emailChange.requestSignedWith(key);
 }
 
 /** Cancelling may need a recent check first (a 423), or be refused where nothing can confirm one. */
@@ -182,6 +201,7 @@ async function resendVerification() {
                 <form v-else class="space-y-4" @submit.prevent="changeEmail">
                     <Field
                         label="New email address"
+                        :description="keyHint"
                         :error="newEmail.errors.email"
                     >
                         <UInput
@@ -197,9 +217,32 @@ async function resendVerification() {
 
                     <FormError :error="newEmail.error" />
 
-                    <UButton type="submit" :disabled="newEmail.processing">
-                        Send confirmation
-                    </UButton>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <UButton type="submit" :disabled="newEmail.processing">
+                            Send confirmation
+                        </UButton>
+                        <UButton
+                            v-for="signer in signers"
+                            :key="signer.factor"
+                            type="submit"
+                            :value="signer.factor"
+                            color="neutral"
+                            variant="outline"
+                            :disabled="newEmail.processing"
+                            :aria-describedby="
+                                newEmail.errors.proof
+                                    ? 'email-proof'
+                                    : undefined
+                            "
+                        >
+                            Confirm with your {{ signer.name }}
+                        </UButton>
+                    </div>
+                    <InputError
+                        v-if="newEmail.errors.proof"
+                        id="email-proof"
+                        :message="newEmail.errors.proof"
+                    />
                 </form>
 
                 <StatusMessage v-if="status">{{ status }}</StatusMessage>

@@ -247,6 +247,18 @@ export function authenticators(
 }
 
 /**
+ * Make the user's sign-in methods as old as if they'd been added that many
+ * days ago. Keyring lets one sign a change only once the account has had it
+ * for a week, and tests don't wait for that.
+ */
+export function backdateSignInMethods(user: TestUser, days: number): void {
+    php(
+        `Keyring\\Models\\Authenticator::query()->ownedBy(App\\Models\\User::where('email', '${user.email}')->sole())` +
+            `->update(['created_at' => now()->subDays(${days}), 'confirmed_at' => now()->subDays(${days})]);`,
+    );
+}
+
+/**
  * Chrome's virtual authenticator: it answers WebAuthn prompts as if the user
  * touched their key and passed its PIN or biometric. "platform" is a passkey
  * built into the device, "usb" is a security key and "u2f" is an older
