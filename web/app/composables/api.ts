@@ -339,9 +339,10 @@ export async function loadKeyringPage<P>({ forGuests = false } = {}): Promise<
  * refusal or failure nothing sent the browser on from, whose status is
  * `refused` (a 403, 404 or 5xx). Asked again while the browser is still
  * on the page, it's for the page's query now, which a link to another of
- * its filters or tabs changes. Once the browser has left the page, asking
- * again does nothing: a refusal would send it on from where it is now, a
- * guest's noting the sign-in page as the one to come back to.
+ * its filters or tabs changes, and an answer to an earlier ask that comes
+ * after it is dropped. Once the browser has left the page, asking again
+ * does nothing: a refusal would send it on from where it is now, a guest's
+ * noting the sign-in page as the one to come back to.
  */
 export async function usePageData<
     P extends Record<string, any> = Record<string, never>,
@@ -350,13 +351,20 @@ export async function usePageData<
     const { path } = router.currentRoute.value;
     const data = ref<P | null>(null) as Ref<P | null>;
     const refused = ref<number | null>(null);
+    let asks = 0;
 
     async function reload(): Promise<void> {
         if (router.currentRoute.value.path !== path) {
             return;
         }
 
+        const ask = ++asks;
         const answer = await call<P>('GET', pageDataUrl());
+
+        if (ask !== asks) {
+            return;
+        }
+
         data.value = answer.ok ? answer.data : null;
         refused.value =
             answer.ok || leavingFor(answer) !== null

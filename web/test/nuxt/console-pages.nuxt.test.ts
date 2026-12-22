@@ -429,6 +429,46 @@ describe('the console', () => {
         expect(document.activeElement).toBe(chip);
     });
 
+    test('shows the tab the address names when the tab opened before it answers last', async () => {
+        answering({
+            'GET /api/admin/apps/payroll': [200, payroll],
+            'GET /api/admin/apps/payroll?tab=sign-in': [
+                200,
+                { ...payroll, tab: 'sign-in' },
+            ],
+        });
+        await open('/admin/apps/payroll');
+        const access = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url === '/api/admin/apps/payroll?tab=access'
+                ? access.promise
+                : answer(url, init),
+        );
+
+        await useRouter().push('/admin/apps/payroll?tab=access');
+        await useRouter().push('/admin/apps/payroll?tab=sign-in');
+        await flushPromises();
+        access.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'access' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await flushPromises();
+
+        expect(useRouter().currentRoute.value.fullPath).toBe(
+            '/admin/apps/payroll?tab=sign-in',
+        );
+        expect(
+            [
+                ...document.querySelectorAll(
+                    'nav[aria-label="Payroll sections"] [aria-current="page"]',
+                ),
+            ].map((tab) => tab.textContent?.trim()),
+        ).toEqual(['Sign-in']);
+        expect(text()).not.toContain('Who may use it');
+    });
+
     test.each([
         ['/admin/apps/new', 403, 'You can’t open this page'],
         ['/admin/apps/gone', 404, 'Not found'],
