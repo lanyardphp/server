@@ -55,12 +55,7 @@ async function gave(
                 @submit.prevent="giveGroup"
             >
                 <div class="grid gap-1.5">
-                    <label
-                        for="give-group"
-                        class="text-[13px] font-medium text-ink/80"
-                    >
-                        Group
-                    </label>
+                    <FieldLabel for="give-group">Group</FieldLabel>
                     <NativeSelect
                         id="give-group"
                         v-model="group.group"
@@ -101,6 +96,7 @@ async function gave(
                     :message="group.errors.until"
                     class="basis-full"
                 />
+                <FormError :error="group.error" class="basis-full" />
             </form>
             <form
                 aria-label="Give a person access"
@@ -108,12 +104,7 @@ async function gave(
                 @submit.prevent="givePerson"
             >
                 <div class="grid gap-1.5">
-                    <label
-                        for="give-email"
-                        class="text-[13px] font-medium text-ink/80"
-                    >
-                        Email
-                    </label>
+                    <FieldLabel for="give-email">Email</FieldLabel>
                     <UInput
                         id="give-email"
                         v-model="person.email"
@@ -148,6 +139,7 @@ async function gave(
                     :message="person.errors.until"
                     class="basis-full"
                 />
+                <FormError :error="person.error" class="basis-full" />
             </form>
         </div>
     </AppCard>

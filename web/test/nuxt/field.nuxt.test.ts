@@ -50,3 +50,24 @@ test('a field with no error renders no error wrapper', async () => {
 
     page.unmount();
 });
+
+test('a standing hint is set at its label’s 13 px, 6 px under it, never larger than the label it qualifies', async () => {
+    const page = await mountInApp(() =>
+        h(
+            Field,
+            {
+                label: 'Password',
+                description: 'At least 15 characters.',
+            },
+            () => h(Input, { name: 'password' }),
+        ),
+    );
+
+    const description = page.get('[data-slot="description"]').classes();
+
+    expect(page.get('label').classes()).toContain('text-[13px]');
+    expect(description).toContain('text-[13px]');
+    expect(description).toContain('mt-1.5');
+
+    page.unmount();
+});

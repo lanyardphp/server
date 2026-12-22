@@ -19,7 +19,8 @@ use Symfony\Component\HttpFoundation\Response;
  * with no role active is sent to activate one (admin:eligible lets them
  * through, for that page), and the route must allow what an active role
  * holds (ConsoleAuthorizer). The Nuxt app asks in JSON, so it's told why
- * (a 403 with the reason "activate") and goes there itself. The console's
+ * (a 403 with the reason "activate") and where to go, as one of Keyring's
+ * redirects, which its forms follow too. The console's
  * pages Inertia still renders get what the admin layout shows
  * (ConsoleContext) as shared props.
  *
@@ -62,7 +63,11 @@ final readonly class AdminConsole
     private function toActivate(Request $request): Response
     {
         if ($request->expectsJson()) {
-            return new JsonResponse(['message' => 'Activate an admin role first.', 'reason' => 'activate'], 403);
+            return new JsonResponse([
+                'message' => 'Activate an admin role first.',
+                'reason' => 'activate',
+                'redirect' => ConsoleContext::page('admin.activate'),
+            ], 403);
         }
 
         // A full load from a page Inertia renders: the activation page is the Nuxt app's.

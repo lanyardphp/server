@@ -50,7 +50,9 @@ async function done() {
         :close="false"
     >
         <template #body>
-            <ul class="grid gap-2 rounded-lg bg-ground-2 p-4 font-mono text-sm">
+            <ul
+                class="grid gap-2 rounded-lg bg-ground-2 p-4 font-mono text-xs sm:text-sm"
+            >
                 <li v-for="code in recovery?.codes" :key="code">{{ code }}</li>
             </ul>
         </template>

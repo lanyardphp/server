@@ -10,8 +10,9 @@ use Illuminate\Http\Request;
 /**
  * The console's frame (the nav, the admin's roles, any break-glass owner),
  * which the Nuxt app's admin layout asks for beside each page's own data,
- * and the two pages that show the admin's roles: Overview, and the page
- * someone eligible with no role active is sent to.
+ * and the two pages that show the frame's roles alone: Overview, and the
+ * page someone eligible with no role active is sent to. Those two only
+ * guard the page, so they answer nothing of their own.
  *
  * @internal
  */
@@ -24,14 +25,14 @@ final class ConsoleController extends Controller
         return response()->json($this->context->of(self::adminId($request)));
     }
 
-    public function home(Request $request): JsonResponse
+    public function home(): JsonResponse
     {
-        return response()->json(['adminRoles' => $this->context->roles(self::adminId($request))]);
+        return response()->json([]);
     }
 
-    public function activate(Request $request): JsonResponse
+    public function activate(): JsonResponse
     {
-        return response()->json(['adminRoles' => $this->context->roles(self::adminId($request))]);
+        return response()->json([]);
     }
 
     private static function adminId(Request $request): string
