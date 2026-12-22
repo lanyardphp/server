@@ -5,8 +5,8 @@
 # bin/release/build:
 # - 0.0.1, this checkout's, is unpacked, linked, migrated with its first
 #   signing keys and started by the guide's systemd units, and answers /ready
-#   with 200, while another account on the server (nobody) can't read the
-#   cached config;
+#   with 200, while another account on the server (nobody) can neither read
+#   the cached config nor reach FrankenPHP's admin API;
 # - 0.0.2, from a copy of this checkout whose Nuxt app differs, so its pages
 #   carry other script hashes, goes in as upgrading.md says: unpacked beside
 #   it, current switched, FrankenPHP reloaded, migrated, the scheduler
@@ -85,12 +85,17 @@ served_policy() {
     curl -fsS -o /dev/null -D - "$url/" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p'
 }
 
-# Another account on the server, nobody, can't read the cached config, which
-# holds .env's secrets.
+# Another account on the server, nobody, reaches neither the cached config,
+# which holds .env's secrets, nor FrankenPHP's admin API, through which it
+# could load a config of its own into the server running as lanyard.
 others_shut_out() {
     local reached=() list
     docker exec --user nobody "$container" cat /srv/lanyard/current/api/bootstrap/cache/config.php >/dev/null 2>&1 &&
         reached+=("the cached config, which holds .env's secrets")
+    docker exec --user nobody "$container" curl -fsS -o /dev/null http://localhost:2019/config/ 2>/dev/null &&
+        reached+=("FrankenPHP's admin API on localhost:2019")
+    docker exec --user nobody "$container" curl -fsS -o /dev/null --unix-socket /run/lanyard/admin.sock http://localhost/config/ 2>/dev/null &&
+        reached+=("FrankenPHP's admin API on its socket")
     (( ${#reached[@]} > 0 )) || return 0
     printf -v list '%s; ' "${reached[@]}"
     fail "another account on the server reaches ${list%; }"
@@ -118,7 +123,8 @@ cat >"$work/systemctl" <<'EOF'
 #!/usr/bin/env bash
 # systemctl for a container without systemd: starts, stops and reloads the
 # units in /etc/systemd/system as systemd would, as their User, in their
-# WorkingDirectory, with their Environment lines and nothing else of root's.
+# WorkingDirectory, with their Environment lines and nothing else of root's,
+# and their RuntimeDirectory made in /run, theirs, with its mode.
 set -euo pipefail
 action=$1
 shift
@@ -143,6 +149,11 @@ as_unit() { # <unit> <command>
 }
 
 start() { # <unit>
+    local runtime_directory
+    runtime_directory=$(setting "$1" RuntimeDirectory)
+    if [[ -n $runtime_directory ]]; then
+        install -d -o "$(setting "$1" User)" -g "$(setting "$1" Group)" -m "$(setting "$1" RuntimeDirectoryMode)" "/run/$runtime_directory"
+    fi
     (as_unit "$1" "$(setting "$1" ExecStart)") >>"/var/log/$1.log" 2>&1 &
     echo $! >"/run/$1.pid"
 }
@@ -190,7 +201,7 @@ run "$install" start 0.0.1
 wait_for_ready
 [[ $(served_policy) == "$(release_policy 0.0.1)" ]] || fail "/ doesn't carry 0.0.1's policy: $(served_policy)"
 others_shut_out
-echo '/ready answers 200, / carries the build'\''s policy, and other accounts can'\''t read its cached config'
+echo '/ready answers 200, / carries the build'\''s policy, and other accounts reach neither its cached config nor its admin API'
 
 echo '==> upgrading.md, to 0.0.2'
 run "$upgrade" unpack 0.0.2
@@ -201,5 +212,5 @@ scheduler_folder=$(docker exec --user lanyard "$container" sh -c 'readlink "/pro
 docker exec "$container" mv /srv/lanyard/releases/0.0.1 /srv/lanyard/0.0.1-moved
 wait_for_ready
 others_shut_out
-echo "/ carries 0.0.2's policy, /ready answers 200 without 0.0.1's folder, and other accounts still can't read the cached config"
+echo "/ carries 0.0.2's policy, /ready answers 200 without 0.0.1's folder, and other accounts still reach neither the cached config nor the admin API"
 RELEASE_UPGRADE_URL=$url npx playwright test -c playwright.release.config.ts

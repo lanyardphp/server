@@ -98,7 +98,7 @@ runuser -u lanyard -- php artisan optimize
 
 ## Serve it with FrankenPHP
 
-FrankenPHP runs the tarball's `docker/Caddyfile`, which serves Laravel on the paths it answers and the Nuxt app's build on every other, with the build's Content-Security-Policy, and gets the site's certificate for `SERVER_NAME`. Save this as `/etc/systemd/system/lanyard.service`, with your host name:
+FrankenPHP runs the tarball's `docker/Caddyfile`, which serves Laravel on the paths it answers and the Nuxt app's build on every other, with the build's Content-Security-Policy, and gets the site's certificate for `SERVER_NAME`. Its admin API, which `systemctl reload lanyard` goes through, listens on a socket in `/run/lanyard` that only `lanyard` can open: on its default, `localhost:2019`, any account on the server could load a config of its own into it. Save this as `/etc/systemd/system/lanyard.service`, with your host name:
 
 <!-- check: /etc/systemd/system/lanyard.service -->
 ```ini
@@ -112,6 +112,9 @@ User=lanyard
 Group=lanyard
 Environment=SERVER_NAME=id.example.com
 Environment=LANYARD_ROOT=/srv/lanyard/current
+Environment=CADDY_ADMIN=unix//run/lanyard/admin.sock
+RuntimeDirectory=lanyard
+RuntimeDirectoryMode=0700
 ExecStart=frankenphp run --config /srv/lanyard/current/docker/Caddyfile --adapter caddyfile
 ExecReload=frankenphp reload --config /srv/lanyard/current/docker/Caddyfile --adapter caddyfile --force
 AmbientCapabilities=CAP_NET_BIND_SERVICE
