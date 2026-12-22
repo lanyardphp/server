@@ -78,7 +78,7 @@ mv -T /srv/lanyard/current.next /srv/lanyard/current
 systemctl reload lanyard
 runuser -u postgres -- dropdb --force lanyard
 runuser -u postgres -- createdb --owner=lanyard lanyard
-runuser -u postgres -- pg_restore --dbname=lanyard <lanyard-2026-12-19.dump
+runuser -u postgres -- pg_restore --dbname=lanyard </srv/lanyard/backups/lanyard-2026-12-19.dump
 cd /srv/lanyard/current/api
 runuser -u lanyard -- php artisan optimize
 systemctl start lanyard-worker lanyard-scheduler

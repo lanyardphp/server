@@ -81,11 +81,11 @@ docker compose exec app php api/artisan lanyard:break-glass you@example.com --re
 
 ## Backups
 
-Everything Lanyard keeps is in PostgreSQL: accounts, apps, sessions, the audit log and the signing keys. A dump of it, taken while it runs:
+Everything Lanyard keeps is in PostgreSQL: accounts, apps, sessions, the audit log and the signing keys. A dump of it, taken while it runs, readable by you alone as `.env` is, since it holds every account's password hash:
 
 <!-- check: backup -->
 ```sh
-docker compose exec -T db sh -c 'pg_dump --username="$POSTGRES_USER" --format=custom "$POSTGRES_DB"' >"lanyard-$(date +%F).dump"
+(umask 077; docker compose exec -T db sh -c 'pg_dump --username="$POSTGRES_USER" --format=custom "$POSTGRES_DB"' >"lanyard-$(date +%F).dump")
 ```
 
 A dump is no use without `.env`, whose `APP_KEY` and `LANYARD_SECRETS` open what it encrypts, so back up `.env` as well, kept apart from the dumps. The cache's volume holds rate limits and risk locks, which start again if it's lost, and Caddy's volume holds its certificates, which it gets again.

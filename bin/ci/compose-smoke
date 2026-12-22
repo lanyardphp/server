@@ -16,8 +16,9 @@
 # against it (headers, discovery, the session cookie, errors, the paths only
 # development serves, and invited admins' first sign in, one with the guide's
 # commands), then restarts it and checks that the JWKS still has the same
-# keys, and again once the guide's backup is restored. Every block of the
-# guide is one it, or the spec, runs.
+# keys, and again once the guide's backup is restored. The backup is the
+# reader's alone, even from a shell whose umask lets anyone read what it
+# makes. Every block of the guide is one it, or the spec, runs.
 #
 # compose.dev.yaml runs this checkout through nuxt dev: /ready, the Nuxt app's
 # document, /api/session and Vite's client for hot reload. Its PHP runs as
@@ -150,9 +151,12 @@ wait_for "$url/ready" "$install/ca.crt"
 echo "after a restart the JWKS has the same keys: $kids"
 
 run_guide logs >/dev/null
-run_guide backup
+(umask 022 && run_guide backup)
 dump=$(cd "$install" && ls lanyard-*.dump)
 [[ -s $install/$dump ]] || fail "the backup, $dump, is empty"
+# shellcheck disable=SC2016 # PHP's variables, not the shell's
+dump_mode=$(php -r 'printf("%o", fileperms($argv[1]) & 0777);' "$install/$dump")
+[[ $dump_mode == 600 ]] || fail "the backup, $dump, has mode $dump_mode, so other accounts read every password hash in it"
 run_guide restore "s/lanyard-[0-9-]*\.dump/$dump/"
 wait_for "$url/ready" "$install/ca.crt"
 [[ $(jwks_kids) == "$kids" ]] || fail "the JWKS's keys changed when the backup was restored: $kids, then $(jwks_kids)"

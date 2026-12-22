@@ -199,10 +199,12 @@ runuser -u lanyard -- php artisan lanyard:break-glass you@example.com --reason="
 
 ## Backups
 
-Everything Lanyard keeps is in PostgreSQL: accounts, apps, sessions, the audit log and the signing keys.
+Everything Lanyard keeps is in PostgreSQL: accounts, apps, sessions, the audit log and the signing keys. Keep the dumps in a folder of their own, outside the releases, which [upgrading.md](upgrading.md) has you remove, and readable by root alone, since they hold every account's password hash:
 
+<!-- check: backup -->
 ```sh
-runuser -u postgres -- pg_dump --format=custom lanyard >"lanyard-$(date +%F).dump"
+mkdir -p /srv/lanyard/backups
+(umask 077; runuser -u postgres -- pg_dump --format=custom lanyard >"/srv/lanyard/backups/lanyard-$(date +%F).dump")
 ```
 
 A dump is no use without `/srv/lanyard/shared/.env`, whose `APP_KEY` and `LANYARD_SECRETS` open what it encrypts, so back it up as well, kept apart from the dumps. Valkey holds rate limits and risk locks, which start again if they're lost. A rollback restores a dump as [upgrading.md](upgrading.md#on-your-own-server) says.
