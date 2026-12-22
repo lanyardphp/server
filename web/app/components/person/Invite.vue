@@ -34,6 +34,7 @@ async function invite() {
                 <Field label="Work email" :error="form.errors.email">
                     <UInput
                         id="invite-email"
+                        autofocus
                         v-model="form.email"
                         name="email"
                         type="email"

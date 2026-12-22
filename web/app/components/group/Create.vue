@@ -28,6 +28,7 @@ async function create() {
                 <Field label="Display name" :error="form.errors.display_name">
                     <UInput
                         id="new-display-name"
+                        autofocus
                         v-model="form.display_name"
                         name="display_name"
                         required

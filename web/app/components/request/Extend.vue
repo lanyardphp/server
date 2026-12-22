@@ -47,6 +47,7 @@ async function extend() {
                 <Field label="Until" :error="form.errors.until">
                     <UInput
                         id="extend-until"
+                        autofocus
                         v-model="date"
                         name="until"
                         type="date"

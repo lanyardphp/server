@@ -1496,3 +1496,68 @@ describe('a console field', () => {
         },
     );
 });
+
+describe('a console dialog with a form', () => {
+    test.each<{
+        dialog: string;
+        route: string;
+        page: typeof answers;
+        opener: string;
+        first: string;
+    }>([
+        {
+            dialog: 'Invite someone',
+            route: '/admin/people',
+            page: { 'GET /api/admin/people': [200, people()] },
+            opener: 'Invite person',
+            first: 'invite-email',
+        },
+        {
+            dialog: 'New group',
+            route: '/admin/groups',
+            page: {
+                'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+            },
+            opener: 'New group',
+            first: 'new-display-name',
+        },
+        {
+            dialog: 'Offboard',
+            route: '/admin/people/4',
+            page: { 'GET /api/admin/people/4': [200, dana()] },
+            opener: 'Offboard…',
+            first: 'offboard-reason',
+        },
+        {
+            dialog: 'Extend',
+            route: '/admin/requests',
+            page: { 'GET /api/admin/requests': [200, requests([])] },
+            opener: 'Extend',
+            first: 'extend-until',
+        },
+        {
+            dialog: 'Make a new secret',
+            route: '/admin/apps/payroll',
+            page: { 'GET /api/admin/apps/payroll': [200, payroll] },
+            opener: 'Make a new secret…',
+            first: 'keep_previous_for',
+        },
+    ])(
+        'opens $dialog with focus in its first field, not on Close',
+        async ({ route, page, opener, first }) => {
+            answering(page);
+            await open(route);
+
+            button(opener)?.click();
+            await vi.waitFor(() =>
+                expect(
+                    document.querySelector('[role="dialog"]'),
+                ).not.toBeNull(),
+            );
+
+            await vi.waitFor(() =>
+                expect(document.activeElement?.id).toBe(first),
+            );
+        },
+    );
+});

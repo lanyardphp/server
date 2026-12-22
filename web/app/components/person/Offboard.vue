@@ -60,6 +60,7 @@ async function offboard() {
                     >
                         <UInput
                             id="offboard-reason"
+                            autofocus
                             v-model="form.reason"
                             name="reason"
                             required
