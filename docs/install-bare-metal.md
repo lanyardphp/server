@@ -29,7 +29,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 ## Unpack it
 
-Make the `lanyard` user, whose home keeps FrankenPHP's certificates, then unpack the release beside the shared folder. Every file in the tarball is root's, and the app only reads them; it writes to the shared `storage/`, its `.env` is readable by it alone, and each release's `api/bootstrap/cache` holds the caches it makes:
+Make the `lanyard` user, whose home keeps FrankenPHP's certificates, then unpack the release beside the shared folder. Every file in the tarball is root's, and the app only reads them; it writes to the shared `storage/`, and its `.env` is readable by it alone. So is each release's `api/bootstrap/cache`, which holds the caches it makes, `.env`'s settings among them:
 
 <!-- check: unpack -->
 ```sh
@@ -51,6 +51,7 @@ rm -r /srv/lanyard/releases/$version/api/storage
 ln -s /srv/lanyard/shared/storage /srv/lanyard/releases/$version/api/storage
 ln -s /srv/lanyard/shared/.env /srv/lanyard/releases/$version/api/.env
 chown -R lanyard:lanyard /srv/lanyard/releases/$version/api/bootstrap/cache
+chmod 750 /srv/lanyard/releases/$version/api/bootstrap/cache
 ln -sfn releases/$version /srv/lanyard/current
 ```
 

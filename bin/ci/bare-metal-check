@@ -5,14 +5,15 @@
 # bin/release/build:
 # - 0.0.1, this checkout's, is unpacked, linked, migrated with its first
 #   signing keys and started by the guide's systemd units, and answers /ready
-#   with 200;
+#   with 200, while another account on the server (nobody) can't read the
+#   cached config;
 # - 0.0.2, from a copy of this checkout whose Nuxt app differs, so its pages
 #   carry other script hashes, goes in as upgrading.md says: unpacked beside
 #   it, current switched, FrankenPHP reloaded, migrated, the scheduler
 #   restarted. Then / answers with the new build's headers, the scheduler
 #   runs in the new release, /ready still answers once the old release's
-#   folder is gone, and in a browser the start page renders with nothing
-#   refused (tests/e2e/release-upgrade.spec.ts).
+#   folder is gone, other accounts are still shut out, and in a browser the
+#   start page renders with nothing refused (tests/e2e/release-upgrade.spec.ts).
 # The blocks it runs are the ones named in the comment above them
 # (bin/ci/guide-block), with a stand-in for systemctl that runs the guide's
 # units as systemd would. The downloads are swapped for the built tarballs,
@@ -82,6 +83,17 @@ release_policy() { # <version>
 
 served_policy() {
     curl -fsS -o /dev/null -D - "$url/" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p'
+}
+
+# Another account on the server, nobody, can't read the cached config, which
+# holds .env's secrets.
+others_shut_out() {
+    local reached=() list
+    docker exec --user nobody "$container" cat /srv/lanyard/current/api/bootstrap/cache/config.php >/dev/null 2>&1 &&
+        reached+=("the cached config, which holds .env's secrets")
+    (( ${#reached[@]} > 0 )) || return 0
+    printf -v list '%s; ' "${reached[@]}"
+    fail "another account on the server reaches ${list%; }"
 }
 
 echo '==> two releases'
@@ -177,7 +189,8 @@ done
 run "$install" start 0.0.1
 wait_for_ready
 [[ $(served_policy) == "$(release_policy 0.0.1)" ]] || fail "/ doesn't carry 0.0.1's policy: $(served_policy)"
-echo '/ready answers 200, and / carries the build'\''s policy'
+others_shut_out
+echo '/ready answers 200, / carries the build'\''s policy, and other accounts can'\''t read its cached config'
 
 echo '==> upgrading.md, to 0.0.2'
 run "$upgrade" unpack 0.0.2
@@ -187,5 +200,6 @@ scheduler_folder=$(docker exec --user lanyard "$container" sh -c 'readlink "/pro
 [[ $scheduler_folder == /srv/lanyard/releases/0.0.2/api ]] || fail "the scheduler runs in $scheduler_folder after the upgrade"
 docker exec "$container" mv /srv/lanyard/releases/0.0.1 /srv/lanyard/0.0.1-moved
 wait_for_ready
-echo "/ carries 0.0.2's policy, and /ready answers 200 without 0.0.1's folder"
+others_shut_out
+echo "/ carries 0.0.2's policy, /ready answers 200 without 0.0.1's folder, and other accounts still can't read the cached config"
 RELEASE_UPGRADE_URL=$url npx playwright test -c playwright.release.config.ts

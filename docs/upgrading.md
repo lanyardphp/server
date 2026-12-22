@@ -46,6 +46,7 @@ rm -r /srv/lanyard/releases/$version/api/storage
 ln -s /srv/lanyard/shared/storage /srv/lanyard/releases/$version/api/storage
 ln -s /srv/lanyard/shared/.env /srv/lanyard/releases/$version/api/.env
 chown -R lanyard:lanyard /srv/lanyard/releases/$version/api/bootstrap/cache
+chmod 750 /srv/lanyard/releases/$version/api/bootstrap/cache
 ```
 
 Compare the release's `.env.example` with yours for new settings: `diff /srv/lanyard/releases/$version/.env.example /srv/lanyard/shared/.env`.
