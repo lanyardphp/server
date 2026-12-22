@@ -22,7 +22,9 @@
 #
 # Then compose.yaml's network, which carries IPv6: on an IPv4-only one,
 # Docker's proxy brings every IPv6 visitor in from the network's gateway, so
-# they all share one address, and its sign-in limits.
+# they all share one address, and its sign-in limits. docs/install-docker.md
+# asks for what that network needs: Docker Engine 27 or later, the first to
+# give it an IPv6 subnet of its own, and ip6tables working on the host.
 #
 # Then the env table in docs/environment.md (the first column of the table
 # under its "Environment variables" heading): every variable api/config/
@@ -135,6 +137,11 @@ fi
 printf "compose.yaml's network carries IPv6\n"
 if [[ $(grep -A 2 '^networks:$' compose.yaml) != $'networks:\n    default:\n        enable_ipv6: true' ]]; then
     echo "compose.yaml: its default network needs enable_ipv6: true; on an IPv4-only network Docker's proxy brings every IPv6 visitor in from the gateway's address" >&2
+    exit 1
+fi
+prerequisites=$(sed -n '/^## Before you start$/,/^## /p' docs/install-docker.md)
+if [[ $prerequisites != *'Docker Engine 27 or later'* || $prerequisites != *ip6tables* ]]; then
+    echo "docs/install-docker.md: Before you start must ask for Docker Engine 27 or later and ip6tables working on the host; on older engines, or without ip6tables, Docker can't make compose.yaml's IPv6 network" >&2
     exit 1
 fi
 

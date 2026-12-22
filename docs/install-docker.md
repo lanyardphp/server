@@ -6,7 +6,7 @@ A release's `compose.yaml` runs Lanyard on one server: the app (FrankenPHP, with
 
 ## Before you start
 
-- A Linux server, amd64 or arm64, with Docker Engine 25 or later and its Compose plugin.
+- A Linux server, amd64 or arm64, with Docker Engine 27 or later and its Compose plugin. Lanyard's network carries IPv6 as well, so visitors over IPv6 keep their own address: Docker gives it a subnet of its own from version 27, and can't make it without ip6tables working on the host.
 - A host name for Lanyard, such as `id.example.com`, whose DNS record points at the server. It becomes the issuer that apps see, so pick one you'll keep.
 - Ports 80 and 443 open to the internet (TCP, and UDP 443 for HTTP/3). Caddy, in the app, gets and renews the site's certificate through them.
 - An SMTP server Lanyard can send from: it emails links to check addresses and reset passwords, and tells people about changes to their account.
