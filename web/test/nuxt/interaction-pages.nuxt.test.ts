@@ -183,6 +183,64 @@ test.each([
     },
 );
 
+/**
+ * A hold that began while the page was open refuses its answer, and
+ * Keyring sends the person to the security page for it.
+ */
+test.each([
+    [
+        'consent',
+        'Allow',
+        Consent,
+        {
+            status: 200,
+            client: appT,
+            app: null,
+            redirectHost: 't.test',
+            loopback: false,
+            scopes: [],
+            continue: false,
+        },
+    ],
+    [
+        'no-access',
+        'Ask for access',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: true },
+    ],
+    [
+        'no-access',
+        'Back to App T',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: false },
+    ],
+])(
+    'on the %s page, %s from someone held for a new password goes to the security page, never saying the page expired',
+    async (kind, pressed, page, shown) => {
+        const held = {
+            status: 'change-password',
+            message: 'Choose a new password to carry on.',
+            redirect: '/settings/security',
+        };
+        answering({
+            [`POST /oauth/interactions/${kind}/${HANDLE}`]: [403, held],
+        });
+        const mounted = await open(page, kind, shown);
+
+        await mounted
+            .findAll<HTMLElement>('button, a')
+            .find((element) => element.text() === pressed)!
+            .trigger('click');
+        await flushPromises();
+
+        expect(wentTo()).toEqual([['/settings/security']]);
+        expect(mounted.text()).not.toContain('This page has expired.');
+        expect(mounted.text()).not.toContain(held.message);
+
+        mounted.unmount();
+    },
+);
+
 describe('the consent page', () => {
     const consent = {
         status: 200,

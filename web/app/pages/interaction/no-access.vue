@@ -29,7 +29,7 @@ async function ask() {
     answering.value = 'ask';
     const answer = await decide('no-access', { reason: reason.value });
 
-    if (answer.ok) {
+    if (answer.ok || answer.to !== null) {
         return;
     }
 
@@ -49,8 +49,9 @@ async function leave() {
     }
 
     answering.value = 'leave';
+    const answer = await decide('no-access', { decision: 'leave' });
 
-    if (!(await decide('no-access', { decision: 'leave' })).ok) {
+    if (!answer.ok && answer.to === null) {
         page.value = null;
     }
 }

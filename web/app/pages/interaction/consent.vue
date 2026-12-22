@@ -27,8 +27,9 @@ const wrapping =
 
 async function answer(decision: 'allow' | 'deny') {
     answering.value = decision;
+    const reply = await decide('consent', { decision });
 
-    if (!(await decide('consent', { decision })).ok) {
+    if (!reply.ok && reply.to === null) {
         page.value = null;
     }
 }

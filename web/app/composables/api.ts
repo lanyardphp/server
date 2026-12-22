@@ -402,10 +402,11 @@ export async function loadInteraction<P>(
  * counts, goes where Lanyard says, built from what it stored: back to the
  * authorize request, to the client, or after signing out, where the logout
  * request said. That may be another site, and it's a full page load, since
- * what the server holds has changed. A refused answer (422, 429) or a
- * used handle (404) comes back for the page to show. Not through call(),
- * which would follow the `redirect` as one of Keyring's and keep the
- * browser on this site.
+ * what the server holds has changed. Not through call(), which would follow
+ * that `redirect` as one of Keyring's and keep the browser on this site. A
+ * refusal that sends the browser somewhere (its `to`), such as a hold's to
+ * the security page, is followed as call() follows it; any other (422,
+ * 429) or a used handle (404) comes back for the page to show.
  */
 export async function decide(
     kind: InteractionKind,
@@ -415,6 +416,10 @@ export async function decide(
 
     if (answer.ok && typeof answer.data.redirect === 'string') {
         await follow(answer.data.redirect, { offOrigin: true, inFull: true });
+    }
+
+    if (!answer.ok && answer.to !== null) {
+        await go(answer.to);
     }
 
     return answer;
