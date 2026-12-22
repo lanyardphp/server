@@ -9,14 +9,16 @@
 #   the cached config nor reach FrankenPHP's admin API;
 # - 0.0.2, from a copy of this checkout whose Nuxt app differs, so its pages
 #   carry other script hashes, goes in as upgrading.md says: unpacked beside
-#   it, current switched, FrankenPHP reloaded, migrated, the scheduler
-#   restarted. Then / answers with the new build's headers, the scheduler
-#   runs in the new release, /ready still answers once the old release's
-#   folder is gone, other accounts are still shut out, and in a browser the
-#   start page renders with nothing refused (tests/e2e/release-upgrade.spec.ts).
+#   it, current switched, FrankenPHP reloaded, migrated, the worker and the
+#   scheduler restarted. Then / answers with the new build's headers, the
+#   worker and the scheduler run in the new release, /ready still answers
+#   once the old release's folder is gone, other accounts are still shut out,
+#   and in a browser the start page renders with nothing refused
+#   (tests/e2e/release-upgrade.spec.ts).
 # The blocks it runs are the ones named in the comment above them
 # (bin/ci/guide-block), with a stand-in for systemctl that runs the guide's
-# units as systemd would. The downloads are swapped for the built tarballs,
+# units as systemd would, starting a unit with Restart=always again when it
+# stops. The downloads are swapped for the built tarballs,
 # and .env is filled in as a reader would, for SQLite and the file cache,
 # since PostgreSQL and Valkey, and the steps that set them up, aren't here.
 # Not part of bin/ci/all. Removes its images, container and folders.
@@ -75,6 +77,17 @@ wait_for_ready() {
     done
 }
 
+# Waits for a unit's process to run in <folder>. The stand-in for systemctl
+# keeps its pid in /run/<unit>.pid; lanyard, the units' user, reads its
+# folder, since the container's root may not read another account's.
+wait_for_folder() { # <unit> <folder>
+    local tries=0 folder
+    until folder=$(docker exec --user lanyard "$container" sh -c 'readlink "/proc/$(cat "/run/$0.pid")/cwd"' "$1" 2>/dev/null) && [[ $folder == "$2" ]]; do
+        (( ++tries < 30 )) || fail "$1 runs in ${folder:-no folder}, not in $2"
+        sleep 1
+    done
+}
+
 # The Content-Security-Policy of a release's documents, from its tarball.
 release_policy() { # <version>
     tar -xzOf "$work/$1/lanyard-server-$1.tar.gz" "lanyard-server-$1/web/.output/csp.json" |
@@ -124,7 +137,8 @@ cat >"$work/systemctl" <<'EOF'
 # systemctl for a container without systemd: starts, stops and reloads the
 # units in /etc/systemd/system as systemd would, as their User, in their
 # WorkingDirectory, with their Environment lines and nothing else of root's,
-# and their RuntimeDirectory made in /run, theirs, with its mode.
+# and their RuntimeDirectory made in /run, theirs, with its mode. A unit with
+# Restart=always starts again when it stops (at once, not after RestartSec).
 set -euo pipefail
 action=$1
 shift
@@ -154,12 +168,23 @@ start() { # <unit>
     if [[ -n $runtime_directory ]]; then
         install -d -o "$(setting "$1" User)" -g "$(setting "$1" Group)" -m "$(setting "$1" RuntimeDirectoryMode)" "/run/$runtime_directory"
     fi
-    (as_unit "$1" "$(setting "$1" ExecStart)") >>"/var/log/$1.log" 2>&1 &
-    echo $! >"/run/$1.pid"
+    keep_running "$1" >>"/var/log/$1.log" 2>&1 &
+    echo $! >"/run/$1.keeper.pid"
+}
+
+# The unit's ExecStart, with the pid of the one running in /run/<unit>.pid.
+keep_running() { # <unit>
+    while true; do
+        (as_unit "$1" "$(setting "$1" ExecStart)") &
+        echo $! >"/run/$1.pid"
+        wait $! || true
+        [[ $(setting "$1" Restart) == always ]] || return 0
+    done
 }
 
 stop() { # <unit>
     local pid
+    kill "$(cat "/run/$1.keeper.pid")"
     pid=$(cat "/run/$1.pid")
     kill "$pid"
     while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
@@ -207,10 +232,11 @@ echo '==> upgrading.md, to 0.0.2'
 run "$upgrade" unpack 0.0.2
 run "$upgrade" switch 0.0.2
 [[ $(served_policy) == "$(release_policy 0.0.2)" ]] || fail "/ doesn't carry 0.0.2's policy after the upgrade: $(served_policy)"
-scheduler_folder=$(docker exec --user lanyard "$container" sh -c 'readlink "/proc/$(cat /run/lanyard-scheduler.pid)/cwd"')
-[[ $scheduler_folder == /srv/lanyard/releases/0.0.2/api ]] || fail "the scheduler runs in $scheduler_folder after the upgrade"
+for unit in lanyard-worker lanyard-scheduler; do
+    wait_for_folder "$unit" /srv/lanyard/releases/0.0.2/api
+done
 docker exec "$container" mv /srv/lanyard/releases/0.0.1 /srv/lanyard/0.0.1-moved
 wait_for_ready
 others_shut_out
-echo "/ carries 0.0.2's policy, /ready answers 200 without 0.0.1's folder, and other accounts still reach neither the cached config nor the admin API"
+echo "/ carries 0.0.2's policy, the worker and the scheduler run in it, /ready answers 200 without 0.0.1's folder, and other accounts still reach neither the cached config nor the admin API"
 RELEASE_UPGRADE_URL=$url npx playwright test -c playwright.release.config.ts
