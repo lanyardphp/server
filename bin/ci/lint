@@ -12,6 +12,11 @@
 # '../…' path in api/tests) makes it run them, or a pull request changing
 # only that file would skip the tests that check it. A miss prints the file.
 #
+# Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
+# request, with no if: or needs:, since tsc and vp check cover the specs, the
+# conformance scripts and the Playwright configs, which bin/ci/touched maps
+# to no suite.
+#
 # Then the nginx example (docs/nginx.conf): it marks a response immutable
 # only on success, never with always, so a missing /_nuxt/ file's 404 isn't
 # kept for a year; docker/caddy/spa marks only the files that exist.
@@ -118,6 +123,13 @@ untested=$(
 )
 if [[ -n $untested ]]; then
     echo "bin/ci/touched runs no PHP tests for these files, which api/tests reads: ${untested//$'\n'/ }" >&2
+    exit 1
+fi
+
+printf 'CI runs the frontend check on every pull request\n'
+frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
+if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; then
+    echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
     exit 1
 fi
 
