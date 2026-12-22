@@ -33,7 +33,9 @@ function verify(props: EmailVerificationPage) {
 </script>
 
 <template>
+    <LinkGone v-if="page.linkGone" :tenant="session.name" />
     <AuthLayout
+        v-else
         :tenant="session.name"
         title="Verify your email address"
         description="One more step to finish setting up your account."

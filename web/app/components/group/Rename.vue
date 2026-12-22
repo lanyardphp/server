@@ -22,37 +22,21 @@ async function rename() {
 <template>
     <ConsolePanel title="Name">
         <form class="flex flex-col gap-3" @submit.prevent="rename">
-            <div class="grid gap-2">
-                <label
-                    for="display_name"
-                    class="text-[13px] leading-none font-medium text-ink/80"
-                >
-                    Display name
-                </label>
+            <Field
+                label="Display name"
+                :description="`Apps are still sent ${group.name} in the groups claim.`"
+                :error="form.errors.display_name"
+            >
                 <UInput
                     id="display_name"
                     v-model="form.display_name"
                     name="display_name"
                     required
                     autocomplete="off"
-                    :aria-invalid="form.errors.display_name ? true : undefined"
-                    :aria-describedby="
-                        form.errors.display_name
-                            ? 'display_name-hint display_name-error'
-                            : 'display_name-hint'
-                    "
+                    class="w-full"
                 />
-                <p id="display_name-hint" class="text-[13px] text-muted-ink">
-                    Apps are still sent
-                    <span class="font-mono">{{ group.name }}</span> in the
-                    groups claim.
-                </p>
-                <InputError
-                    v-if="form.errors.display_name"
-                    id="display_name-error"
-                    :message="form.errors.display_name"
-                />
-            </div>
+            </Field>
+            <FormError :error="form.error" />
             <UButton
                 type="submit"
                 :disabled="form.processing"

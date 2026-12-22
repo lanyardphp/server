@@ -15,6 +15,12 @@ useHead({
 
 <template>
     <UApp :toaster="{ position: 'bottom-right', progress: false }">
+        <!--
+            The page stays as it was until the next one's data comes, so a
+            move that takes more than a moment shows a bar along the top,
+            as the console's pages did before.
+        -->
+        <NuxtLoadingIndicator :throttle="250" color="var(--soft)" />
         <NuxtLayout>
             <NuxtPage />
         </NuxtLayout>

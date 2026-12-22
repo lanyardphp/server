@@ -10,8 +10,10 @@ import type {
  * The admin console's frame: a flat header with Lanyard's mark, the
  * issuer's host and each admin role active now with its end, then the
  * grouped nav beside the page. Below md the nav opens as a sheet from the
- * header's "Toggle sidebar" button. While an owner is activated from the
- * shell (break-glass), every admin sees it above the page.
+ * header's "Toggle sidebar" button; with no link to show (someone never
+ * made an admin, or with no role active) there's neither. While an owner
+ * is activated from the shell (break-glass), every admin sees it above the
+ * page.
  */
 const { nav, roles, breakGlass, user } = defineProps<{
     nav: AdminNavGroup[];
@@ -38,6 +40,7 @@ const activeRoleLabels = computed(() =>
             class="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-3 border-b border-hairline px-4 py-2.5 sm:px-6"
         >
             <UButton
+                v-if="nav.length > 0"
                 color="neutral"
                 variant="ghost"
                 icon="i-lucide-panel-left-open"
@@ -70,11 +73,13 @@ const activeRoleLabels = computed(() =>
 
         <div class="flex flex-1 items-start">
             <div
+                v-if="nav.length > 0"
                 class="hidden w-64 shrink-0 bg-ground text-soft md:flex md:flex-col"
             >
                 <AdminNav :groups="nav" />
             </div>
             <USlideover
+                v-if="nav.length > 0"
                 v-model:open="sheetOpen"
                 side="left"
                 title="Sidebar"

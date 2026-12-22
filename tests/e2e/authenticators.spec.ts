@@ -1,5 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createUser, signInWithTwoFactors, type TestUser } from './helpers';
+import {
+    createUser,
+    signInWithPassword,
+    signInWithTwoFactors,
+    type TestUser,
+} from './helpers';
 
 /** The sign-in methods list, apart from the activity rows that name them. */
 function methods(page: Page) {
@@ -53,4 +58,56 @@ test('keeps the last second factor while the password is too short alone', async
 
     await expect(page.getByText(/needs at least 15 characters/)).toBeVisible();
     await expect(dialog).toBeVisible();
+});
+
+test('shows each new recovery code on one line on a phone', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    await page.setViewportSize({ width: 375, height: 740 });
+
+    await page.goto('/settings/security');
+    await methods(page)
+        .getByRole('listitem')
+        .filter({ hasText: 'Recovery codes' })
+        .getByRole('button', { name: 'Manage' })
+        .click();
+    await page.getByRole('menuitem', { name: 'Make new codes' }).click();
+
+    const codes = page
+        .getByRole('dialog', { name: 'Save your recovery codes' })
+        .getByRole('listitem');
+    await expect(codes).toHaveCount(8);
+    // A code broken over two lines reads as two codes.
+    const lines = await codes.evaluateAll((items) =>
+        items.map((item) =>
+            Math.round(
+                item.getBoundingClientRect().height /
+                    parseFloat(getComputedStyle(item).lineHeight),
+            ),
+        ),
+    );
+    expect(lines).toEqual(Array(8).fill(1));
+});
+
+test('gives focus back to Add when a dialog it opened is closed', async ({
+    page,
+}) => {
+    const user = createUser();
+    await signInWithPassword(page, user.email, user.password);
+    await expect(page).toHaveURL(/\/settings\/security/);
+
+    const add = page.getByRole('button', { name: 'Add', exact: true });
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Authenticator app' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(
+        page.getByRole('dialog', { name: 'Enter your password' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(add).toBeFocused();
 });

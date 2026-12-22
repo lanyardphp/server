@@ -8,7 +8,11 @@
  */
 defineOptions({ inheritAttrs: false });
 
-const { error } = defineProps<{ error?: string }>();
+const { error, announce = false } = defineProps<{
+    error?: string;
+    /** Say the error as it appears, where nothing else would: a dialog's refusal. */
+    announce?: boolean;
+}>();
 </script>
 
 <template>
@@ -18,7 +22,10 @@ const { error } = defineProps<{ error?: string }>();
             <slot name="hint" />
         </template>
         <template v-if="error" #error>
-            <InputError :message="error" />
+            <InputError
+                :message="error"
+                :role="announce ? 'alert' : undefined"
+            />
         </template>
     </UFormField>
 </template>

@@ -5,7 +5,8 @@ import type { PersonPage } from '~/types/api';
 /**
  * Offboarding, with a reason the audit log keeps: they can't sign in, and
  * lose every session, token, group, app, consent, admin role and waiting
- * request.
+ * request. Asked again for someone who can't sign in, it finishes what a
+ * failure left.
  */
 const { person } = defineProps<{ person: PersonPage['person'] }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -35,7 +36,11 @@ async function offboard() {
     >
         <div class="flex max-w-[52ch] flex-col gap-1">
             <h2 class="text-[17px]">Offboard {{ person.name }}</h2>
-            <p class="text-[13.5px] text-muted-ink">
+            <p v-if="person.disabledAt" class="text-[13.5px] text-muted-ink">
+                They can’t sign in already. If offboarding them stopped part
+                way, offboarding them again takes what’s left.
+            </p>
+            <p v-else class="text-[13.5px] text-muted-ink">
                 For someone who has left: they can’t sign in, and lose
                 everything they were given here.
             </p>
@@ -48,41 +53,23 @@ async function offboard() {
             <UButton color="neutral" variant="outline">Offboard…</UButton>
             <template #body>
                 <form class="flex flex-col gap-4" @submit.prevent="offboard">
-                    <div class="grid gap-2">
-                        <label
-                            for="offboard-reason"
-                            class="text-[13px] leading-none font-medium text-ink/80"
-                        >
-                            Reason
-                        </label>
+                    <Field
+                        label="Reason"
+                        description="Kept in the audit log."
+                        :error="form.errors.reason"
+                    >
                         <UInput
                             id="offboard-reason"
+                            autofocus
                             v-model="form.reason"
                             name="reason"
                             required
                             maxlength="500"
                             autocomplete="off"
-                            :aria-invalid="
-                                form.errors.reason ? true : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.reason
-                                    ? 'offboard-reason-hint offboard-reason-error'
-                                    : 'offboard-reason-hint'
-                            "
+                            class="w-full"
                         />
-                        <p
-                            id="offboard-reason-hint"
-                            class="text-[13px] text-muted-ink"
-                        >
-                            Kept in the audit log.
-                        </p>
-                        <InputError
-                            v-if="form.errors.reason"
-                            id="offboard-reason-error"
-                            :message="form.errors.reason"
-                        />
-                    </div>
+                    </Field>
+                    <FormError :error="form.error" />
                     <div class="flex justify-end gap-2">
                         <UButton
                             color="neutral"
