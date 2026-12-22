@@ -1,0 +1,144 @@
+# Lanyard's server in production: the release's image (app, the queue worker,
+# the scheduler, and the migrations before them), PostgreSQL and Valkey. It
+# mounts nothing from a checkout, so this file and a .env made from
+# .env.example beside it are a whole install:
+#
+#   docker compose up -d
+#
+# Every value comes from .env. The ones marked required there have no
+# default, and `docker compose config` refuses to run while one is empty.
+# Only the app publishes ports; the database and the cache publish none.
+name: lanyard
+
+x-server: &server
+    image: ghcr.io/lanyardphp/server:${LANYARD_VERSION:?Set LANYARD_VERSION in .env to the release to run}
+    restart: unless-stopped
+    env_file: .env
+    # These beat .env. Anywhere but production the server would show its
+    # mail previews and demo links, could send the session cookie without
+    # Secure, and would trust any proxy.
+    environment: &environment
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_KEY: ${APP_KEY:?Set APP_KEY in .env (.env.example says how to make one)}
+        APP_URL: ${APP_URL:?Set APP_URL in .env to the site's https:// address}
+        LANYARD_SECRETS: ${LANYARD_SECRETS:?Set LANYARD_SECRETS in .env (.env.example says how to make one)}
+        DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (.env.example says how to make one)}
+    depends_on:
+        migrate:
+            condition: service_completed_successfully
+    # The FrankenPHP image's own check asks Caddy, which only the app runs.
+    healthcheck:
+        disable: true
+
+services:
+    # FrankenPHP: Laravel on its paths and the Nuxt app's build on every
+    # other, with automatic HTTPS for SERVER_NAME. Caddy keeps its
+    # certificates in caddy_data.
+    app:
+        <<: *server
+        environment:
+            <<: *environment
+            SERVER_NAME: ${SERVER_NAME:?Set SERVER_NAME in .env to the site's host name}
+        ports:
+            - ${HTTP_PORT:-80}:80
+            - ${HTTPS_PORT:-443}:443
+            - ${HTTPS_PORT:-443}:443/udp
+        volumes:
+            - caddy_data:/data/caddy
+            - caddy_config:/config/caddy
+        # Through Caddy, as a visitor gets there. -k: the request never
+        # leaves the container, and curl doesn't trust a certificate from
+        # Caddy's own authority (localhost, or tls internal).
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    'curl -fsSk -o /dev/null --resolve "$$SERVER_NAME:443:127.0.0.1" "https://$$SERVER_NAME/ready"',
+                ]
+            interval: 10s
+            timeout: 5s
+            start_period: 60s
+            start_interval: 2s
+
+    # Once on every start, before the others: the database brought up to date
+    # and, the first time, the signing keys.
+    migrate:
+        <<: *server
+        restart: 'no'
+        command:
+            [
+                'sh',
+                '-c',
+                'php api/artisan migrate --force && php api/artisan lanyard:keys:rotate --if-missing',
+            ]
+        depends_on:
+            db:
+                condition: service_healthy
+            cache:
+                condition: service_healthy
+
+    # The queue is in the database: back-channel logout tokens, security
+    # events and mail.
+    worker:
+        <<: *server
+        command:
+            ['php', 'api/artisan', 'queue:work', '--tries=3', '--max-time=3600']
+
+    # Lanyard's sweeps, pruning and key rotation, each on one server.
+    scheduler:
+        <<: *server
+        command: ['php', 'api/artisan', 'schedule:work']
+
+    db:
+        image: mirror.gcr.io/library/postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_DATABASE:-lanyard}
+            POSTGRES_USER: ${DB_USERNAME:-lanyard}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (.env.example says how to make one)}
+        volumes:
+            - db:/var/lib/postgresql
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+                ]
+            interval: 10s
+            timeout: 5s
+            start_period: 30s
+            start_interval: 1s
+
+    # The cache, rate limits and locks. Keyring keeps its rate limits, risk
+    # locks and the mark of forgotten browsers here, so they survive a
+    # restart (the append-only file on the volume) and are never evicted
+    # (no maxmemory: entries leave as they expire). A host that caps memory
+    # makes the limiter's writes fail once it's full, and sign ins answer 500
+    # until entries expire.
+    cache:
+        image: mirror.gcr.io/valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+        restart: unless-stopped
+        command: ['valkey-server', '--appendonly', 'yes']
+        volumes:
+            - cache:/data
+        healthcheck:
+            test: ['CMD', 'valkey-cli', 'ping']
+            interval: 10s
+            timeout: 5s
+            start_period: 30s
+            start_interval: 1s
+
+# IPv6 as well, so a visitor over IPv6 reaches the app with their own address.
+# On an IPv4-only network Docker's proxy brings them in from the network's
+# gateway, all sharing its address and its sign-in limits. Docker Engine 27
+# and later give the network an IPv6 subnet of its own.
+networks:
+    default:
+        enable_ipv6: true
+
+volumes:
+    caddy_data:
+    caddy_config:
+    db:
+    cache:

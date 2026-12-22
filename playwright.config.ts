@@ -6,10 +6,13 @@ export default defineConfig({
     // The SSO and console specs run against the Valet hosts:
     // playwright.sso.config.ts.
     // The release specs run in compose: playwright.release.config.ts, and
-    // the connector specs: playwright.providers.config.ts.
+    // the connector specs: playwright.providers.config.ts. compose.yaml's
+    // smoke spec runs against the install bin/ci/compose-smoke starts:
+    // playwright.compose.config.ts.
     testIgnore: [
         'sso-*.spec.ts',
         'console-*.spec.ts',
+        'compose-*.spec.ts',
         'release-*.spec.ts',
         'connector-*.spec.ts',
     ],

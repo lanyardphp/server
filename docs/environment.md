@@ -1,6 +1,6 @@
 # Environment variables
 
-Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads these. `api/.env.example` holds the values for development.
+Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads these. `api/.env.example` holds the values for development, and the root's `.env.example` those for `compose.yaml`.
 
 | Variable | Sets | Unset |
 |---|---|---|

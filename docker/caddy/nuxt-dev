@@ -1,0 +1,5 @@
+# compose.dev.yaml's catch-all in place of caddy/spa: every other path from
+# nuxt dev in the web service, its hot reload's websocket included. No
+# Content-Security-Policy: nuxt dev's pages load Vite's client and open that
+# websocket, and there is no build to hash.
+reverse_proxy web:3000

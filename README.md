@@ -31,6 +31,13 @@ docker build --build-context monorepo=../lanyard-dev --tag lanyard-server .
 
 [`docs/nginx.conf`](docs/nginx.conf) is the same split for nginx with PHP-FPM.
 
+`compose.yaml` runs a release's image with PostgreSQL and Valkey: the app, the queue worker, the scheduler and, before them, the migrations and the first signing keys. It mounts nothing from a checkout, so it and a `.env` made from `.env.example` are a whole install. `compose.dev.yaml` runs this checkout instead (with `api/`'s dependencies installed and its `.env` holding `APP_KEY` and `LANYARD_SECRETS`), the Nuxt app coming from `nuxt dev` with hot reload, and seeds a new database with the accounts below:
+
+```bash
+export UID GID=$(id -g)                    # bash or zsh: PHP runs as you, so it can write api/storage on Linux
+docker compose -f compose.dev.yaml up -d   # then https://localhost:8443 (HTTPS_PORT picks another port)
+```
+
 A change to the packages is a pull request on the monorepo. When one changes a package's `composer.json` requirements, run `composer update 'lanyard/*'` in `api/` and commit the lock with the app change that goes with it; `.github/monorepo-ref` names the monorepo branch CI checks out beside this repo.
 
 ### The SSO demo

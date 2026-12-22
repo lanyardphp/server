@@ -1,0 +1,177 @@
+# Lanyard's server for development, from this checkout: the image's
+# development stage serving api/ as it is here, with every other path from
+# nuxt dev (hot reload included) behind the same Caddy, PostgreSQL, Valkey and
+# a queue worker.
+#
+#   docker compose -f compose.dev.yaml up -d
+#   open https://localhost:8443
+#
+# It needs what README's Development section sets up: `composer install` in
+# api/, whose packages link to ../lanyard-dev (mounted where the links point),
+# and api/.env with APP_KEY and LANYARD_SECRETS. PHP runs as the exported
+# UID and GID, 1000 if not: on Linux they must be the checkout's owner's, or
+# it can't write api/storage. The values below beat api/.env. A new database
+# gets the demo accounts. Mail goes to the log, with everything else:
+# `docker compose -f compose.dev.yaml logs`. Only the site and, on ports
+# Docker picks, the database and the cache are published, on this machine
+# alone.
+name: lanyard-development
+
+x-api: &api
+    image: lanyard-server-development
+    build:
+        context: .
+        target: development
+        args:
+            UID: ${UID:-1000}
+            GID: ${GID:-1000}
+    volumes:
+        - ./api:/app/api
+        - ./docker:/app/docker:ro
+        - ../lanyard-dev:/lanyard-dev:ro
+    environment: &environment
+        APP_ENV: local
+        APP_DEBUG: 'true'
+        APP_URL: https://localhost:${HTTPS_PORT:-8443}
+        DB_CONNECTION: pgsql
+        DB_HOST: db
+        DB_PORT: 5432
+        DB_DATABASE: lanyard
+        DB_USERNAME: lanyard
+        DB_PASSWORD: lanyard
+        CACHE_STORE: redis
+        REDIS_HOST: cache
+        REDIS_PORT: 6379
+        SESSION_DRIVER: database
+        QUEUE_CONNECTION: database
+        MAIL_MAILER: log
+        LOG_CHANNEL: stderr
+    depends_on:
+        migrate:
+            condition: service_completed_successfully
+    # The FrankenPHP image's own check asks Caddy, which only the app runs.
+    healthcheck:
+        disable: true
+
+services:
+    app:
+        <<: *api
+        environment:
+            <<: *environment
+            SERVER_NAME: localhost
+            CADDY_SERVER_EXTRA_DIRECTIVES: tls internal
+            LANYARD_WEB: nuxt-dev
+        ports:
+            - 127.0.0.1:${HTTPS_PORT:-8443}:443
+        # Caddy's local certificate authority, kept so a browser told to
+        # trust it once goes on trusting it.
+        volumes:
+            - ./api:/app/api
+            - ./docker:/app/docker:ro
+            - ../lanyard-dev:/lanyard-dev:ro
+            - caddy_data:/data/caddy
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'curl',
+                    '-fsSk',
+                    '-o',
+                    '/dev/null',
+                    'https://localhost/ready',
+                ]
+            interval: 10s
+            timeout: 5s
+            start_period: 60s
+            start_interval: 2s
+
+    # Migrations on every start, and on a new database the demo accounts;
+    # then the first signing keys.
+    migrate:
+        <<: *api
+        command:
+            - sh
+            - -c
+            - >-
+                if php api/artisan migrate:status >/dev/null 2>&1;
+                then php api/artisan migrate;
+                else php api/artisan migrate --seed;
+                fi && php api/artisan lanyard:keys:rotate --if-missing
+        depends_on:
+            db:
+                condition: service_healthy
+            cache:
+                condition: service_healthy
+
+    # queue:listen reads the code again for every job.
+    worker:
+        <<: *api
+        command: ['php', 'api/artisan', 'queue:listen', '--tries=3']
+
+    # The Nuxt app in development, with Keyring's browser helpers from api/'s
+    # vendor (nuxt.config.ts allows Vite to read them). Its packages are
+    # installed for Linux in a volume of their own, never into web/.
+    web:
+        image: mirror.gcr.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+        working_dir: /app/web
+        command:
+            [
+                'sh',
+                '-c',
+                'npm ci --no-audit --no-fund && exec npx nuxi dev --host 0.0.0.0 --port 3000',
+            ]
+        volumes:
+            - ./web:/app/web
+            - web_node_modules:/app/web/node_modules
+            - web_nuxt:/app/web/.nuxt
+            - ./api/vendor/keyring/keyring/js:/app/api/vendor/keyring/keyring/js:ro
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'node',
+                    '-e',
+                    "fetch('http://localhost:3000/').then((response) => process.exit(response.ok ? 0 : 1), () => process.exit(1))",
+                ]
+            interval: 10s
+            timeout: 10s
+            start_period: 300s
+            start_interval: 5s
+
+    db:
+        image: mirror.gcr.io/library/postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        environment:
+            POSTGRES_DB: lanyard
+            POSTGRES_USER: lanyard
+            POSTGRES_PASSWORD: lanyard
+        ports:
+            - 127.0.0.1::5432
+        volumes:
+            - db:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U lanyard -d lanyard']
+            interval: 10s
+            timeout: 5s
+            start_period: 30s
+            start_interval: 1s
+
+    cache:
+        image: mirror.gcr.io/valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+        command: ['valkey-server', '--appendonly', 'yes']
+        ports:
+            - 127.0.0.1::6379
+        volumes:
+            - cache:/data
+        healthcheck:
+            test: ['CMD', 'valkey-cli', 'ping']
+            interval: 10s
+            timeout: 5s
+            start_period: 30s
+            start_interval: 1s
+
+volumes:
+    caddy_data:
+    web_node_modules:
+    web_nuxt:
+    db:
+    cache:

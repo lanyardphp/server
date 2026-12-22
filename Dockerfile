@@ -29,6 +29,15 @@ RUN setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp \
 USER www-data
 CMD ["frankenphp", "run", "--config", "/app/docker/Caddyfile", "--adapter", "caddyfile"]
 
+# compose.dev.yaml's: the base stage as the user who owns the checkout it
+# mounts (UID and GID, 1000 when not given). On Linux a bind mount keeps the
+# host's owners, so www-data couldn't write api/storage there.
+FROM base AS development
+ARG UID=1000 GID=1000
+USER root
+RUN chown -R "$UID:$GID" /data/caddy /config/caddy
+USER $UID:$GID
+
 # api/ with its production dependencies. api/composer.json's path repository
 # finds Lanyard's packages at ../../lanyard-dev/packages and copies them into
 # vendor/, without the installs a working checkout holds.

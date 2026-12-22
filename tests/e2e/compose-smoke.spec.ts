@@ -1,0 +1,177 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { expect, type Page, test } from '@playwright/test';
+
+/**
+ * compose.yaml's install as someone running it meets it: bin/ci/compose-smoke
+ * starts it and runs this spec against it (playwright.compose.config.ts).
+ * Its admin works in the shell through `docker compose exec`.
+ */
+
+/** A docker compose command's output, or what it said when it failed. */
+function compose(...args: string[]): string {
+    try {
+        return execFileSync('docker', ['compose', ...args], {
+            encoding: 'utf8',
+        });
+    } catch (error) {
+        const { stdout, stderr } = error as { stdout: string; stderr: string };
+        throw new Error(
+            `docker compose ${args.join(' ')}:\n${stdout}${stderr}`,
+        );
+    }
+}
+
+function artisan(...args: string[]): string {
+    return compose('exec', '-T', 'app', 'php', 'api/artisan', ...args);
+}
+
+/** The headers the build wrote for the Nuxt app's documents. */
+function documentHeaders(): Record<string, string> {
+    return JSON.parse(
+        compose('exec', '-T', 'app', 'cat', 'web/.output/csp.json'),
+    ).headers;
+}
+
+/**
+ * The link to check an address with, from the mail the log mailer wrote to
+ * the containers' output. Mail may be sent after the response, or by the
+ * worker, so this waits for it.
+ */
+async function addressCheckLink(baseURL: string): Promise<string> {
+    const pattern = new RegExp(
+        `${baseURL}/api/email/verify/\\d+/\\w+\\?expires=\\d+&(?:amp;)?signature=\\w+`,
+    );
+    let link = '';
+
+    await expect(() => {
+        link =
+            compose('logs', '--no-color', 'app', 'worker').match(
+                pattern,
+            )?.[0] ?? '';
+        expect(link).not.toBe('');
+    }).toPass();
+
+    return link.replaceAll('&amp;', '&');
+}
+
+async function signIn(
+    page: Page,
+    email: string,
+    password: string,
+): Promise<void> {
+    await page.getByLabel('Work email').fill(email);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
+test("the Nuxt app's documents carry the build's headers, on the paths only development gives Laravel too", async ({
+    request,
+}) => {
+    const headers = documentHeaders();
+
+    for (const path of ['/', '/login', '/no/such/page', '/emails', '/try/x']) {
+        const response = await request.get(path);
+
+        expect(response.status(), path).toBe(200);
+        expect(await response.text(), path).toContain('<div id="__nuxt"');
+        for (const [name, value] of Object.entries(headers)) {
+            expect(
+                response.headers()[name.toLowerCase()],
+                `${path}: ${name}`,
+            ).toBe(value);
+        }
+        expect(response.headers()['strict-transport-security'], path).toBe(
+            'max-age=31536000; includeSubDomains',
+        );
+    }
+});
+
+test('discovery names the site as its issuer', async ({ request, baseURL }) => {
+    const discovery = await request.get('/.well-known/openid-configuration');
+
+    expect(discovery.status()).toBe(200);
+    expect((await discovery.json()).issuer).toBe(baseURL);
+});
+
+test("a guest's session has nobody in it, and its cookie is __Host- and Secure", async ({
+    request,
+}) => {
+    const session = await request.get('/api/session');
+
+    expect(session.status()).toBe(200);
+    expect((await session.json()).user).toBeNull();
+    const cookie = session
+        .headersArray()
+        .find(
+            ({ name, value }) =>
+                name.toLowerCase() === 'set-cookie' &&
+                value.includes('-session='),
+        );
+    expect(cookie?.value).toMatch(/^__Host-[^=]+-session=/);
+    expect(cookie?.value).toMatch(/;\s*secure(;|$)/i);
+});
+
+test('an error shows nothing of how it happened', async ({ request }) => {
+    const json = await request.get('/api/nope', {
+        headers: { Accept: 'application/json' },
+    });
+
+    expect(json.status()).toBe(404);
+    expect(Object.keys(await json.json())).toEqual(['message']);
+
+    const html = await request.get('/api/nope', {
+        headers: { Accept: 'text/html' },
+    });
+
+    expect(html.status()).toBe(404);
+    const page = await html.text();
+    expect(page).not.toContain('NotFoundHttpException');
+    expect(page).not.toContain('vendor/laravel');
+});
+
+test('an invited admin makes an account, checks the address, signs in and is granted a role', async ({
+    page,
+    baseURL,
+}) => {
+    const email = `admin-${randomUUID()}@example.com`;
+    const password = randomUUID();
+
+    const invitation = artisan('invite', email).match(/^https:\S+/m)?.[0];
+    expect(invitation).toBeDefined();
+
+    await page.goto(invitation!);
+    await page.getByLabel('Name').fill('First Admin');
+    await page.getByLabel('Work email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Confirm password').fill(password);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(
+        page.getByText(
+            "Thanks for registering. We've emailed that address with what to do next.",
+        ),
+    ).toBeVisible();
+
+    await page.goto(await addressCheckLink(baseURL!));
+    await expect(
+        page.getByText('Sign in to finish verifying your email address.'),
+    ).toBeVisible();
+    await signIn(page, email, password);
+
+    // In, and like everyone else asked for a second factor first.
+    await expect(page).toHaveURL(/\/settings\/security$/);
+    await expect(
+        page.getByText('Add a second factor to carry on'),
+    ).toBeVisible();
+    const session = await page.request.get('/api/session');
+    expect((await session.json()).user).toMatchObject({
+        email,
+        emailVerified: true,
+    });
+
+    // Someone may hold an admin role once they can sign in.
+    expect(artisan('lanyard:admin', 'grant', email, 'owner')).toContain(
+        `"${email}" may now take owner over everything.`,
+    );
+});
