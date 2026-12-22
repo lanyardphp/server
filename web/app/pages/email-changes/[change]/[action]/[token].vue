@@ -13,7 +13,7 @@ definePageMeta({ emailedLink: true });
 
 const session = await useSession();
 const page = await loadKeyringPage<EmailChangePage>();
-const confirming = page.props?.action === 'confirm';
+const confirming = useRoute().params.action === 'confirm';
 
 useHead({ title: confirming ? 'Confirm email change' : 'Undo email change' });
 
@@ -25,7 +25,9 @@ function answer(props: EmailChangePage) {
 </script>
 
 <template>
+    <LinkGone v-if="page.linkGone" :tenant="session.name" />
     <AuthLayout
+        v-else
         :tenant="session.name"
         title="Email address change"
         description="Someone asked to change the email address on your account."

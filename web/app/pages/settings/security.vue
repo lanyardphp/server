@@ -6,7 +6,11 @@ useHead({ title: 'Security settings' });
 
 // The person layout's header draws from the session.
 await useSession();
-const { data: page, reload } = await usePageData<SecurityPage>();
+const {
+    data: page,
+    reload,
+    refused: failed,
+} = await usePageData<SecurityPage>();
 // Keyring sends people here from every other page while they have to add
 // a second factor or choose a new password (keyring.enrollment_url and
 // keyring.password_change_url): the page's notices say why, so that
@@ -101,4 +105,5 @@ async function added(continueTo: string | undefined) {
 
         <ActivityLog :activity="page.activity" />
     </SettingsLayout>
+    <PageFailed v-else-if="failed" />
 </template>

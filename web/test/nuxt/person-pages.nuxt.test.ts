@@ -12,6 +12,7 @@ import {
 import Agents from '~/pages/agents.vue';
 import Dashboard from '~/pages/dashboard.vue';
 import Welcome from '~/pages/index.vue';
+import Appearance from '~/pages/settings/appearance.vue';
 import Profile from '~/pages/settings/profile.vue';
 import Security from '~/pages/settings/security.vue';
 import type { DashboardPage, SecurityPage, Session } from '~/types/api';
@@ -19,8 +20,15 @@ import { NuxtLayout } from '#components';
 import App from '~/app.vue';
 import { mountInApp } from './in-app';
 
-const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
+const { navigateTo, createCredential } = vi.hoisted(() => ({
+    navigateTo: vi.fn(),
+    createCredential: vi.fn(),
+}));
 mockNuxtImport('navigateTo', () => navigateTo);
+vi.mock('@entity/keyring/vue-headless', async (original) => ({
+    ...(await original<typeof import('@entity/keyring/vue-headless')>()),
+    createCredential,
+}));
 
 type Sent = { method: string; url: string; body: unknown };
 
@@ -111,6 +119,7 @@ beforeEach(() => {
     sent = [];
     answering({});
     navigateTo.mockReset();
+    createCredential.mockReset();
     sessionStorage.clear();
     useToast().clear();
     useState('session').value = null;
@@ -140,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
 });
@@ -172,10 +182,31 @@ describe('a page’s own data', () => {
             ],
         });
 
-        const { data } = await usePageData();
+        const { data, refused } = await usePageData();
 
         expect(data.value).toBeNull();
+        expect(refused.value).toBeNull();
         expect(wentTo()).toEqual(['/settings/security']);
+    });
+
+    test('is refused, with its status, when a failure sends the browser nowhere', async () => {
+        await useRouter().push('/dashboard');
+        answering({
+            'GET /api/dashboard': [
+                [503, { message: 'Service Unavailable' }],
+                [200, dashboard],
+            ],
+        });
+
+        const { data, refused, reload } = await usePageData();
+
+        expect(data.value).toBeNull();
+        expect(refused.value).toBe(503);
+
+        await reload();
+
+        expect(data.value).toEqual(dashboard);
+        expect(refused.value).toBeNull();
     });
 });
 
@@ -305,6 +336,80 @@ describe('a session that has just ended', () => {
         );
 
         page.unmount();
+    });
+
+    test('under a change keeps that page for after signing in: the page, once left, asks for nothing more', async () => {
+        const router = useRouter();
+        let leaving: Promise<unknown> = Promise.resolve();
+        navigateTo.mockImplementation(
+            (to: string) => (leaving = router.push(to)),
+        );
+        const agent = {
+            clientId: 'https://agent.test/meta',
+            name: 'Agent',
+            host: 'agent.test',
+            apps: ['Wiki'],
+            scopes: ['Sign you in'],
+            consentedAt: null,
+            lastUsedAt: null,
+        };
+        answering({
+            'GET /api/agents': [
+                [200, { agents: [agent] }],
+                [401, { message: 'Unauthenticated.' }],
+            ],
+            'POST /api/agents/revoke': [401, { message: 'Unauthenticated.' }],
+            'POST /api/session/intended': [204, null],
+        });
+        const page = await mountInApp(() => h(Agents), '/agents');
+
+        await page.get('button[aria-label="Revoke Agent"]').trigger('click');
+        // The address moves once the sign-in page has loaded.
+        await flushPromises();
+        await leaving;
+        await flushPromises();
+
+        expect(
+            sent
+                .filter(({ url }) => url === '/api/session/intended')
+                .map(({ body }) => body),
+        ).toEqual([{ path: '/agents' }]);
+        expect(sentTo('GET').filter((url) => url === '/api/agents')).toEqual([
+            '/api/agents',
+        ]);
+        expect(wentTo()).toEqual(['/login']);
+
+        page.unmount();
+    });
+});
+
+describe('a failed answer from /api/session', () => {
+    test('is asked again, and the session it answers then shows no status', async () => {
+        answering({
+            'GET /api/session': [
+                [503, { message: 'Service Unavailable' }],
+                [200, signedIn],
+            ],
+            'GET /api/dashboard': [200, dashboard],
+        });
+
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        expect(page.find('[role=status]').exists()).toBe(false);
+        expect(page.get('h1').text()).toContain('Ada');
+
+        page.unmount();
+    });
+
+    test('failing again, is a guest’s with nothing to say', async () => {
+        answering({ 'GET /api/session': [500, { message: 'Server Error' }] });
+
+        expect(await useSession()).toMatchObject({
+            user: null,
+            status: null,
+            statusMessage: null,
+        });
+        expect(sentTo('GET')).toEqual(['/api/session', '/api/session']);
     });
 });
 
@@ -605,6 +710,13 @@ describe('the profile page', () => {
         expect(page.text()).toContain(
             'Nothing on your account can confirm this.',
         );
+        // Said as it appears: focus stays on the button, which says nothing.
+        expect(
+            page
+                .findAll('[role=alert]')
+                .map((alert) => alert.text())
+                .filter((text) => text.includes('Nothing on your account')),
+        ).toEqual(['Nothing on your account can confirm this.']);
 
         page.unmount();
     });
@@ -688,6 +800,184 @@ describe('the security page', () => {
         page.unmount();
     });
 
+    test('a dialog opened from Add gives focus back to Add as it closes', async () => {
+        answering({
+            'GET /api/settings/security': [
+                200,
+                { ...security, authenticators: [], hasSecondFactor: false },
+            ],
+            'POST /api/user/authenticators/totp': [
+                [
+                    422,
+                    {
+                        message: 'Enter your password.',
+                        errors: { password: ['Enter your password.'] },
+                    },
+                ],
+                [200, { enrollment: { qr: '<svg></svg>', secret: 'ABCD' } }],
+                [200, { enrollment: { qr: '<svg></svg>', secret: 'ABCD' } }],
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const add = page
+            .findAll('button')
+            .find((button) => button.text() === 'Add')!.element;
+        const methods = page.findComponent({ name: 'SignInMethods' });
+        const button = (name: string) =>
+            [
+                ...document.querySelectorAll<HTMLElement>(
+                    '[role=dialog] button',
+                ),
+            ].find((button) => button.textContent?.trim() === name)!;
+
+        // The Add menu's Authenticator app, then Cancel on the password.
+        await methods.vm.$.setupState.add('totp');
+        await flushPromises();
+        button('Cancel').click();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(add);
+
+        // With the password, the code dialog, closed from its X.
+        await methods.vm.$.setupState.add('totp', 'the password');
+        await flushPromises();
+        expect(document.activeElement?.id).toBe('enroll-code');
+        document
+            .querySelector<HTMLElement>('[role=dialog] [aria-label=Close]')!
+            .click();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(add);
+
+        page.unmount();
+    });
+
+    test('a key’s ceremony begun from the password dialog gives focus back to Add once it ends', async () => {
+        answering({
+            'GET /api/settings/security': [
+                200,
+                { ...security, authenticators: [], hasSecondFactor: false },
+            ],
+            'POST /api/user/authenticators/passkey': [
+                [
+                    422,
+                    {
+                        message: 'Enter your password.',
+                        errors: { password: ['Enter your password.'] },
+                    },
+                ],
+                [
+                    200,
+                    {
+                        enrollment: {
+                            options: { challenge: 'abc', rp: { id: 'test' } },
+                        },
+                    },
+                ],
+            ],
+        });
+        let cancelCeremony = () => {};
+        createCredential.mockReturnValue(
+            new Promise((_, reject) => {
+                cancelCeremony = () =>
+                    reject(new DOMException('Cancelled.', 'NotAllowedError'));
+            }),
+        );
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const add = page
+            .findAll('button')
+            .find((button) => button.text() === 'Add')!.element;
+
+        // The Add menu's Passkey, then the password.
+        await page
+            .findComponent({ name: 'SignInMethods' })
+            .vm.$.setupState.add('passkey');
+        await flushPromises();
+        const password = document.querySelector<HTMLInputElement>(
+            '#password-to-add input[type=password]',
+        )!;
+        password.value = 'the password';
+        password.dispatchEvent(new Event('input'));
+        document
+            .querySelector('#password-to-add')!
+            .dispatchEvent(new Event('submit'));
+        await flushPromises();
+        expect(document.querySelector('[role=dialog]')).toBeNull();
+
+        cancelCeremony();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(add);
+        expect(toasts()).toEqual([]);
+
+        page.unmount();
+    });
+
+    test('the dialog Remove opens gives focus back to that method’s Manage as it closes', async () => {
+        answering({
+            'GET /api/settings/security': [200, security],
+            'DELETE /api/user/authenticators/app-1': [
+                422,
+                {
+                    message: 'Enter your password.',
+                    errors: { password: ['Enter your password.'] },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const manage = page
+            .findAll('button')
+            .find((button) => button.text() === 'Manage')!.element;
+
+        // Manage's Remove.
+        await page
+            .findComponent({ name: 'SignInMethod' })
+            .vm.$.setupState.remove();
+        await flushPromises();
+        expect(document.body.textContent).toContain(
+            'Remove your last second factor?',
+        );
+        [...document.querySelectorAll<HTMLElement>('[role=dialog] button')]
+            .find((button) => button.textContent?.trim() === 'Cancel')!
+            .click();
+        await flushPromises();
+
+        expect(document.activeElement).toBe(manage);
+
+        page.unmount();
+    });
+
+    test('a refused password to remove the last second factor is said as it appears beside the field', async () => {
+        const tooShort =
+            'Without a second factor your password needs at least 15 characters. Change it first, then remove this.';
+        answering({
+            'GET /api/settings/security': [200, security],
+            'DELETE /api/user/authenticators/app-1': [
+                422,
+                {
+                    message: tooShort,
+                    errors: { password: [tooShort] },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+        const method = page.findComponent({ name: 'SignInMethod' });
+
+        await method.vm.$.setupState.remove();
+        await flushPromises();
+        expect(document.querySelector('[role=dialog] [role=alert]')).toBeNull();
+
+        await method.vm.$.setupState.remove('password');
+        await flushPromises();
+
+        expect(
+            document.querySelector('[role=dialog] [role=alert]')?.textContent,
+        ).toContain(tooShort);
+        expect(toasts()).toEqual([]);
+
+        page.unmount();
+    });
+
     test('during a password hold offers only the password: no adding, managing, devices or sessions', async () => {
         const { devices: _devices, sessions: _sessions, ...held } = security;
         answering({
@@ -737,6 +1027,51 @@ describe('the security page', () => {
 });
 
 describe('a person’s own pages', () => {
+    test.each([
+        ['/dashboard', Dashboard],
+        ['/agents', Agents],
+        ['/settings/profile', Profile],
+        ['/settings/security', Security],
+        ['/settings/appearance', Appearance],
+    ])(
+        'say something went wrong when their data fails, never left blank (%s)',
+        async (path, Page) => {
+            answering({
+                [`GET /api${path}`]: [503, { message: 'Service Unavailable' }],
+            });
+
+            const page = await mountInApp(() => h(Page), path);
+
+            expect(page.get('h1').text()).toBe('Something went wrong');
+            expect(page.text()).toContain('Try again in a moment.');
+            expect(wentTo()).toEqual([]);
+
+            page.unmount();
+        },
+    );
+
+    test('say something went wrong when /api/session fails while their data comes, never left blank', async () => {
+        answering({
+            'GET /api/session': [500, { message: 'Server Error' }],
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+
+        const page = await mountInApp(() => h(Profile), '/settings/profile');
+
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/session',
+            '/api/settings/profile',
+        ]);
+        expect(page.get('h1').text()).toBe('Something went wrong');
+        expect(wentTo()).toEqual([]);
+
+        page.unmount();
+    });
+
     test('load once on a full load, while the header fills in around them', async () => {
         answering({ 'GET /api/dashboard': [200, dashboard] });
 
@@ -782,6 +1117,93 @@ describe('a person’s own pages', () => {
         expect(before).not.toBeNull();
         expect(dark()).toBe(before);
         expect(document.activeElement).toBe(before);
+
+        app.unmount();
+    });
+
+    test('leave focus to the page the person menu opens, never back on its button, which Escape gets', async () => {
+        answering({
+            'GET /api/dashboard': [200, dashboard],
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+        const app = await mountSuspended(App, {
+            route: '/dashboard',
+            attachTo: document.body,
+        });
+        await flushPromises();
+        const menuButton = document.querySelector<HTMLButtonElement>(
+            'header button[aria-haspopup=menu]',
+        )!;
+        const open = async () => {
+            menuButton.focus();
+            menuButton.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+            );
+            await flushPromises();
+        };
+        // The menu gives focus back a moment after it has gone.
+        const afterItCloses = async () => {
+            await flushPromises();
+            vi.runAllTimers();
+            await flushPromises();
+        };
+        // Not requestAnimationFrame: the bar a loading page shows moves on
+        // it while the page loads, so running every timer would never end.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        await open();
+        document.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+        await afterItCloses();
+        expect(document.activeElement).toBe(menuButton);
+
+        await open();
+        [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+            .find((item) => item.textContent?.trim() === 'Settings')!
+            .click();
+        await afterItCloses();
+
+        expect(useRouter().currentRoute.value.path).toBe('/settings/profile');
+        expect(document.activeElement).not.toBe(menuButton);
+
+        app.unmount();
+    });
+
+    test('give focus back to the person menu’s button when Settings is chosen on Settings', async () => {
+        answering({
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+        const app = await mountSuspended(App, {
+            route: '/settings/profile',
+            attachTo: document.body,
+        });
+        await flushPromises();
+        const menuButton = document.querySelector<HTMLButtonElement>(
+            'header button[aria-haspopup=menu]',
+        )!;
+        vi.useFakeTimers();
+
+        menuButton.focus();
+        menuButton.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+        );
+        await flushPromises();
+        [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+            .find((item) => item.textContent?.trim() === 'Settings')!
+            .click();
+        await flushPromises();
+        vi.runAllTimers();
+        await flushPromises();
+
+        expect(useRouter().currentRoute.value.path).toBe('/settings/profile');
+        expect(document.activeElement).toBe(menuButton);
 
         app.unmount();
     });

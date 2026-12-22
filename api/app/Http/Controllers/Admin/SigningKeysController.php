@@ -8,8 +8,8 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Lanyard\Admin\Ability;
-use Lanyard\Http\Controllers\JwksController;
 use Lanyard\Models\SigningKey;
+use Lanyard\Signing\RotationTooSoon;
 use Lanyard\Signing\SigningKeys;
 use Lanyard\Signing\SigningKeyState;
 
@@ -42,18 +42,15 @@ final class SigningKeysController extends Controller
     /** A rotation too soon is refused with a 409, saying when it may happen. */
     public function rotate(Request $request): JsonResponse
     {
-        $next = SigningKey::query()->where('state', SigningKeyState::Next)->first();
-        $safeAt = $next?->created_at->addSeconds(JwksController::MAX_AGE_SECONDS);
-
-        if ($safeAt?->isFuture()) {
+        try {
+            $this->keys->rotateUnlessTooSoon((string) $request->user()->getAuthIdentifier());
+        } catch (RotationTooSoon $tooSoon) {
             return response()->json(['message' => sprintf(
                 'Not rotated: the next key was published %s, and relying parties may keep the key set they have for an hour. Rotate again in %s.',
-                $next->created_at->diffForHumans(),
-                now()->diffForHumans($safeAt, CarbonInterface::DIFF_ABSOLUTE, parts: 2),
+                $tooSoon->nextPublishedAt->diffForHumans(),
+                now()->diffForHumans($tooSoon->rotatableAt, CarbonInterface::DIFF_ABSOLUTE, parts: 2),
             )], 409);
         }
-
-        $this->keys->rotate((string) $request->user()->getAuthIdentifier());
 
         return response()->json(['message' => 'Rotated. The key that was next signs from now on.']);
     }

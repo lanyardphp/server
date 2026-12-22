@@ -5,7 +5,13 @@ const session = await useSession();
 const page = ref(await loadInteraction<NoAccessInteraction>('no-access'));
 const reason = ref('');
 const refused = ref<string | null>(null);
-const asking = ref(false);
+/**
+ * The answer sent, if any. One only: the handle is used once it counts, so
+ * a second, sent while the browser leaves for where the first went, would
+ * find it gone and say the page had expired. The way back is a link, which
+ * nothing disables.
+ */
+const answering = ref<'ask' | 'leave' | null>(null);
 
 /**
  * The way back to the app is Lanyard's answer to leaving, so the link
@@ -16,11 +22,14 @@ const here = useRoute().fullPath;
 useHead({ title: () => (page.value ? 'No access' : 'Something went wrong') });
 
 async function ask() {
-    asking.value = true;
-    const answer = await decide('no-access', { reason: reason.value });
-    asking.value = false;
+    if (answering.value !== null) {
+        return;
+    }
 
-    if (answer.ok) {
+    answering.value = 'ask';
+    const answer = await decide('no-access', { reason: reason.value });
+
+    if (answer.ok || answer.to !== null) {
         return;
     }
 
@@ -30,11 +39,19 @@ async function ask() {
         return;
     }
 
+    answering.value = null;
     refused.value = answer.errors.reason ?? answer.message;
 }
 
 async function leave() {
-    if (!(await decide('no-access', { decision: 'leave' })).ok) {
+    if (answering.value !== null) {
+        return;
+    }
+
+    answering.value = 'leave';
+    const answer = await decide('no-access', { decision: 'leave' });
+
+    if (!answer.ok && answer.to === null) {
         page.value = null;
     }
 }
@@ -107,8 +124,13 @@ async function leave() {
             </Field>
 
             <div class="grid gap-2">
-                <UButton type="submit" size="lg" block :disabled="asking">
-                    <Spinner v-if="asking" />
+                <UButton
+                    type="submit"
+                    size="lg"
+                    block
+                    :disabled="answering !== null"
+                >
+                    <Spinner v-if="answering === 'ask'" />
                     Ask for access
                 </UButton>
                 <ActionLink :to="here" @click.prevent="leave">
@@ -126,5 +148,6 @@ async function leave() {
         v-else
         :tenant="session.name"
         :reason="INTERACTION_EXPIRED"
+        :take-focus="answering !== null"
     />
 </template>

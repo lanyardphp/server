@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { h } from 'vue';
 import { clearNuxtState } from '#imports';
 import { ThemeSwitch } from '#components';
@@ -25,23 +25,41 @@ beforeEach(() => {
     document.documentElement.classList.remove('dark');
 });
 
-test('the theme script goes dark only for the dark choice, or for the system while it is dark', () => {
-    const outcomes = ['light', 'dark', 'system', ...forged].map((value) => {
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+/**
+ * What the theme script does with each cookie, run as the page runs it: as
+ * text, in the page's global scope, under a system that prefers light or
+ * dark.
+ */
+function themeFor(system: 'light' | 'dark') {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === `(prefers-color-scheme: ${system})`,
+    }));
+
+    return ['light', 'dark', 'system', ...forged].map((value) => {
         setCookie(value);
-        // The script is text the page runs, so the test runs that text, in
-        // the page's global scope as the browser does.
         // oxlint-disable-next-line no-eval
         globalThis.eval(themeScript);
 
         return [value, document.documentElement.classList.contains('dark')];
     });
+}
 
-    // happy-dom's system prefers light.
-    expect(outcomes).toEqual([
+test('the theme script goes dark only for the dark choice, or for the system while it is dark', () => {
+    expect(themeFor('light')).toEqual([
         ['light', false],
         ['dark', true],
         ['system', false],
         ...forged.map((value) => [value, false]),
+    ]);
+    expect(themeFor('dark')).toEqual([
+        ['light', false],
+        ['dark', true],
+        ['system', true],
+        ...forged.map((value) => [value, true]),
     ]);
     expect(document.documentElement.outerHTML).not.toContain('alert(1)');
 });

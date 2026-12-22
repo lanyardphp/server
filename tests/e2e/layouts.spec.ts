@@ -189,3 +189,191 @@ test('in dark mode the code boxes on the two-factor challenge keep their outline
     await expect(box).toHaveCSS('border-top-width', '1px');
     await expect(box).toHaveCSS('border-top-color', 'rgb(98, 104, 117)');
 });
+
+test('a person’s page whose data fails says so under its header, never left blank', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    await page.route('**/api/dashboard', (route) =>
+        route.fulfill({
+            status: 503,
+            json: { message: 'Service Unavailable' },
+        }),
+    );
+
+    await page.reload();
+
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Something went wrong' }),
+    ).toBeVisible();
+    await expect(page.getByText('Try again in a moment.')).toBeVisible();
+    await expect(
+        page.getByRole('navigation', { name: 'Account' }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('a page whose data takes more than a moment shows a bar along the top until it comes', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    // The page loads again under the fake clock, so its own load's timers
+    // are the clock's too.
+    await page.clock.install();
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const bar = page.locator('.nuxt-loading-indicator');
+    await expect(bar).toHaveAttribute('style', /opacity: 0;/);
+    const { promise: answered, resolve: answer } =
+        Promise.withResolvers<void>();
+    await page.route('**/api/agents', async (route) => {
+        await answered;
+        await route.continue();
+    });
+    const asked = page.waitForRequest('**/api/agents');
+
+    await page
+        .getByRole('navigation', { name: 'Account' })
+        .getByRole('link', { name: 'Agents' })
+        .click();
+    await asked;
+    await page.clock.runFor(250);
+    await expect(bar).toHaveAttribute('style', /opacity: 1;/);
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(
+        'Your agents',
+    );
+
+    answer();
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Your agents' }),
+    ).toBeVisible();
+    await page.clock.runFor(500);
+    await expect(bar).toHaveAttribute('style', /opacity: 0;/);
+});
+
+test('the sign-in page stays put while /api/session fails, taking the failure for no one signed in', async ({
+    page,
+}) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+        const path = new URL(request.url()).pathname;
+
+        if (path.startsWith('/api/')) {
+            asked.push(`${request.method()} ${path}`);
+        }
+    });
+    await page.route('**/api/session', (route) =>
+        route.fulfill({
+            status: 503,
+            json: { message: 'Service Unavailable' },
+        }),
+    );
+
+    await page.goto('/login');
+
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(page.getByText('Service Unavailable')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/login$/);
+    expect(asked.filter((request) => request === 'GET /api/session')).toEqual([
+        'GET /api/session',
+        'GET /api/session',
+    ]);
+    expect(asked).not.toContain('GET /api/dashboard');
+});
+
+/** The consent page for a handle whose answer is stubbed: what Lanyard would show for it. */
+async function openConsent(page: Page, shown: object): Promise<void> {
+    await page.route('**/oauth/interactions/consent/handle', (route) =>
+        route.fulfill({
+            json: {
+                kind: 'consent',
+                status: 200,
+                app: null,
+                scopes: [],
+                ...shown,
+            },
+        }),
+    );
+
+    await page.goto('/interaction/consent?handle=handle');
+}
+
+test('the consent page keeps a long app name inside the button that continues to it', async ({
+    page,
+}) => {
+    // An app's name is free text: it may be one word too long for its line.
+    for (const app of ['Acme Desktop Sync', 'AcmeDesktopSynchronizer']) {
+        await openConsent(page, {
+            client: { name: app, host: null },
+            redirectHost: '127.0.0.1',
+            loopback: true,
+            continue: true,
+        });
+
+        for (const width of [375, 1280]) {
+            await page.setViewportSize({ width, height: 740 });
+
+            for (const name of ['Cancel', `Continue to ${app}`]) {
+                // The label is the paper colour: what spills past its fill can't be read.
+                const spills = await page
+                    .getByRole('button', { name })
+                    .evaluate((button) => {
+                        const label = document.createRange();
+                        label.selectNodeContents(button);
+                        const text = label.getBoundingClientRect();
+                        const box = button.getBoundingClientRect();
+
+                        return (
+                            text.left < box.left ||
+                            text.right > box.right ||
+                            text.top < box.top ||
+                            text.bottom > box.bottom
+                        );
+                    });
+                expect(spills, `${name} at ${width} px`).toBe(false);
+            }
+            await expectSignInParts(page);
+        }
+    }
+});
+
+test('on a phone the consent page breaks a host too long for its line only after a hyphen or dot', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    await openConsent(page, {
+        client: { name: 'App T', host: 'test-relying-party.test' },
+        redirectHost: 'test-relying-party.test',
+        loopback: false,
+        continue: false,
+    });
+    await expect(page.locator('main dd')).toHaveCount(2);
+
+    const lines = await page.locator('main dd').evaluateAll(async (hosts) => {
+        await document.fonts.ready;
+
+        return hosts.map((host) => {
+            const text = host.firstChild as Text;
+            const letter = document.createRange();
+            const byTop = new Map<number, string>();
+            for (let at = 0; at < text.length; at++) {
+                letter.setStart(text, at);
+                letter.setEnd(text, at + 1);
+                const box = letter.getBoundingClientRect();
+                // The template's spaces around the host collapse to nothing.
+                if (box.width > 0) {
+                    const top = Math.round(box.top);
+                    byTop.set(top, (byTop.get(top) ?? '') + text.data[at]);
+                }
+            }
+
+            return [...byTop.values()];
+        });
+    });
+    expect(lines).toEqual([
+        ['test-relying-', 'party.test'],
+        ['test-relying-', 'party.test'],
+    ]);
+});

@@ -28,6 +28,15 @@ const {
 
 const code = defineModel<string>({ default: '' });
 const focused = ref(false);
+const input = useTemplateRef<HTMLInputElement>('input');
+
+// Not the autofocus attribute: a browser honours that once a page, and a
+// dialog moves focus to its close button unless focus is already inside.
+onMounted(() => {
+    if (autofocus) {
+        input.value?.focus();
+    }
+});
 
 const firstGroup = computed(() => Math.ceil(length / 2));
 // The box the next digit goes in, or the last one once they're all in.
@@ -107,13 +116,13 @@ function caretToEnd(event: Event) {
         <input
             v-bind="$attrs"
             :id="id"
+            ref="input"
             type="text"
             inputmode="numeric"
             autocomplete="one-time-code"
             autocapitalize="none"
             spellcheck="false"
             required
-            :autofocus="autofocus"
             :disabled="disabled"
             :aria-invalid="invalid || undefined"
             :value="code"

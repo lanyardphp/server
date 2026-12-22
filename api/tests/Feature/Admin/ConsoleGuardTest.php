@@ -89,8 +89,9 @@ class ConsoleGuardTest extends TestCase
     }
 
     /**
-     * The Nuxt app asks in JSON and is told why, to go to the activation
-     * page itself; a page Inertia renders loads it in full.
+     * The Nuxt app asks in JSON and is told why, and where to go: a form's
+     * refusal is followed only as one of Keyring's redirects. A page Inertia
+     * renders loads the activation page in full.
      */
     public function test_the_app_is_told_someone_eligible_with_no_role_active_must_activate_one(): void
     {
@@ -105,7 +106,8 @@ class ConsoleGuardTest extends TestCase
             $this->actingAs($person)->withAssurance(Assurance::AAL2)
                 ->json($route['method'], $route['uri'])
                 ->assertForbidden()
-                ->assertJsonPath('reason', 'activate');
+                ->assertJsonPath('reason', 'activate')
+                ->assertJsonPath('redirect', '/admin/activate');
         }
 
         $this->actingAs($person)->withAssurance(Assurance::AAL2)
@@ -120,8 +122,9 @@ class ConsoleGuardTest extends TestCase
         app(AdminRoles::class)->grant((string) $person->id, Role::AccessAdmin, RoleScope::everything(), null);
 
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.activate')), 'admin.activate')
-            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]]);
+            ->assertExactJson([]);
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
+            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]])
             ->assertJsonPath('adminNav', []);
     }
 
@@ -149,7 +152,8 @@ class ConsoleGuardTest extends TestCase
         $staff = app(Groups::class)->create('staff', 'Staff', null);
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($staff->id), minutes: 60);
 
-        $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.home')), 'admin.home');
+        $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.home')), 'admin.home')
+            ->assertExactJson([]);
         $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
             ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
             ->assertJsonPath('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])

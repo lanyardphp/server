@@ -8,7 +8,8 @@ import { ALICE, IDP, artisan, logOutOfIdp, signInOnIdp } from './sso';
  * the shell), so the Access chip has a row of it. Two-Factor User, a
  * break-glass owner (as in console-shell.spec.ts), filters by chip and
  * exports the Access chip's rows as CSV and as JSON Lines; each export is
- * then a row of its own, made by them.
+ * then a row of its own, made by them. "Older →" is followed on a log of
+ * a hundred rows a page, the activity's answer stubbed.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -125,4 +126,64 @@ test('an owner exports what the Access chip reads as CSV and as JSON Lines, each
     await expect(strip()).toContainText(
         `Activity exported · jsonl · by ${ADMIN}`,
     );
+});
+
+test.describe('Older →', () => {
+    /** A page of the log: a hundred rows, the newest numbered `from`. */
+    const rows = (from: number) =>
+        Array.from({ length: 100 }, (_, index) => ({
+            id: from - index,
+            at: '2026-12-19T12:00:00+00:00',
+            key: 'access',
+            text: `Row ${from - index}`,
+            wentWell: false,
+        }));
+
+    test.afterEach(async () => {
+        await page.unrouteAll();
+        await page.setViewportSize({ width: 1280, height: 720 });
+    });
+
+    for (const width of [1280, 375]) {
+        test(`at ${width} px shows the older rows from their start, with focus on them`, async () => {
+            await page.setViewportSize({ width, height: 720 });
+            await page.route(
+                (url) => url.pathname === '/api/admin/activity',
+                (route) => {
+                    const from = Number(
+                        new URL(route.request().url()).searchParams.get(
+                            'before',
+                        ) ?? 1000,
+                    );
+
+                    return route.fulfill({
+                        json: {
+                            kind: 'all',
+                            lines: rows(from),
+                            before: from - 100,
+                            sent: [],
+                            received: [],
+                            canExport: false,
+                            csrfToken: null,
+                        },
+                    });
+                },
+            );
+            await page.goto(`${IDP}/admin/activity`);
+            await expect(strip().locator('li').first()).toContainText(
+                'Row 1000',
+            );
+
+            await page.getByRole('link', { name: 'Older →' }).click();
+
+            await expect(page).toHaveURL(`${IDP}/admin/activity?before=900`);
+            const newest = strip().locator('li').first();
+            await expect(newest).toContainText('Row 900');
+            await expect(newest).toBeInViewport();
+            await expect(
+                page.getByRole('heading', { name: 'Activity', level: 1 }),
+            ).toBeInViewport();
+            await expect(strip()).toBeFocused();
+        });
+    }
 });

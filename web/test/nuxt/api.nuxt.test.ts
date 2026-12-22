@@ -128,7 +128,11 @@ describe('call() goes where an answer sends the browser', () => {
     test('an admin with no role active goes to activate one', async () => {
         answering([
             403,
-            { message: 'Activate a role first.', reason: 'activate' },
+            {
+                message: 'Activate a role first.',
+                reason: 'activate',
+                redirect: '/admin/activate',
+            },
         ]);
 
         await call('GET', '/api/admin/apps');
@@ -379,6 +383,20 @@ describe('follow()', () => {
 
         expect(navigateTo.mock.calls).toEqual([['/probe', { external: true }]]);
     });
+
+    test('enters a page an emailed link opens with a full load, from any other page', async () => {
+        const router = useRouter();
+        router.addRoute({ name: 'probe', path: '/probe', component: page });
+        await router.push('/probe');
+
+        await follow('/email/verify/7/abc?expires=1&signature=s');
+        await follow('/api/reset-password/the-token?email=a%40b.test');
+
+        expect(navigateTo.mock.calls).toEqual([
+            ['/email/verify/7/abc?expires=1&signature=s', { external: true }],
+            ['/reset-password/the-token?email=a%40b.test', { external: true }],
+        ]);
+    });
 });
 
 describe('requests', () => {
@@ -451,6 +469,11 @@ describe('prefetching', () => {
 
     test('what was prefetched is dropped after 30 seconds, or once anything changes', async () => {
         prefetch('/dashboard');
+        vi.advanceTimersByTime(29_999);
+        await call('GET', '/api/dashboard');
+        expect(sent).toHaveLength(1);
+
+        prefetch('/dashboard');
         vi.advanceTimersByTime(30_000);
         await call('GET', '/api/dashboard');
 
@@ -461,9 +484,24 @@ describe('prefetching', () => {
         expect(sent.map(({ method, url }) => `${method} ${url}`)).toEqual([
             'GET /api/dashboard',
             'GET /api/dashboard',
+            'GET /api/dashboard',
             'GET /api/agents',
             'POST /api/agents/wiki',
             'GET /api/agents',
+        ]);
+    });
+
+    test('a change sent with one of Keyring’s forms drops it too', async () => {
+        prefetch('/dashboard');
+        const form = useForm({ password: 'a new password' }, { navigate: go });
+
+        await form.put('/api/user/password');
+        await call('GET', '/api/dashboard');
+
+        expect(sent.map(({ method, url }) => `${method} ${url}`)).toEqual([
+            'GET /api/dashboard',
+            'PUT /api/user/password',
+            'GET /api/dashboard',
         ]);
     });
 });

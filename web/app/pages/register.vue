@@ -29,9 +29,9 @@ const takesInvitation = computed(
         props.registration.domains.length === 0,
 );
 
-async function register() {
-    await form.post('/api/register');
-    form.reset('password', 'password_confirmation');
+// A refusal keeps what was typed, passwords too; an acceptance leaves the page.
+function register() {
+    void form.post('/api/register');
 }
 </script>
 
