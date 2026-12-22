@@ -19,8 +19,14 @@ test('a page without a theme switch still follows the system while the choice is
     };
     vi.stubGlobal('matchMedia', () => system);
 
-    const app = await mountSuspended(App, { route: '/nowhere' });
+    // Every page has a theme switch, the not-found page too: stubbed, this
+    // one has none, so only app.vue can follow the system.
+    const app = await mountSuspended(App, {
+        route: '/nowhere',
+        global: { stubs: { ThemeSwitch: true } },
+    });
     expect(app.text()).toContain('Page not found');
+    expect(app.find('[role=group][aria-label=Theme]').exists()).toBe(false);
 
     system.matches = true;
     changed();
