@@ -18,6 +18,10 @@ const title = computed(() => {
 
 useHead({ title });
 
+/** "Continue to App" may not fit beside Cancel: the labels wrap, as tall as they need. */
+const wrapping =
+    'h-auto min-h-11 py-2.5 leading-snug text-center whitespace-normal text-balance';
+
 async function answer(decision: 'allow' | 'deny') {
     answering.value = decision;
 
@@ -107,6 +111,7 @@ async function answer(decision: 'allow' | 'deny') {
                 variant="outline"
                 size="lg"
                 block
+                :class="wrapping"
                 :disabled="answering !== null"
                 @click="answer('deny')"
             >
@@ -116,6 +121,7 @@ async function answer(decision: 'allow' | 'deny') {
             <UButton
                 size="lg"
                 block
+                :class="wrapping"
                 :disabled="answering !== null"
                 @click="answer('allow')"
             >

@@ -243,3 +243,56 @@ test('the sign-in page stays put while /api/session fails, taking the failure fo
     ]);
     expect(asked).not.toContain('GET /api/dashboard');
 });
+
+/** The consent page for a handle whose answer is stubbed: what Lanyard would show for it. */
+async function openConsent(page: Page, shown: object): Promise<void> {
+    await page.route('**/oauth/interactions/consent/handle', (route) =>
+        route.fulfill({
+            json: {
+                kind: 'consent',
+                status: 200,
+                app: null,
+                scopes: [],
+                ...shown,
+            },
+        }),
+    );
+
+    await page.goto('/interaction/consent?handle=handle');
+}
+
+test('the consent page keeps a long app name inside the button that continues to it', async ({
+    page,
+}) => {
+    await openConsent(page, {
+        client: { name: 'Acme Desktop Sync', host: null },
+        redirectHost: '127.0.0.1',
+        loopback: true,
+        continue: true,
+    });
+
+    for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: 740 });
+
+        for (const name of ['Cancel', 'Continue to Acme Desktop Sync']) {
+            // The label is the paper colour: what spills past its fill can't be read.
+            const spills = await page
+                .getByRole('button', { name })
+                .evaluate((button) => {
+                    const label = document.createRange();
+                    label.selectNodeContents(button);
+                    const text = label.getBoundingClientRect();
+                    const box = button.getBoundingClientRect();
+
+                    return (
+                        text.left < box.left ||
+                        text.right > box.right ||
+                        text.top < box.top ||
+                        text.bottom > box.bottom
+                    );
+                });
+            expect(spills, `${name} at ${width} px`).toBe(false);
+        }
+        await expectSignInParts(page);
+    }
+});
