@@ -1,11 +1,20 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import App from '~/app.vue';
 import type { AdminContext, AppPage, AppsPage, Session } from '~/types/api';
 
 const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
 mockNuxtImport('navigateTo', () => navigateTo);
+
+// The app's page as it is, watched for the ref its secret waits in.
+const useShownSecretMock = mockNuxtImport<
+    typeof useShownSecret,
+    Mock<typeof useShownSecret>
+>('useShownSecret', (original) => vi.fn(original));
+/** The secret waiting to be shown once: a module's ref, not useState(). */
+const shownSecret = () => useShownSecretMock.mock.results.at(-1)?.value;
 
 type Sent = { method: string; url: string; body: unknown };
 
@@ -136,7 +145,10 @@ beforeEach(() => {
     );
     useState('session').value = null;
     useState('admin-context').value = null;
-    useState('shown-secret').value = null;
+    const secret = shownSecret();
+    if (secret) {
+        secret.value = null;
+    }
     vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string, init: RequestInit) => {
@@ -246,7 +258,7 @@ describe('an app’s secret, shown once', () => {
 
         expect(text()).not.toContain(SECRET);
         expect(heading()).toBe('Payroll');
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
     });
 
     test('is gone once the page moves on, and not there on coming back', async () => {
@@ -271,7 +283,7 @@ describe('an app’s secret, shown once', () => {
         await useRouter().push('/admin/apps');
         await flushPromises();
 
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
         expect(text()).not.toContain(SECRET);
 
         await useRouter().push('/admin/apps/payroll');
@@ -293,7 +305,7 @@ describe('an app’s secret, shown once', () => {
         await useRouter().push('/admin/apps/payroll?tab=activity');
         await flushPromises();
 
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
         expect(text()).not.toContain(SECRET);
     });
 });
