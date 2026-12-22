@@ -56,7 +56,7 @@ final class ActivityController extends Controller
         AccessChanged::CLIENT_ACCESS_SET, AccessChanged::ASSIGNED, AccessChanged::UNASSIGNED,
         AccessChanged::ASSIGNMENT_EXPIRY_SET, AccessChanged::CLIENT_REQUESTABLE_SET,
         AccessChanged::REQUESTED, AccessChanged::REQUEST_APPROVED, AccessChanged::REQUEST_DENIED,
-        AccessChanged::CLIENT_MINIMUM_SET, AccessChanged::GROUP_MINIMUM_SET,
+        AccessChanged::CLIENT_MINIMUM_SET, AccessChanged::GROUP_MINIMUM_SET, AccessChanged::MINIMUM_APPLIED,
         AccessChanged::CLIENT_CLAIM_MAPPED, AccessChanged::CLAIM_GROUP_ADDED, AccessChanged::CLAIM_GROUP_REMOVED,
         PersonChanged::INVITED, PersonChanged::UNLOCKED, PersonChanged::OFFBOARDED, PersonChanged::ENABLED,
     ];
@@ -71,6 +71,7 @@ final class ActivityController extends Controller
     /** Actions whose own words read badly; the rest are named by them. */
     private const array LABELS = [
         AccessChanged::REQUESTED => 'Access requested',
+        AccessChanged::MINIMUM_APPLIED => 'Minimum applied now',
         AdminRoleChanged::BREAK_GLASS_ACTIVATED => 'Break-glass activated',
         RecordInAuditLog::REFRESH_TOKEN_REUSED => 'Refresh token used twice',
         RecordInAuditLog::LOGOUT_DELIVERED => 'Logout token delivered',

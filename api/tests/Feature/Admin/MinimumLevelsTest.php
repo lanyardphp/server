@@ -82,7 +82,51 @@ class MinimumLevelsTest extends OidcTestCase
         $this->assertDatabaseHas('lanyard_security_events', ['type' => 'minimum.raised', 'user_id' => (string) $this->dana->id, 'client_id' => $this->payroll->id]);
         $row = DB::table('lanyard_audit_events')->where('action', 'group_minimum_set')->sole();
         $this->assertSame([(string) $this->owner->id, $this->staff->id], [$row->actor_id, (int) $row->group_id]);
-        $this->assertSame('Group minimum set · Staff · aal2 · by Sam Okafor', $this->assertAppPage($this->console()
+        $lines = $this->assertAppPage($this->console()->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines');
+        $this->assertSame('Minimum applied now · Staff · aal2 · by Sam Okafor', $lines[0]['text']);
+        $this->assertSame('Group minimum set · Staff · aal2 · by Sam Okafor', $lines[1]['text']);
+    }
+
+    public function test_apply_now_with_the_groups_minimum_unchanged_signs_its_members_out_and_names_the_admin(): void
+    {
+        app(Groups::class)->setMinimumAcr('staff', 'aal2', null);
+        app(Members::class)->add('staff', 'dana@example.com', null, null);
+        app(Subjects::class)->grant($this->payroll, $this->dana);
+
+        $this->console()->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => 'aal2', 'apply_now' => '1'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Saved, and its members are signed out of 1 app.');
+
+        $this->assertDatabaseHas('lanyard_security_events', ['type' => 'minimum.raised', 'user_id' => (string) $this->dana->id, 'client_id' => $this->payroll->id]);
+        $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'minimum_applied', 'actor_id' => (string) $this->owner->id, 'group_id' => $this->staff->id]);
+        $this->assertSame(1, DB::table('lanyard_audit_events')->where('action', 'group_minimum_set')->count());
+        $this->assertSame('Minimum applied now · Staff · aal2 · by Sam Okafor', $this->assertAppPage($this->console()
+            ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
+    }
+
+    public function test_apply_now_with_none_of_its_own_is_refused_and_signs_nobody_out(): void
+    {
+        app(Groups::class)->setMinimumAcr('staff', 'aal2', null);
+        app(Members::class)->add('staff', 'dana@example.com', null, null);
+        app(Subjects::class)->grant($this->payroll, $this->dana);
+        $before = DB::table('lanyard_audit_events')->count();
+
+        $this->console()->patchJson(route('admin.groups.minimum', $this->staff->id), ['min_acr' => '', 'apply_now' => '1'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('min_acr');
+
+        $this->assertSame('aal2', $this->staff->fresh()?->min_acr);
+        $this->assertSame($before, DB::table('lanyard_audit_events')->count());
+        $this->assertDatabaseMissing('lanyard_security_events', ['type' => 'minimum.raised']);
+    }
+
+    public function test_the_providers_minimum_applied_from_the_shell_is_an_access_line_naming_no_app_or_group(): void
+    {
+        config(['lanyard.minimum_acr' => 'aal2']);
+
+        $this->artisan('lanyard:apply-minimum')->assertSuccessful();
+
+        $this->assertSame('Minimum applied now · aal2', $this->assertAppPage($this->console()
             ->getJson(route('admin.activity', ['kind' => 'access'])), 'admin.activity')->json('lines')[0]['text']);
     }
 
