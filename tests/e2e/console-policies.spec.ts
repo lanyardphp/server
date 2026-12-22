@@ -22,8 +22,10 @@ import {
  * sso-minimum.spec.ts) app A's silent sign-in can't sign them back in. Then they end Second User's
  * session at the IdP, and once Second User is back, sign them out
  * everywhere. Last, Second User is locked out (as Keyring marks a password
- * refused at its cap) and the owner unlocks them, after which they sign in.
- * Activity has each, by the owner.
+ * refused at its cap) and the owner unlocks them, after which they sign in;
+ * then five wrong passwords in a minute lock them out again, in Keyring's
+ * cache, and the owner unlocks them from their page. Activity has each
+ * change before that, by the owner.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -62,6 +64,15 @@ async function signInAsSecond(): Promise<void> {
     await second.goto(`${IDP}/login`);
     await signInOnIdp(second, SECOND);
     await expect(second).toHaveURL(`${IDP}/dashboard`);
+}
+
+/** Second User trying a password at the IdP, in a sign-in started afresh. */
+async function signInAsSecondWith(password: string): Promise<void> {
+    await second.goto(`${IDP}/login`);
+    await second.getByLabel('Work email').fill(SECOND.email);
+    await second.getByRole('button', { name: 'Continue' }).click();
+    await second.getByLabel('Password', { exact: true }).fill(password);
+    await second.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
 async function expectSecondSignedOutOfIdp(): Promise<void> {
@@ -173,7 +184,9 @@ test('an owner ends Second User’s session, then signs them out everywhere, eac
     await expect(sessions.getByRole('row')).toHaveCount(2);
     await sessions.getByRole('button', { name: /^End session/ }).click();
     await expect(
-        page.getByText('Second User is signed out of that browser.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User is signed out of that browser.'),
     ).toBeVisible();
     await expect(page.getByText('Signed in nowhere right now.')).toBeVisible();
     await expectSecondSignedOutOfIdp();
@@ -186,7 +199,9 @@ test('an owner ends Second User’s session, then signs them out everywhere, eac
     });
     await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
     await expect(
-        page.getByText('Second User is signed out everywhere.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User is signed out everywhere.'),
     ).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText('Signed in nowhere right now.')).toBeVisible();
@@ -226,7 +241,9 @@ test('an owner unlocks Second User, who then signs in, in Activity', async () =>
     const dialog = page.getByRole('dialog', { name: 'Unlock Second User?' });
     await dialog.getByRole('button', { name: 'Unlock Second User' }).click();
     await expect(
-        page.getByText('Second User can sign in again.'),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User can sign in again.'),
     ).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await expect(row).toHaveCount(0);
@@ -238,4 +255,34 @@ test('an owner unlocks Second User, who then signs in, in Activity', async () =>
     await expect(activity(page)).toContainText(
         `Account unlocked · Second User · password · by ${ADMIN}`,
     );
+});
+
+test('five wrong passwords in a minute lock Second User out, and an owner unlocks them from their page', async () => {
+    for (let guess = 1; guess <= 5; guess++) {
+        await signInAsSecondWith(`not-the-password-${guess}`);
+        await expect(
+            second.getByText('These credentials do not match our records.'),
+        ).toBeVisible();
+    }
+    // Locked for a while: their own password is refused too.
+    await signInAsSecondWith(SECOND.password);
+    await expect(second.getByText(/Too many login attempts\./)).toBeVisible();
+    await expect(second).toHaveURL(new RegExp(`^${IDP}/login`));
+
+    await page.goto(`${IDP}/admin/people/${secondId}`);
+    const unlocking = page.getByRole('region', { name: 'Unlock Second User' });
+    await expect(unlocking).toContainText('Password · 5 in a row');
+    await unlocking.getByRole('button', { name: 'Unlock…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Unlock Second User?' });
+    await dialog.getByRole('button', { name: 'Unlock Second User' }).click();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText('Second User can sign in again.'),
+    ).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(unlocking).toContainText('No failed sign-ins in a row.');
+
+    await signInAsSecond();
+    await logOutOfIdp(second, 'Second User');
 });

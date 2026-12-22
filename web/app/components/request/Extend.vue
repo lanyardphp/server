@@ -44,26 +44,18 @@ async function extend() {
         <UButton color="neutral" variant="outline" size="sm">Extend</UButton>
         <template #body>
             <form class="flex flex-col gap-5" @submit.prevent="extend">
-                <div class="grid gap-2">
-                    <FieldLabel for="extend-until">Until</FieldLabel>
+                <Field label="Until" :error="form.errors.until">
                     <UInput
                         id="extend-until"
+                        autofocus
                         v-model="date"
                         name="until"
                         type="date"
                         required
                         :min="today()"
-                        :aria-invalid="form.errors.until ? true : undefined"
-                        :aria-describedby="
-                            form.errors.until ? 'extend-until-error' : undefined
-                        "
+                        class="w-full"
                     />
-                    <InputError
-                        v-if="form.errors.until"
-                        id="extend-until-error"
-                        :message="form.errors.until"
-                    />
-                </div>
+                </Field>
                 <FormError :error="form.error" />
                 <div class="flex justify-end gap-2">
                     <UButton

@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import type { ActivityRow } from '~/types/api';
 
-/** Keyring's security log for this person (Keyring::activity()), newest first. */
-const { activity } = defineProps<{ activity: ActivityRow[] }>();
+/**
+ * Keyring's security log for this person (Keyring::activity()), newest
+ * first, or, given a person's name, for that person, as an admin reads it.
+ */
+const { activity, person } = defineProps<{
+    activity: ActivityRow[];
+    person?: string;
+}>();
 
 const rows = computed(() =>
     activity.map((event) => ({
         event,
-        ...describe(event),
+        ...describe(event, person ? THEIRS : YOURS),
         where: where(event),
     })),
 );
@@ -25,12 +31,13 @@ function where(event: ActivityRow): string | null {
     <InsetCard aria-labelledby="recent-activity">
         <InsetCardHeader>
             <div>
-                <InsetCardTitle id="recent-activity"
-                    >Recent activity</InsetCardTitle
-                >
+                <InsetCardTitle id="recent-activity">{{
+                    person ? 'Keyring log' : 'Recent activity'
+                }}</InsetCardTitle>
                 <InsetCardDescription>
                     Sign ins, security changes and anything that was refused on
-                    your account. Entries are kept for 180 days.
+                    {{ person ? `${person}’s` : 'your' }} account. Entries are
+                    kept for 180 days.
                 </InsetCardDescription>
             </div>
         </InsetCardHeader>

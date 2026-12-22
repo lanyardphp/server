@@ -90,7 +90,11 @@ test('an owner adds a member until a day and removes them, each in Activity', as
     await add.getByLabel('Until (optional)').fill(inDays(10));
     await add.getByRole('button', { name: `Add to ${QA}` }).click();
 
-    await expect(page.getByText(`Demo User is in ${QA}.`)).toBeVisible();
+    await expect(
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`Demo User is in ${QA}.`),
+    ).toBeVisible();
     const demo = page
         .getByRole('region', { name: 'Members' })
         .getByRole('row')
@@ -104,7 +108,9 @@ test('an owner adds a member until a day and removes them, each in Activity', as
     await dialog.getByRole('button', { name: `Remove from ${QA}` }).click();
 
     await expect(
-        page.getByText(`Demo User is no longer in ${QA}.`),
+        page
+            .getByRole('region', { name: /^Notifications/ })
+            .getByText(`Demo User is no longer in ${QA}.`),
     ).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText(`Nobody is in ${QA}.`)).toBeVisible();
@@ -202,7 +208,11 @@ test('an access admin over the group changes its members, and neither Staff’s 
         const add = second.getByRole('form', { name: `Add someone to ${QA}` });
         await add.getByLabel('Email').fill('demo@keyring.test');
         await add.getByRole('button', { name: `Add to ${QA}` }).click();
-        await expect(second.getByText(`Demo User is in ${QA}.`)).toBeVisible();
+        await expect(
+            second
+                .getByRole('region', { name: /^Notifications/ })
+                .getByText(`Demo User is in ${QA}.`),
+        ).toBeVisible();
         await expect(
             second.getByRole('button', { name: 'Remove… Demo User' }),
         ).toBeVisible();

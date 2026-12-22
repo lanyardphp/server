@@ -71,6 +71,7 @@ async function makeSecret() {
                                     </FieldLabel>
                                     <NativeSelect
                                         id="keep_previous_for"
+                                        autofocus
                                         v-model="form.keep_previous_for"
                                         name="keep_previous_for"
                                         required

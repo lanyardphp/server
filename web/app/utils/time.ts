@@ -27,6 +27,11 @@ export function dateTime(at: string): string {
     });
 }
 
+/** How long some access lasts: "until 27 Nov, 10:02", or "no end". */
+export function lasts(until: string | null): string {
+    return until ? `until ${dateTime(until)}` : 'no end';
+}
+
 /** Today in the viewer's zone, as a date input writes it ("2026-12-10"). */
 export function today(): string {
     const now = new Date();

@@ -515,3 +515,143 @@ export type ActivityPage = {
     /** For the export, a plain form post; an owner's only. */
     csrfToken: string | null;
 };
+
+/** The console's people: the first 100 by name, or those a search finds. */
+export type PeoplePage = {
+    search: string;
+    people: {
+        id: string;
+        name: string;
+        email: string;
+        groups: string[];
+        /** Their sign-in methods beside a password and recovery codes. */
+        factors: string[];
+    }[];
+    /** More people than the list shows. */
+    more: boolean;
+    canInvite: boolean;
+};
+
+/**
+ * An invitation link, as the answer that made it holds it: the only time
+ * it's shown. `days`: how long it works.
+ */
+export type Invitation = { email: string; link: string; days: number };
+
+/** Until when something lasts; null: no end. */
+type Lasting = { until: string | null };
+
+/** One person in the console. */
+export type PersonPage = {
+    person: {
+        id: string;
+        name: string;
+        email: string;
+        verified: boolean;
+        joinedAt: string | null;
+        /** When they were offboarded; they can't sign in while it's set. */
+        disabledAt: string | null;
+    };
+    groups: ({ name: string } & Lasting)[];
+    /** The apps they're assigned to themselves, not through a group. */
+    assignments: ({ app: string; appId: string } & Lasting)[];
+    /** The apps they've signed in to. */
+    grants: {
+        app: string;
+        appId: string;
+        firstSignedInAt: string;
+        lastSignedInAt: string;
+    }[];
+    sessions: KeyringSession[];
+    factors: {
+        factor: string;
+        name: string | null;
+        createdAt: string | null;
+        lastUsedAt: string | null;
+    }[];
+    log: ActivityRow[];
+    /** Their failures in a row at each sign-in method, the latest first. */
+    failures: {
+        factor: string;
+        inARow: number;
+        lastAt: string | null;
+        /** Refused until it's unlocked, at the cap. */
+        refused: boolean;
+    }[];
+    /** Never one's own, and only an owner an admin's. */
+    canEndSessions: boolean;
+    /** An access admin over everything, or an owner; never one's own, and only an owner an admin's. */
+    canUnlock: boolean;
+    /** Offboarding, and letting them sign in again: an access admin over everything, or an owner. */
+    canOffboard: boolean;
+};
+
+/** The console's groups, by display name. */
+export type GroupsPage = {
+    groups: {
+        id: number;
+        /** What the groups claim sends; it never changes. */
+        name: string;
+        displayName: string;
+        members: number;
+        /** The apps it's assigned to. */
+        apps: string[];
+        /** Its own minimum level; null: none of its own. */
+        minAcr: string | null;
+    }[];
+    canManage: boolean;
+};
+
+export type ConsoleGroup = {
+    id: number;
+    /** What the groups claim sends; it never changes. */
+    name: string;
+    displayName: string;
+    /** Its own minimum level; null: none of its own. */
+    minAcr: string | null;
+};
+
+export type GroupMember = {
+    id: string;
+    name: string;
+    email: string | null;
+    /** Never one's own membership, and only an owner an admin's. */
+    canRemove: boolean;
+} & Lasting;
+
+/** One group in the console. */
+export type GroupPage = {
+    group: ConsoleGroup;
+    members: GroupMember[];
+    apps: ({ app: string; appId: string } & Lasting)[];
+    canManage: boolean;
+    canManageMembers: boolean;
+    /** An access admin over the group, or over every group. */
+    canChangeMinimum: boolean;
+    /** The levels the provider declares, weakest first. */
+    levels: string[];
+};
+
+export type LockedOutPerson = {
+    id: string;
+    name: string;
+    email: string;
+    locks: {
+        factor: string;
+        /** Refused from every browser, not only those they haven't signed in from. */
+        everywhere: boolean;
+        since: string | null;
+    }[];
+    canUnlock: boolean;
+};
+
+/** Who is refused a way of signing in for too many failures in a row. */
+export type LockoutsPage = { people: LockedOutPerson[] };
+
+/** The least level people sign in at: the provider's, each app's and each group's. */
+export type MinimumLevelsPage = {
+    /** The environment sets it; null: none, the weakest level declared. */
+    provider: { acr: string | null; variable: string };
+    apps: { id: string; name: string; minAcr: string | null }[];
+    groups: { id: number; displayName: string; minAcr: string | null }[];
+};

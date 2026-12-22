@@ -3,6 +3,12 @@ import type { ActivityRow } from '~/types/api';
 /** An entry of Keyring's security log in words: what happened, and anything more it has to say. */
 export type Described = { title: string; detail?: string | null };
 
+/** The words that change when an admin reads someone else's log. */
+export type Whose = { your: string; you: string; they: string };
+
+export const YOURS: Whose = { your: 'your', you: 'you', they: 'you' };
+export const THEIRS: Whose = { your: 'their', you: 'them', they: 'they' };
+
 // Why Keyring ended a session on its own (session_ended).
 const endedBecause: Record<string, string> = {
     revoked: 'It was signed out from somewhere else.',
@@ -34,37 +40,42 @@ const refusedAccess: Record<string, string> = {
 };
 
 // What a risk response did (risk_*). The reasons say what was found.
-const riskDid: Record<string, string> = {
+const riskDid = (whose: Whose): Record<string, string> => ({
     risk_step_up: 'asked for another step',
     risk_reauthenticate: 'signed the session out',
-    risk_notified: 'sent you an email',
     risk_denied: 'refused the sign in',
     risk_locked: 'paused signing in',
     risk_revoked_sessions: 'signed out every session',
     risk_password_change: 'asked for a new password',
-};
+    risk_notified: `sent ${whose.you} an email`,
+});
 
 /**
  * Every entry type Keyring writes about a user, in words. "Entry Types" in
  * Keyring's docs lists them, with what each one's meta holds.
  */
-export function describe(event: ActivityRow): Described {
+export function describe(event: ActivityRow, whose: Whose = YOURS): Described {
     const { meta } = event;
     const factor = event.factor ? factorName(event.factor) : null;
     const used = meta.factors?.length
-        ? `With your ${factorList(meta.factors)}.`
+        ? `With ${whose.your} ${factorList(meta.factors)}.`
         : null;
 
-    if (event.type in riskDid) {
+    const risk = riskDid(whose)[event.type];
+
+    if (risk !== undefined) {
         return {
-            title: `Something looked unusual, so Keyring ${riskDid[event.type]}`,
+            title: `Something looked unusual, so Keyring ${risk}`,
             detail: meta.reasons?.join(' '),
         };
     }
 
     const described: Record<string, () => Described> = {
         signed_in: () => ({ title: 'Signed in', detail: used }),
-        confirmed: () => ({ title: 'Confirmed it was you', detail: used }),
+        confirmed: () => ({
+            title: `Confirmed it was ${whose.you}`,
+            detail: used,
+        }),
         session_resumed: () => ({
             title: 'Signed back in with “Remember me”',
             detail: 'Nothing was asked for, so the session starts with nothing proved.',
@@ -97,7 +108,7 @@ export function describe(event: ActivityRow): Described {
             detail: meta.name,
         }),
         authenticator_removal_refused: () => ({
-            title: 'Kept a sign-in method you still need',
+            title: `Kept a sign-in method ${whose.they} still need`,
             detail: meta.name,
         }),
         enrollment_refused: () => ({
