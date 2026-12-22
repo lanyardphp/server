@@ -36,6 +36,7 @@ async function rename() {
                     class="w-full"
                 />
             </Field>
+            <FormError :error="form.error" />
             <UButton
                 type="submit"
                 :disabled="form.processing"

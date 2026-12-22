@@ -52,6 +52,7 @@ async function create() {
                         class="w-full"
                     />
                 </Field>
+                <FormError :error="form.error" />
                 <div class="flex justify-end gap-2">
                     <UButton
                         color="neutral"
