@@ -108,11 +108,13 @@ served_policy() {
 # admin API, through which it could load a config of its own into the server
 # running as lanyard.
 others_shut_out() {
-    local reached=() list
+    local reached=() list backup
     docker exec --user nobody "$container" cat /srv/lanyard/current/api/bootstrap/cache/config.php >/dev/null 2>&1 &&
         reached+=("the cached config, which holds .env's secrets")
-    docker exec --user nobody "$container" cat "$backup" >/dev/null 2>&1 &&
-        reached+=("the database's backup, $backup")
+    for backup in "${backups[@]}"; do
+        docker exec --user nobody "$container" cat "$backup" >/dev/null 2>&1 &&
+            reached+=("the database's backup, $backup")
+    done
     docker exec --user nobody "$container" curl -fsS -o /dev/null http://localhost:2019/config/ 2>/dev/null &&
         reached+=("FrankenPHP's admin API on localhost:2019")
     docker exec --user nobody "$container" curl -fsS -o /dev/null --unix-socket /run/lanyard/admin.sock http://localhost/config/ 2>/dev/null &&
@@ -238,11 +240,16 @@ run "$install" start 0.0.1
 wait_for_ready
 [[ $(served_policy) == "$(release_policy 0.0.1)" ]] || fail "/ doesn't carry 0.0.1's policy: $(served_policy)"
 run "$install" backup 0.0.1 /srv/lanyard/current/api
-backup=$(docker exec "$container" find / -xdev -name 'lanyard-*.dump')
-[[ -n $backup ]] || fail "install-bare-metal.md's backup made no lanyard-….dump"
-[[ $backup != /srv/lanyard/releases/* ]] || fail "the backup lands in $backup, in a release's folder, which goes when upgrading.md has old releases removed"
+backups=()
+while IFS= read -r backup; do
+    backups+=("$backup")
+done < <(docker exec "$container" find / -xdev -name 'lanyard-*.dump')
+(( ${#backups[@]} > 0 )) || fail "install-bare-metal.md's backup made no lanyard-….dump"
+for backup in "${backups[@]}"; do
+    [[ $backup != /srv/lanyard/releases/* ]] || fail "the backup lands in $backup, in a release's folder, which goes when upgrading.md has old releases removed"
+done
 others_shut_out
-echo "/ready answers 200, / carries the build's policy, the backup is in $backup, and other accounts reach neither the cached config, the backup nor the admin API"
+echo "/ready answers 200, / carries the build's policy, the backup is in ${backups[*]}, and other accounts reach neither the cached config, the backup nor the admin API"
 
 echo '==> upgrading.md, to 0.0.2'
 run "$upgrade" unpack 0.0.2
