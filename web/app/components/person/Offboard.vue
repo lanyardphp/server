@@ -53,13 +53,11 @@ async function offboard() {
             <UButton color="neutral" variant="outline">Offboard…</UButton>
             <template #body>
                 <form class="flex flex-col gap-4" @submit.prevent="offboard">
-                    <div class="grid gap-2">
-                        <label
-                            for="offboard-reason"
-                            class="text-[13px] leading-none font-medium text-ink/80"
-                        >
-                            Reason
-                        </label>
+                    <Field
+                        label="Reason"
+                        description="Kept in the audit log."
+                        :error="form.errors.reason"
+                    >
                         <UInput
                             id="offboard-reason"
                             v-model="form.reason"
@@ -67,27 +65,9 @@ async function offboard() {
                             required
                             maxlength="500"
                             autocomplete="off"
-                            :aria-invalid="
-                                form.errors.reason ? true : undefined
-                            "
-                            :aria-describedby="
-                                form.errors.reason
-                                    ? 'offboard-reason-hint offboard-reason-error'
-                                    : 'offboard-reason-hint'
-                            "
+                            class="w-full"
                         />
-                        <p
-                            id="offboard-reason-hint"
-                            class="text-[13px] text-muted-ink"
-                        >
-                            Kept in the audit log.
-                        </p>
-                        <InputError
-                            v-if="form.errors.reason"
-                            id="offboard-reason-error"
-                            :message="form.errors.reason"
-                        />
-                    </div>
+                    </Field>
                     <div class="flex justify-end gap-2">
                         <UButton
                             color="neutral"

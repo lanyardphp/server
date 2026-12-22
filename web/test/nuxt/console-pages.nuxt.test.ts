@@ -1205,16 +1205,16 @@ describe('people', () => {
             ),
         );
 
+        // Field's ids: its hint's and its error's.
         const described = field('offboard-reason')
             ?.getAttribute('aria-describedby')
-            ?.split(' ');
-        expect(described).toEqual([
-            'offboard-reason-hint',
-            'offboard-reason-error',
-        ]);
-        expect(
-            document.getElementById('offboard-reason-error')?.textContent,
-        ).toContain('must not be greater than 500 characters');
+            ?.split(' ')
+            .map((id) => document.getElementById(id)?.textContent?.trim());
+        expect(described).toHaveLength(2);
+        expect(described).toContain('Kept in the audit log.');
+        expect(described).toContainEqual(
+            expect.stringContaining('must not be greater than 500 characters'),
+        );
     });
 });
 
@@ -1336,6 +1336,163 @@ describe('a console form', () => {
                 form.querySelector('[role="alert"]')?.textContent?.trim(),
             ).toBe(said);
             expect(navigateTo).not.toHaveBeenCalled();
+        },
+    );
+});
+
+/**
+ * The console's dialogs and the group's name, each opened as an admin
+ * does: where it is, what opens it and what it sends.
+ */
+const consoleFields: {
+    name: string;
+    route: string;
+    page: typeof answers;
+    opener: string | null;
+    sends: string;
+    id: string;
+    input: string;
+    label: string;
+    description: string | null;
+}[] = [
+    {
+        name: 'New group’s Display name',
+        route: '/admin/groups',
+        page: {
+            'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+        },
+        opener: 'New group',
+        sends: 'POST /api/admin/groups',
+        id: 'new-display-name',
+        input: 'display_name',
+        label: 'Display name',
+        description: null,
+    },
+    {
+        name: 'New group’s Name',
+        route: '/admin/groups',
+        page: {
+            'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+        },
+        opener: 'New group',
+        sends: 'POST /api/admin/groups',
+        id: 'new-name',
+        input: 'name',
+        label: 'Name',
+        description:
+            'What apps are sent in the groups claim: lowercase letters, digits, - and _. It never changes.',
+    },
+    {
+        name: 'a group’s Display name',
+        route: '/admin/groups/7',
+        page: { 'GET /api/admin/groups/7': [200, staff] },
+        opener: null,
+        sends: 'PATCH /api/admin/groups/7',
+        id: 'display_name',
+        input: 'display_name',
+        label: 'Display name',
+        description: 'Apps are still sent staff in the groups claim.',
+    },
+    {
+        name: 'Invite’s Work email',
+        route: '/admin/people',
+        page: { 'GET /api/admin/people': [200, people()] },
+        opener: 'Invite person',
+        sends: 'POST /api/admin/people/invite',
+        id: 'invite-email',
+        input: 'email',
+        label: 'Work email',
+        description: null,
+    },
+    {
+        name: 'Offboard’s Reason',
+        route: '/admin/people/4',
+        page: { 'GET /api/admin/people/4': [200, dana()] },
+        opener: 'Offboard…',
+        sends: 'POST /api/admin/people/4/offboard',
+        id: 'offboard-reason',
+        input: 'reason',
+        label: 'Reason',
+        description: 'Kept in the audit log.',
+    },
+    {
+        name: 'Extend’s Until',
+        route: '/admin/requests',
+        page: { 'GET /api/admin/requests': [200, requests([])] },
+        opener: 'Extend',
+        sends: 'PATCH /api/admin/apps/wiki/people/4/until',
+        id: 'extend-until',
+        input: 'until',
+        label: 'Until',
+        description: null,
+    },
+];
+
+describe('a console field', () => {
+    test.each(consoleFields)(
+        'lays out $name as Field does every field: its label, its hint, the field, then its error',
+        async ({
+            route,
+            page,
+            opener,
+            sends,
+            id,
+            input,
+            label,
+            description,
+        }) => {
+            const error = `The ${input} field is not right.`;
+            answering({
+                ...page,
+                [sends]: [
+                    422,
+                    { message: error, errors: { [input]: [error] } },
+                ],
+            });
+            await open(route);
+            if (opener) {
+                button(opener)?.click();
+            }
+            await vi.waitFor(() => expect(field(id)).not.toBeNull());
+
+            field(id)
+                ?.closest('form')
+                ?.dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() =>
+                expect(field(id)?.getAttribute('aria-invalid')).toBe('true'),
+            );
+
+            const described = field(id)!
+                .getAttribute('aria-describedby')!
+                .split(' ')
+                .map((describer) => document.getElementById(describer)!);
+            const says = description === null ? [error] : [description, error];
+            expect(
+                described.map((element) => element.textContent?.trim()),
+            ).toEqual(expect.arrayContaining(says));
+            expect(described).toHaveLength(says.length);
+            const saying = (words: string | null) =>
+                described.filter(
+                    (element) => element.textContent?.trim() === words,
+                );
+            const hint = saying(description);
+            const shown = saying(error)[0]!;
+            const laidOut = [
+                document.querySelector(`label[for="${id}"]`)!,
+                ...hint,
+                field(id)!,
+                shown,
+            ];
+            expect(laidOut[0].textContent?.trim()).toBe(label);
+            laidOut
+                .slice(1)
+                .forEach((element, index) =>
+                    expect(
+                        laidOut[index]!.compareDocumentPosition(element) &
+                            Node.DOCUMENT_POSITION_FOLLOWING,
+                    ).toBeTruthy(),
+                );
+            expect(shown.closest('[data-slot="error"]')).not.toBeNull();
         },
     );
 });
