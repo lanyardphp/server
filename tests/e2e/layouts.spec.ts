@@ -296,3 +296,42 @@ test('the consent page keeps a long app name inside the button that continues to
         await expectSignInParts(page);
     }
 });
+
+test('on a phone the consent page breaks a host too long for its line only after a hyphen or dot', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    await openConsent(page, {
+        client: { name: 'App T', host: 'test-relying-party.test' },
+        redirectHost: 'test-relying-party.test',
+        loopback: false,
+        continue: false,
+    });
+    await expect(page.locator('main dd')).toHaveCount(2);
+
+    const lines = await page.locator('main dd').evaluateAll(async (hosts) => {
+        await document.fonts.ready;
+
+        return hosts.map((host) => {
+            const text = host.firstChild as Text;
+            const letter = document.createRange();
+            const byTop = new Map<number, string>();
+            for (let at = 0; at < text.length; at++) {
+                letter.setStart(text, at);
+                letter.setEnd(text, at + 1);
+                const box = letter.getBoundingClientRect();
+                // The template's spaces around the host collapse to nothing.
+                if (box.width > 0) {
+                    const top = Math.round(box.top);
+                    byTop.set(top, (byTop.get(top) ?? '') + text.data[at]);
+                }
+            }
+
+            return [...byTop.values()];
+        });
+    });
+    expect(lines).toEqual([
+        ['test-relying-', 'party.test'],
+        ['test-relying-', 'party.test'],
+    ]);
+});

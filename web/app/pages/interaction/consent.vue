@@ -79,12 +79,12 @@ async function answer(decision: 'allow' | 'deny') {
         >
             <template v-if="page.client.host">
                 <dt>Published by</dt>
-                <dd class="font-mono text-xs break-all text-soft">
+                <dd class="font-mono text-xs wrap-anywhere text-soft">
                     {{ page.client.host }}
                 </dd>
             </template>
             <dt>Sends you back to</dt>
-            <dd class="font-mono text-xs break-all text-soft">
+            <dd class="font-mono text-xs wrap-anywhere text-soft">
                 {{ page.redirectHost }}
             </dd>
         </dl>
