@@ -96,6 +96,7 @@ async function gave(
                     :message="group.errors.until"
                     class="basis-full"
                 />
+                <FormError :error="group.error" class="basis-full" />
             </form>
             <form
                 aria-label="Give a person access"
@@ -138,6 +139,7 @@ async function gave(
                     :message="person.errors.until"
                     class="basis-full"
                 />
+                <FormError :error="person.error" class="basis-full" />
             </form>
         </div>
     </AppCard>

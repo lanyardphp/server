@@ -115,6 +115,7 @@ async function save() {
                     form.errors.first_party
                 "
             />
+            <FormError :error="form.error" />
             <UButton
                 type="submit"
                 :disabled="form.processing"

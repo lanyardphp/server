@@ -551,4 +551,20 @@ describe('a console form', () => {
         expect(sentTo('PATCH')).toEqual(['/api/admin/apps/payroll/access']);
         expect(navigateTo).toHaveBeenCalledWith('/admin/activate');
     });
+
+    test.each([
+        [404, { message: '' }, 'Something went wrong.'],
+        [429, { message: 'Too Many Attempts.' }, 'Too Many Attempts.'],
+        [500, { message: 'Server Error' }, 'Server Error'],
+    ])(
+        'refused with a %i that names no field says why, where it was sent, and stays',
+        async (status, body, said) => {
+            const form = await saveAccess(status, body);
+
+            expect(
+                form.querySelector('[role="alert"]')?.textContent?.trim(),
+            ).toBe(said);
+            expect(navigateTo).not.toHaveBeenCalled();
+        },
+    );
 });
