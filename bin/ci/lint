@@ -12,6 +12,10 @@
 # '../…' path in api/tests) makes it run them, or a pull request changing
 # only that file would skip the tests that check it. A miss prints the file.
 #
+# Then the nginx example (docs/nginx.conf): it marks a response immutable
+# only on success, never with always, so a missing /_nuxt/ file's 404 isn't
+# kept for a year; docker/caddy/spa marks only the files that exist.
+#
 # Then the env table in docs/environment.md (the first column of the table
 # under its "Environment variables" heading): every variable api/config/
 # reads and laravel/laravel's config doesn't (at the version the monorepo's
@@ -98,6 +102,12 @@ untested=$(
 )
 if [[ -n $untested ]]; then
     echo "bin/ci/touched runs no PHP tests for these files, which api/tests reads: ${untested//$'\n'/ }" >&2
+    exit 1
+fi
+
+printf 'the nginx example marks only successful responses immutable\n'
+if grep -nE 'add_header Cache-Control "[^"]*immutable[^"]*" always' docs/nginx.conf; then
+    echo 'docs/nginx.conf: an immutable Cache-Control sent always marks a 404 too, which browsers then keep for a year: drop always' >&2
     exit 1
 fi
 
