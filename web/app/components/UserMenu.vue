@@ -8,6 +8,25 @@ import type { SignedInUser } from '~/types/api';
  */
 const { user } = defineProps<{ user: SignedInUser }>();
 
+// An item that leaves the page leaves focus to the next one. The menu gives
+// focus back to its button only once it has gone, which can be after that page
+// has drawn, so it doesn't then; Settings on Settings goes nowhere.
+const settings = '/settings/profile';
+const router = useRouter();
+let leaving = false;
+
+function leave() {
+    leaving = true;
+}
+
+function focusButtonUnlessLeaving(event: Event) {
+    if (leaving) {
+        event.preventDefault();
+    }
+
+    leaving = false;
+}
+
 const items = computed<DropdownMenuItem[][]>(() => [
     [
         {
@@ -17,15 +36,35 @@ const items = computed<DropdownMenuItem[][]>(() => [
             avatar: { text: initials(user.name) },
         },
     ],
-    [{ label: 'Settings', icon: 'i-lucide-settings', to: '/settings/profile' }],
-    [{ label: 'Log out', icon: 'i-lucide-log-out', onSelect: signOut }],
+    [
+        {
+            label: 'Settings',
+            icon: 'i-lucide-settings',
+            to: settings,
+            onSelect: () => {
+                if (router.currentRoute.value.path !== settings) {
+                    leave();
+                }
+            },
+        },
+    ],
+    [
+        {
+            label: 'Log out',
+            icon: 'i-lucide-log-out',
+            onSelect: () => {
+                leave();
+                void signOut();
+            },
+        },
+    ],
 ]);
 </script>
 
 <template>
     <UDropdownMenu
         :items="items"
-        :content="{ align: 'end' }"
+        :content="{ align: 'end', onCloseAutoFocus: focusButtonUnlessLeaving }"
         :ui="{ content: 'w-56' }"
     >
         <UButton

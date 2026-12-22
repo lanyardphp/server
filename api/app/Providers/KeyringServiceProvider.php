@@ -8,6 +8,8 @@ use App\Actions\Keyring\CreateNewUser;
 use App\Actions\Keyring\ResetUserPassword;
 use App\Actions\Keyring\UpdateUserPassword;
 use App\Actions\Keyring\ValidateEmailChange;
+use App\Http\Middleware\RequireEnrollment;
+use App\Http\Middleware\RequirePasswordChange;
 use App\Notifications\Keyring as Notifications;
 use App\Registration\WhoMayRegister;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -23,6 +25,8 @@ use Keyring\Factors\Password;
 use Keyring\Factors\RecoveryCodes;
 use Keyring\Factors\Totp;
 use Keyring\Factors\WebAuthn;
+use Keyring\Http\Middleware\RequireEnrollment as KeyringRequireEnrollment;
+use Keyring\Http\Middleware\RequirePasswordChange as KeyringRequirePasswordChange;
 use Keyring\Login\Requirement;
 use Keyring\Notifications\CloneSuspected;
 use Keyring\Notifications\SecurityNotice;
@@ -69,6 +73,11 @@ class KeyringServiceProvider extends ServiceProvider
         // Everyone needs a second factor: until they've set one up, every page
         // sends them to the "enrollment_url" in config/keyring.php.
         $this->app->make(Kernel::class)->appendMiddlewareToGroup('web', 'keyring.enrolled');
+
+        // That hold and a new password's let a client's logout question be
+        // answered, and only that question (app/Http/Middleware).
+        $this->app->bind(KeyringRequireEnrollment::class, RequireEnrollment::class);
+        $this->app->bind(KeyringRequirePasswordChange::class, RequirePasswordChange::class);
 
         // The account changes are this app's code, in app/Actions/Keyring.
         Keyring::createUsersUsing(CreateNewUser::class);

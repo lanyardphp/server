@@ -6,7 +6,7 @@ useHead({ title: 'Appearance settings' });
 await useSession();
 // Nothing to show from the server, but the page is for someone signed in
 // with a verified address, as its endpoint says.
-const { data: allowed } = await usePageData();
+const { data: allowed, refused: failed } = await usePageData();
 </script>
 
 <template>
@@ -29,4 +29,5 @@ const { data: allowed } = await usePageData();
             </InsetCardBody>
         </InsetCard>
     </SettingsLayout>
+    <PageFailed v-else-if="failed" />
 </template>

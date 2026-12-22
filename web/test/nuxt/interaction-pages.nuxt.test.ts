@@ -126,6 +126,121 @@ describe.each([
     });
 });
 
+/**
+ * The card a pressed button was on goes, and the button with it: focus
+ * would fall to the body, with nothing said.
+ */
+test.each([
+    [
+        'consent',
+        'Allow',
+        Consent,
+        {
+            status: 200,
+            client: appT,
+            app: null,
+            redirectHost: 't.test',
+            loopback: false,
+            scopes: [],
+            continue: false,
+        },
+    ],
+    ['logout', 'Sign out', Logout, { status: 200, client: null }],
+    [
+        'no-access',
+        'Ask for access',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: true },
+    ],
+    [
+        'no-access',
+        'Back to App T',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: false },
+    ],
+])(
+    'on the %s page, %s once its answer no longer counts takes focus to the heading that says so',
+    async (kind, pressed, page, shown) => {
+        answering({
+            [`POST /oauth/interactions/${kind}/${HANDLE}`]: [
+                404,
+                { message: 'Not Found' },
+            ],
+        });
+        const mounted = await open(page, kind, shown);
+        const control = mounted
+            .findAll<HTMLElement>('button, a')
+            .find((element) => element.text() === pressed)!;
+
+        control.element.focus();
+        await control.trigger('click');
+        await flushPromises();
+
+        expect(mounted.get('h1').text()).toBe('That didn’t work');
+        expect(document.activeElement).toBe(mounted.get('h1').element);
+
+        mounted.unmount();
+    },
+);
+
+/**
+ * A hold that began while the page was open refuses its answer, and
+ * Keyring sends the person to the security page for it.
+ */
+test.each([
+    [
+        'consent',
+        'Allow',
+        Consent,
+        {
+            status: 200,
+            client: appT,
+            app: null,
+            redirectHost: 't.test',
+            loopback: false,
+            scopes: [],
+            continue: false,
+        },
+    ],
+    [
+        'no-access',
+        'Ask for access',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: true },
+    ],
+    [
+        'no-access',
+        'Back to App T',
+        NoAccess,
+        { status: 403, client: appT, pending: false, requestable: false },
+    ],
+])(
+    'on the %s page, %s from someone held for a new password goes to the security page, never saying the page expired',
+    async (kind, pressed, page, shown) => {
+        const held = {
+            status: 'change-password',
+            message: 'Choose a new password to carry on.',
+            redirect: '/settings/security',
+        };
+        answering({
+            [`POST /oauth/interactions/${kind}/${HANDLE}`]: [403, held],
+        });
+        const mounted = await open(page, kind, shown);
+
+        await mounted
+            .findAll<HTMLElement>('button, a')
+            .find((element) => element.text() === pressed)!
+            .trigger('click');
+        await flushPromises();
+
+        expect(wentTo()).toEqual([['/settings/security']]);
+        expect(mounted.text()).not.toContain('This page has expired.');
+        expect(mounted.text()).not.toContain(held.message);
+
+        mounted.unmount();
+    },
+);
+
 describe('the consent page', () => {
     const consent = {
         status: 200,
@@ -359,6 +474,33 @@ describe('the no-access page', () => {
         await flushPromises();
 
         expect(sent.at(-1)?.body).toEqual({ decision: 'leave' });
+        expect(wentTo()).toEqual([[client, { external: true }]]);
+
+        mounted.unmount();
+    });
+
+    test('answers once: what is pressed again while the browser leaves sends nothing, and never says the page expired', async () => {
+        const client = 'https://t.test/callback?error=access_denied&state=s';
+        const post = `POST /oauth/interactions/no-access/${HANDLE}`;
+        answering({ [post]: [200, { redirect: client }] });
+        const mounted = await open(NoAccess, 'no-access', noAccess);
+        const back = mounted
+            .findAll('a')
+            .find((link) => link.text() === 'Back to App T')!;
+
+        await back.trigger('click');
+        await back.trigger('click');
+        await flushPromises();
+        // The handle is used: an answer sent now would find it gone.
+        answers[post] = [404, { message: 'Not Found' }];
+        await back.trigger('click');
+        await mounted.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(sent.filter((request) => request.method === 'POST')).toEqual([
+            { method: 'POST', url: post.slice(5), body: { decision: 'leave' } },
+        ]);
+        expect(mounted.get('h1').text()).toBe('You can’t use App T');
         expect(wentTo()).toEqual([[client, { external: true }]]);
 
         mounted.unmount();

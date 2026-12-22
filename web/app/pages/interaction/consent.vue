@@ -18,10 +18,18 @@ const title = computed(() => {
 
 useHead({ title });
 
+/**
+ * "Continue to App" may not fit beside Cancel: the labels wrap, as tall as
+ * they need, inside a name too long for a line if they must.
+ */
+const wrapping =
+    'h-auto min-h-11 py-2.5 leading-snug text-center whitespace-normal text-balance wrap-anywhere';
+
 async function answer(decision: 'allow' | 'deny') {
     answering.value = decision;
+    const reply = await decide('consent', { decision });
 
-    if (!(await decide('consent', { decision })).ok) {
+    if (!reply.ok && reply.to === null) {
         page.value = null;
     }
 }
@@ -75,12 +83,12 @@ async function answer(decision: 'allow' | 'deny') {
         >
             <template v-if="page.client.host">
                 <dt>Published by</dt>
-                <dd class="font-mono text-xs break-all text-soft">
+                <dd class="font-mono text-xs wrap-anywhere text-soft">
                     {{ page.client.host }}
                 </dd>
             </template>
             <dt>Sends you back to</dt>
-            <dd class="font-mono text-xs break-all text-soft">
+            <dd class="font-mono text-xs wrap-anywhere text-soft">
                 {{ page.redirectHost }}
             </dd>
         </dl>
@@ -107,6 +115,7 @@ async function answer(decision: 'allow' | 'deny') {
                 variant="outline"
                 size="lg"
                 block
+                :class="wrapping"
                 :disabled="answering !== null"
                 @click="answer('deny')"
             >
@@ -116,6 +125,7 @@ async function answer(decision: 'allow' | 'deny') {
             <UButton
                 size="lg"
                 block
+                :class="wrapping"
                 :disabled="answering !== null"
                 @click="answer('allow')"
             >
@@ -131,5 +141,6 @@ async function answer(decision: 'allow' | 'deny') {
         v-else
         :tenant="session.name"
         :reason="INTERACTION_EXPIRED"
+        :take-focus="answering !== null"
     />
 </template>
