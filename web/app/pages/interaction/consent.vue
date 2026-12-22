@@ -18,9 +18,12 @@ const title = computed(() => {
 
 useHead({ title });
 
-/** "Continue to App" may not fit beside Cancel: the labels wrap, as tall as they need. */
+/**
+ * "Continue to App" may not fit beside Cancel: the labels wrap, as tall as
+ * they need, inside a name too long for a line if they must.
+ */
 const wrapping =
-    'h-auto min-h-11 py-2.5 leading-snug text-center whitespace-normal text-balance';
+    'h-auto min-h-11 py-2.5 leading-snug text-center whitespace-normal text-balance wrap-anywhere';
 
 async function answer(decision: 'allow' | 'deny') {
     answering.value = decision;

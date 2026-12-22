@@ -264,36 +264,39 @@ async function openConsent(page: Page, shown: object): Promise<void> {
 test('the consent page keeps a long app name inside the button that continues to it', async ({
     page,
 }) => {
-    await openConsent(page, {
-        client: { name: 'Acme Desktop Sync', host: null },
-        redirectHost: '127.0.0.1',
-        loopback: true,
-        continue: true,
-    });
+    // An app's name is free text: it may be one word too long for its line.
+    for (const app of ['Acme Desktop Sync', 'AcmeDesktopSynchronizer']) {
+        await openConsent(page, {
+            client: { name: app, host: null },
+            redirectHost: '127.0.0.1',
+            loopback: true,
+            continue: true,
+        });
 
-    for (const width of [375, 1280]) {
-        await page.setViewportSize({ width, height: 740 });
+        for (const width of [375, 1280]) {
+            await page.setViewportSize({ width, height: 740 });
 
-        for (const name of ['Cancel', 'Continue to Acme Desktop Sync']) {
-            // The label is the paper colour: what spills past its fill can't be read.
-            const spills = await page
-                .getByRole('button', { name })
-                .evaluate((button) => {
-                    const label = document.createRange();
-                    label.selectNodeContents(button);
-                    const text = label.getBoundingClientRect();
-                    const box = button.getBoundingClientRect();
+            for (const name of ['Cancel', `Continue to ${app}`]) {
+                // The label is the paper colour: what spills past its fill can't be read.
+                const spills = await page
+                    .getByRole('button', { name })
+                    .evaluate((button) => {
+                        const label = document.createRange();
+                        label.selectNodeContents(button);
+                        const text = label.getBoundingClientRect();
+                        const box = button.getBoundingClientRect();
 
-                    return (
-                        text.left < box.left ||
-                        text.right > box.right ||
-                        text.top < box.top ||
-                        text.bottom > box.bottom
-                    );
-                });
-            expect(spills, `${name} at ${width} px`).toBe(false);
+                        return (
+                            text.left < box.left ||
+                            text.right > box.right ||
+                            text.top < box.top ||
+                            text.bottom > box.bottom
+                        );
+                    });
+                expect(spills, `${name} at ${width} px`).toBe(false);
+            }
+            await expectSignInParts(page);
         }
-        await expectSignInParts(page);
     }
 });
 
