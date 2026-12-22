@@ -301,6 +301,23 @@ describe('the console', () => {
         );
     });
 
+    test.each([
+        ['/admin', '/api/admin'],
+        ['/admin/activate', '/api/admin/activate'],
+    ])(
+        'draws the roles on %s from the frame, the one answer that holds them',
+        async (route, data) => {
+            answering({ [`GET ${data}`]: [200, []] });
+
+            await open(route);
+
+            expect(
+                document.querySelector('ul[aria-label="Your admin roles"]')
+                    ?.textContent,
+            ).toContain('Owner');
+        },
+    );
+
     test('loads a page Laravel still serves in full, and its own pages in place', async () => {
         answering({ 'GET /api/admin/apps': [200, apps(null)] });
 

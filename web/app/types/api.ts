@@ -301,11 +301,6 @@ export type AdminContext = {
     breakGlass: BreakGlass[];
 };
 
-/** Overview's and the activation page's data: the admin roles they may take. */
-export type AdminRolesPage = {
-    adminRoles: AdminRoleTag[];
-};
-
 /** One app in the console's lists. */
 export type ConsoleApp = {
     id: string;

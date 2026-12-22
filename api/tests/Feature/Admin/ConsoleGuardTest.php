@@ -120,8 +120,9 @@ class ConsoleGuardTest extends TestCase
         app(AdminRoles::class)->grant((string) $person->id, Role::AccessAdmin, RoleScope::everything(), null);
 
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.activate')), 'admin.activate')
-            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]]);
+            ->assertExactJson([]);
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
+            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]])
             ->assertJsonPath('adminNav', []);
     }
 
@@ -149,7 +150,8 @@ class ConsoleGuardTest extends TestCase
         $staff = app(Groups::class)->create('staff', 'Staff', null);
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($staff->id), minutes: 60);
 
-        $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.home')), 'admin.home');
+        $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.home')), 'admin.home')
+            ->assertExactJson([]);
         $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
             ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
             ->assertJsonPath('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
