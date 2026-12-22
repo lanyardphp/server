@@ -88,6 +88,7 @@ async function save() {
                 Someone it doesn't admit can ask from its no-access page; an
                 access admin decides.
             </CheckboxField>
+            <FormError :error="form.error" />
             <UButton
                 type="submit"
                 :disabled="form.processing"

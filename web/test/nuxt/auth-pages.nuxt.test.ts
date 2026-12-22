@@ -8,6 +8,7 @@ import Challenge from '~/pages/login/challenge/[[factor]].vue';
 import EmailChange from '~/pages/email-changes/[change]/[action]/[token].vue';
 import Login from '~/pages/login/index.vue';
 import Register from '~/pages/register.vue';
+import ResetPassword from '~/pages/reset-password/[token].vue';
 import type { Session } from '~/types/api';
 import { mountInApp } from './in-app';
 
@@ -136,23 +137,72 @@ describe("a Keyring page's props", () => {
             ],
         });
 
-        expect(await loadKeyringPage()).toEqual({ props, refused: null });
+        expect(await loadKeyringPage()).toEqual({
+            props,
+            refused: null,
+            linkGone: false,
+        });
     });
 
     test('or the message of an answer that refuses the page', async () => {
-        await useRouter().push('/email/verify/1/abc?expires=1&signature=bad');
+        await useRouter().push('/email/verify/1/abc?expires=1&signature=ab12');
         answering({
-            'GET /api/email/verify/1/abc?expires=1&signature=bad': [
-                403,
-                { message: 'Invalid signature.' },
+            'GET /api/email/verify/1/abc?expires=1&signature=ab12': [
+                429,
+                { message: 'Too Many Attempts.' },
             ],
         });
 
         expect(await loadKeyringPage()).toEqual({
             props: null,
-            refused: 'Invalid signature.',
+            refused: 'Too Many Attempts.',
+            linkGone: false,
         });
         expect(wentTo()).toEqual([]);
+    });
+
+    test.each([
+        [
+            '/email-changes/1/confirm/bad',
+            404,
+            'No query results for model [Keyring\\Models\\PendingChange] 1',
+        ],
+        [
+            '/devices/01abc/report?expires=1&signature=bad',
+            403,
+            'Invalid signature.',
+        ],
+        [
+            '/email/verify/1/abc?expires=1&signature=bad',
+            403,
+            'Invalid signature.',
+        ],
+    ])(
+        'on a page an emailed link opens, a link whose record is gone or whose signature fails is gone, without the refusal’s words: %s',
+        async (path, status, message) => {
+            await useRouter().push(path);
+            answering({ [`GET /api${path}`]: [status, { message }] });
+
+            expect(await loadKeyringPage()).toEqual({
+                props: null,
+                refused: null,
+                linkGone: true,
+            });
+            expect(wentTo()).toEqual([]);
+        },
+    );
+
+    test('a 404 is no gone link on a page no emailed link opens', async () => {
+        await useRouter().push('/login/challenge/sms');
+        answering({
+            'GET /api/login/challenge/sms': [404, { message: 'Not Found' }],
+        });
+
+        expect(await loadKeyringPage()).toEqual({
+            props: null,
+            refused: 'Not Found',
+            linkGone: false,
+        });
     });
 
     test('a guest’s page sends someone signed in to the dashboard, unasked', async () => {
@@ -174,9 +224,31 @@ describe("a Keyring page's props", () => {
         expect(await loadKeyringPage({ forGuests: true })).toEqual({
             props: null,
             refused: null,
+            linkGone: false,
         });
         expect(sent.map(({ url }) => url)).toEqual(['/api/session']);
         expect(wentTo()).toEqual(['/dashboard']);
+    });
+
+    test('a guest’s page stays put while /api/session fails, asking it twice, with no status to show', async () => {
+        await useRouter().push('/login');
+        answering({
+            'GET /api/session': [503, { message: 'Service Unavailable' }],
+            'GET /api/login': [200, { page: 'login', props: loginProps }],
+        });
+
+        expect(await loadKeyringPage({ forGuests: true })).toEqual({
+            props: loginProps,
+            refused: null,
+            linkGone: false,
+        });
+        expect(sent.map(({ url }) => url)).toEqual([
+            '/api/session',
+            '/api/session',
+            '/api/login',
+        ]);
+        expect(wentTo()).toEqual([]);
+        expect(await takeStatus()).toBeNull();
     });
 });
 
@@ -389,6 +461,89 @@ test('registration by invitation only says how to get one, with no form', async 
     page.unmount();
 });
 
+test('a refused registration keeps the passwords as typed, to put right what was refused', async () => {
+    answering({
+        'GET /api/register': [
+            200,
+            {
+                page: 'register',
+                props: {
+                    registration: { open: true, invited: false, domains: [] },
+                },
+            },
+        ],
+        'POST /api/register': [
+            422,
+            {
+                message: 'The name field is required.',
+                errors: { name: ['The name field is required.'] },
+            },
+        ],
+    });
+    const page = await mountInApp(() => h(Register), '/register');
+
+    await page.get('#email').setValue('ada@example.test');
+    await page.get('#password').setValue('a long passphrase');
+    await page.get('#password_confirmation').setValue('a long passphrase');
+    await page.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(page.text()).toContain('The name field is required.');
+    expect((page.get('#password').element as HTMLInputElement).value).toBe(
+        'a long passphrase',
+    );
+    expect(
+        (page.get('#password_confirmation').element as HTMLInputElement).value,
+    ).toBe('a long passphrase');
+
+    page.unmount();
+});
+
+test('a refused password reset keeps the passwords as typed', async () => {
+    await useRouter().push('/reset-password/a-token?email=ada%40example.test');
+    answering({
+        'GET /api/reset-password/a-token?email=ada%40example.test': [
+            200,
+            {
+                page: 'reset-password',
+                props: { token: 'a-token', email: 'ada@example.test' },
+            },
+        ],
+        'POST /api/reset-password': [
+            422,
+            {
+                message: 'The password field confirmation does not match.',
+                errors: {
+                    password: [
+                        'The password field confirmation does not match.',
+                    ],
+                },
+            },
+        ],
+    });
+    const page = await mountInApp(
+        () => h(ResetPassword),
+        '/reset-password/a-token?email=ada%40example.test',
+    );
+
+    await page.get('#password').setValue('a long passphrase');
+    await page.get('#password_confirmation').setValue('a long passphrase.');
+    await page.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(page.text()).toContain(
+        'The password field confirmation does not match.',
+    );
+    expect((page.get('#password').element as HTMLInputElement).value).toBe(
+        'a long passphrase',
+    );
+    expect(
+        (page.get('#password_confirmation').element as HTMLInputElement).value,
+    ).toBe('a long passphrase.');
+
+    page.unmount();
+});
+
 test('an email change link posts its token in the body, to the address without it', async () => {
     await useRouter().push('/email-changes/9/confirm/the-token');
     answering({
@@ -433,6 +588,38 @@ test('an email change link posts its token in the body, to the address without i
     page.unmount();
 });
 
+test('an email change link that no longer works says so in a heading of its own, titled for what it was for', async () => {
+    await useRouter().push('/email-changes/1/confirm/bad');
+    answering({
+        'GET /api/email-changes/1/confirm/bad': [
+            404,
+            {
+                message:
+                    'No query results for model [Keyring\\Models\\PendingChange] 1',
+            },
+        ],
+    });
+    const page = await mountInApp(
+        () => h(EmailChange),
+        '/email-changes/1/confirm/bad',
+    );
+    await flushPromises();
+
+    expect(page.get('h1').text()).toBe('This link no longer works');
+    expect(page.text()).toContain('Start again from your account.');
+    expect(page.text()).not.toContain('No query results');
+    expect(page.text()).not.toContain('Someone asked to change');
+    expect(page.find('form').exists()).toBe(false);
+    const head = await useNuxtApp().runWithContext(() => injectHead());
+    const titles = [...head.entries.values()].map(
+        ({ input }) => (input as { title?: string }).title,
+    );
+    expect(titles).toContain('Confirm email change');
+    expect(titles).not.toContain('Undo email change');
+
+    page.unmount();
+});
+
 test.each([
     ['/reset-password/a-token', true],
     ['/email/verify/1/a-hash', true],
@@ -470,6 +657,33 @@ test('the demo’s location picker says which place is picked, once the server t
     ]);
     expect(london!.attributes('aria-pressed')).toBe('false');
     expect(tokyo!.attributes('aria-pressed')).toBe('true');
+
+    page.unmount();
+});
+
+test('the demo’s location picker keeps the place the server holds when it refuses another', async () => {
+    answering({ 'POST /api/demo-location': [422, { message: 'No.' }] });
+    const page = await mountInApp(() =>
+        h(DemoLocationPicker as Component, {
+            location: {
+                current: 'london',
+                places: {
+                    london: { city: 'London', country: 'GB' },
+                    tokyo: { city: 'Tokyo', country: 'JP' },
+                },
+            },
+        }),
+    );
+    const [london, tokyo] = page.findAll('[role=group] button');
+
+    await tokyo!.trigger('click');
+    await flushPromises();
+
+    expect(sent).toEqual([
+        { method: 'POST', url: '/api/demo-location', body: { place: 'tokyo' } },
+    ]);
+    expect(london!.attributes('aria-pressed')).toBe('true');
+    expect(tokyo!.attributes('aria-pressed')).toBe('false');
 
     page.unmount();
 });

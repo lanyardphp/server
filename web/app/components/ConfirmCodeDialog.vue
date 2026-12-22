@@ -85,11 +85,7 @@ async function confirm() {
                     class="grid gap-2"
                     @submit.prevent="confirm"
                 >
-                    <label
-                        for="enroll-code"
-                        class="text-[13px] leading-none text-ink/80"
-                        >Code</label
-                    >
+                    <FieldLabel for="enroll-code">Code</FieldLabel>
                     <CodeInput
                         id="enroll-code"
                         v-model="code"

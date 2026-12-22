@@ -45,12 +45,7 @@ async function extend() {
         <template #body>
             <form class="flex flex-col gap-5" @submit.prevent="extend">
                 <div class="grid gap-2">
-                    <label
-                        for="extend-until"
-                        class="text-[13px] font-medium text-ink/80"
-                    >
-                        Until
-                    </label>
+                    <FieldLabel for="extend-until">Until</FieldLabel>
                     <UInput
                         id="extend-until"
                         v-model="date"
@@ -69,6 +64,7 @@ async function extend() {
                         :message="form.errors.until"
                     />
                 </div>
+                <FormError :error="form.error" />
                 <div class="flex justify-end gap-2">
                     <UButton
                         color="neutral"

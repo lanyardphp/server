@@ -7,19 +7,40 @@ import type { AdminContext, ShownSecret } from '~/types/api';
  * The frame is asked for only while the browser stays, so a page that was
  * sent on (to sign in, to activate a role, to the confirm page) asks for
  * nothing more. A link to another of the page's filters or tabs keeps the
- * page, and with it what's focused, and asks for its data again.
+ * page, and with it what's focused, and asks for its data again, showing
+ * the bar along the top until the newest ask's answer comes.
  */
 export async function useConsolePage<P extends Record<string, any>>() {
     const router = useRouter();
+    const indicator = useLoadingIndicator();
     const { path } = router.currentRoute.value;
     let reload = async () => {};
+    let moves = 0;
 
     // Before the first await, so it stops with the page.
     watch(
         () => router.currentRoute.value.fullPath,
-        () => {
-            if (router.currentRoute.value.path === path) {
-                void reload();
+        async () => {
+            const move = ++moves;
+
+            if (router.currentRoute.value.path !== path) {
+                return;
+            }
+
+            const reloaded = reload();
+
+            // Nuxt ends its bar for a page it keeps as soon as the address
+            // changes, through hooks that settle before the next task, long
+            // before the data comes: the bar is the page's to run from then.
+            await new Promise((resolve) => setTimeout(resolve));
+            indicator.start();
+
+            try {
+                await reloaded;
+            } finally {
+                if (move === moves) {
+                    indicator.finish();
+                }
             }
         },
     );
@@ -45,22 +66,24 @@ export function appPath(id: string, tab?: string): string {
     return tab === undefined ? path : `${path}?tab=${tab}`;
 }
 
-function shownSecret() {
-    return useState<ShownSecret | null>('shown-secret', () => null);
-}
+/**
+ * Not useState(): Nuxt writes its state to sessionStorage when it reloads
+ * the app itself, as it does on the next move after a deploy.
+ */
+const secret = shallowRef<ShownSecret | null>(null);
 
 /**
  * Keeps an app's new secret for its page to show once (useShownSecret()):
  * in this tab's memory alone, never in the URL, history, storage or the
  * session.
  */
-export function showSecretOnce(secret: ShownSecret): void {
-    shownSecret().value = secret;
+export function showSecretOnce(shown: ShownSecret): void {
+    secret.value = shown;
 }
 
 /** The secret waiting to be shown once on the app's page (shownOnce()). */
 export function useShownSecret(): Ref<ShownSecret | null> {
-    return shownOnce(shownSecret());
+    return shownOnce(secret);
 }
 
 /**
