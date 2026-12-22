@@ -8,6 +8,10 @@
 # miss prints the name. It lives here because eight of its tests are this
 # repo's (api/tests/Feature/Oidc).
 #
+# Then bin/ci/touched: each file outside api/ that the PHP tests read (a
+# '../…' path in api/tests) makes it run them, or a pull request changing
+# only that file would skip the tests that check it. A miss prints the file.
+#
 # Then the env table in docs/environment.md (the first column of the table
 # under its "Environment variables" heading): every variable api/config/
 # reads and laravel/laravel's config doesn't (at the version the monorepo's
@@ -84,6 +88,18 @@ check_comparison_names() { # <page>
 }
 
 check_comparison_names "$monorepo/packages/keyring/WHAT-KEYRING-ADDS.md"
+
+printf 'bin/ci/touched runs the PHP tests for the files outside api/ they read\n'
+untested=$(
+    git grep -ohE "'\.\./[^']+'" -- api/tests | tr -d "'" | sed 's@^\.\./@@' | sort -u |
+        while read -r file; do
+            [[ $(bin/ci/touched <<<"$file") == *php-tests* ]] || echo "$file"
+        done
+)
+if [[ -n $untested ]]; then
+    echo "bin/ci/touched runs no PHP tests for these files, which api/tests reads: ${untested//$'\n'/ }" >&2
+    exit 1
+fi
 
 copies=$(mktemp -d)
 trap 'rm -rf "$copies"' EXIT
