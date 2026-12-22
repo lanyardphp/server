@@ -20,7 +20,9 @@
 # guide is one it, or the spec, runs.
 #
 # compose.dev.yaml runs this checkout through nuxt dev: /ready, the Nuxt app's
-# document, /api/session and Vite's client for hot reload.
+# document, /api/session and Vite's client for hot reload. Its PHP runs as
+# the owner of api/, with UID and GID exported as README says: on Linux a
+# bind mount keeps the host's owners, and anyone else can't write api/storage.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -160,7 +162,8 @@ docker compose down --volumes --timeout 5
 echo '==> compose.dev.yaml'
 export COMPOSE_FILE=compose.dev.yaml COMPOSE_PROJECT_NAME=lanyard-smoke-dev
 HTTPS_PORT=$(free_port)
-export HTTPS_PORT
+GID=$(id -g)
+export HTTPS_PORT UID GID
 dev_url=https://localhost:$HTTPS_PORT
 docker compose build --quiet
 docker compose up --detach --wait --wait-timeout 600
@@ -176,3 +179,9 @@ echo "/api/session answers a guest"
 client=$(curl -fsS --cacert "$install/dev-ca.crt" "$dev_url/_nuxt/@vite/client")
 [[ $client == *createHotContext* ]] || fail "Vite's client for hot reload isn't served"
 echo "Vite's client for hot reload is served"
+owner=$(php -r 'echo fileowner("api/storage");')
+for service in app worker; do
+    uid=$(docker compose exec -T "$service" awk '/^Uid:/ { print $2 }' /proc/1/status)
+    [[ $uid == "$owner" ]] || fail "the $service runs as UID $uid, not as api/'s owner ($owner), so on Linux it can't write api/storage"
+done
+echo "the app and the worker run as api/'s owner, UID $owner"

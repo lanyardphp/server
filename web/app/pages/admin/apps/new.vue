@@ -175,6 +175,8 @@ async function register() {
                 another organisation runs.
             </CheckboxField>
 
+            <FormError :error="form.error" />
+
             <UButton
                 type="submit"
                 :disabled="form.processing"

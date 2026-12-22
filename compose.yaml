@@ -129,6 +129,14 @@ services:
             start_period: 30s
             start_interval: 1s
 
+# IPv6 as well, so a visitor over IPv6 reaches the app with their own address.
+# On an IPv4-only network Docker's proxy brings them in from the network's
+# gateway, all sharing its address and its sign-in limits. Docker Engine 27
+# and later give the network an IPv6 subnet of its own.
+networks:
+    default:
+        enable_ipv6: true
+
 volumes:
     caddy_data:
     caddy_config:
