@@ -158,6 +158,7 @@ beforeEach(() => {
 afterEach(() => {
     mounted.forEach((app) => app.unmount());
     mounted = [];
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
 });
@@ -317,6 +318,76 @@ describe('the console', () => {
             ).toContain('Owner');
         },
     );
+
+    test('shows another page is on its way while its data takes more than a moment, until it comes', async () => {
+        answering({ 'GET /api/admin/apps': [200, apps(null)] });
+        await open('/admin/apps');
+        const overview = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url === '/api/admin' ? overview.promise : answer(url, init),
+        );
+        const bar = () =>
+            document.querySelector<HTMLElement>('.nuxt-loading-indicator')
+                ?.style.opacity;
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        void useRouter().push('/admin');
+        await flushPromises();
+        vi.advanceTimersByTime(249);
+        await flushPromises();
+        expect(bar()).toBe('0');
+
+        vi.advanceTimersByTime(1);
+        await flushPromises();
+        expect(heading()).toBe('Apps');
+        expect(bar()).toBe('1');
+
+        overview.resolve(
+            new Response('[]', {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await flushPromises();
+        vi.advanceTimersByTime(500);
+        await flushPromises();
+        expect(heading()).toBe('Overview');
+        expect(bar()).toBe('0');
+    });
+
+    test('shows a filter is on its way while its data takes more than a moment, until it comes', async () => {
+        answering({ 'GET /api/admin/apps': [200, apps(null)] });
+        await open('/admin/apps');
+        const filtered = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url === '/api/admin/apps?kind=public'
+                ? filtered.promise
+                : answer(url, init),
+        );
+        const bar = () =>
+            document.querySelector<HTMLElement>('.nuxt-loading-indicator')
+                ?.style.opacity;
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        void useRouter().push('/admin/apps?kind=public');
+        await flushPromises();
+        vi.advanceTimersByTime(250);
+        await flushPromises();
+        expect(text()).not.toContain('No apps of this kind.');
+        expect(bar()).toBe('1');
+
+        filtered.resolve(
+            new Response(JSON.stringify(apps('public')), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await flushPromises();
+        vi.advanceTimersByTime(500);
+        await flushPromises();
+        expect(text()).toContain('No apps of this kind.');
+        expect(bar()).toBe('0');
+    });
 
     test('loads a page Laravel still serves in full, and its own pages in place', async () => {
         answering({ 'GET /api/admin/apps': [200, apps(null)] });

@@ -214,6 +214,45 @@ test('a person’s page whose data fails says so under its header, never left bl
     await expect(page).toHaveURL(/\/dashboard$/);
 });
 
+test('a page whose data takes more than a moment shows a bar along the top until it comes', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    // The page loads again under the fake clock, so its own load's timers
+    // are the clock's too.
+    await page.clock.install();
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const bar = page.locator('.nuxt-loading-indicator');
+    await expect(bar).toHaveAttribute('style', /opacity: 0;/);
+    const { promise: answered, resolve: answer } =
+        Promise.withResolvers<void>();
+    await page.route('**/api/agents', async (route) => {
+        await answered;
+        await route.continue();
+    });
+    const asked = page.waitForRequest('**/api/agents');
+
+    await page
+        .getByRole('navigation', { name: 'Account' })
+        .getByRole('link', { name: 'Agents' })
+        .click();
+    await asked;
+    await page.clock.runFor(250);
+    await expect(bar).toHaveAttribute('style', /opacity: 1;/);
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(
+        'Your agents',
+    );
+
+    answer();
+    await expect(
+        page.getByRole('heading', { level: 1, name: 'Your agents' }),
+    ).toBeVisible();
+    await page.clock.runFor(500);
+    await expect(bar).toHaveAttribute('style', /opacity: 0;/);
+});
+
 test('the sign-in page stays put while /api/session fails, taking the failure for no one signed in', async ({
     page,
 }) => {
