@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The full local CI run: every job the workflows run. Exits non-zero when any
-# job fails, after running the rest.
+# The full local CI run: every job the workflows run, and bin/ci/browser, the
+# app's own browser suite, which is local only: no workflow runs it. Exits
+# non-zero when any job fails, after running the rest.
 #
 # The PHP suite runs on its three databases at the same time, as GitHub runs
 # them on runners of their own: bin/ci/with-database gives every run its own

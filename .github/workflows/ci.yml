@@ -1,10 +1,10 @@
 # Lean while the lanyardphp repos are private, Actions minutes being limited:
-# a pull request runs lint and, on SQLite and PHP 8.5, the PHP suite if it
-# touches the app, and the frontend check if it touches the frontend
-# (bin/ci/touched picks them from git diff). workflow_dispatch runs the rest:
-# the PHP suite on PostgreSQL and MySQL and on 8.6 (8.5 is the minimum), the
-# frontend check and e2e. Each job only prepares the runner and calls a script
-# in bin/ci/; bin/ci/all runs every job locally.
+# a pull request runs lint, the frontend check and, on SQLite and PHP 8.5,
+# the PHP suite if it touches the app (bin/ci/touched picks it from git
+# diff). workflow_dispatch runs those and the rest: the PHP suite on
+# PostgreSQL and MySQL and on 8.6 (8.5 is the minimum) and e2e. Each job only
+# prepares the runner and calls a script in bin/ci/; bin/ci/all runs every
+# job locally.
 #
 # Every job but touched checks this repo out at server/ and the monorepo
 # (lanyardphp/lanyard: Lanyard's packages and the relying party) beside it at
@@ -63,10 +63,10 @@ jobs:
       - run: composer install --no-interaction --no-progress --working-dir=api
       - run: bin/ci/lint
 
-  # Pull requests that touch the frontend, and workflow_dispatch.
+  # Every pull request, and workflow_dispatch: tsc and vp check cover the
+  # specs, the conformance scripts and the Playwright configs too, which
+  # bin/ci/touched maps to no suite (bin/ci/lint checks it).
   frontend:
-    needs: touched
-    if: ${{ !cancelled() && (needs.touched.result == 'skipped' || needs.touched.outputs.frontend == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -103,7 +103,6 @@ jobs:
         working-directory: .
     outputs:
       suites: ${{ steps.touched.outputs.suites }}
-      frontend: ${{ steps.touched.outputs.frontend }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,10 +110,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - id: touched
-        run: |
-          touched=$(git diff --name-only HEAD^ HEAD | bin/ci/touched | jq --raw-input --null-input --compact-output '[inputs]')
-          echo "suites=$(jq --compact-output 'map(select(. != "frontend"))' <<<"$touched")" >> "$GITHUB_OUTPUT"
-          echo "frontend=$(jq 'any(. == "frontend")' <<<"$touched")" >> "$GITHUB_OUTPUT"
+        run: echo "suites=$(git diff --name-only HEAD^ HEAD | bin/ci/touched | jq --raw-input --null-input --compact-output '[inputs]')" >> "$GITHUB_OUTPUT"
 
   sqlite:
     name: ${{ matrix.suite }} (sqlite, PHP 8.5)

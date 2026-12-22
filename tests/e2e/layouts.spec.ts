@@ -50,6 +50,28 @@ test('the other sign-in pages are made of the sign-in page’s parts', async ({
     );
 });
 
+test('on a phone the not-found page is a sign-in card whose way back looks like a link', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.goto('/no-such-page');
+
+    const heading = page.getByRole('heading', { name: 'Page not found' });
+    await expect(heading).toHaveCSS('font-size', '23px');
+    await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
+    await expect(page.getByText('Runs on Lanyard')).toBeVisible();
+
+    const back = page.getByRole('link', { name: 'Go to the start page' });
+    await expect(back).toHaveCSS('text-decoration-line', 'underline');
+    const colour = (element: Element) => getComputedStyle(element).color;
+    expect(await back.evaluate(colour)).not.toBe(
+        await page.getByText('Nothing is at this address.').evaluate(colour),
+    );
+    const box = await back.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.x).toBeGreaterThanOrEqual(16);
+});
+
 test('the person header says which page is open', async ({ page }) => {
     const user = createUser({ twoFactor: true });
     await signInWithTwoFactors(page, user);

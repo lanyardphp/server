@@ -1,32 +1,23 @@
 #!/usr/bin/env bash
 # The SQLite suite a pull request runs (.github/workflows/ci.yml). Reads the
-# changed paths on stdin, one per line (git diff --name-only), and prints each
-# suite once, as the bin/ci command without its database: php-tests, and
-# "frontend" (bin/ci/frontend) for the emails' build in api/ (its scripts,
-# templates and packages) and for package.json, package-lock.json,
-# vite.config.ts and tsconfig.json at the root, beside it:
-# - web/, the Nuxt app: frontend alone;
-# - bin/ci/ and .github/: both;
+# changed paths on stdin, one per line (git diff --name-only), and prints
+# php-tests, the bin/ci command without its database, once for any path but:
+# - web/, the Nuxt app;
 # - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
 #   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
-#   bin/sso-demo): none; but conformance/setup.sh, which
-#   ConformanceSetupTest runs, docs/nginx.conf, which LaravelPathsTest
-#   reads, and any other path: php-tests.
-# A change to the packages is the monorepo's pull request. Lint runs on every
-# pull request regardless. Needs no monorepo checkout. Try it with a sample:
+#   bin/sso-demo); but conformance/setup.sh, which ConformanceSetupTest
+#   runs, and docs/nginx.conf, which LaravelPathsTest reads, run it.
+# A change to the packages is the monorepo's pull request. Lint and the
+# frontend check run on every pull request regardless. Needs no monorepo
+# checkout. Try it with a sample:
 #   printf '%s\n' api/app/Foo.php docs/x.md | bin/ci/touched
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 while IFS= read -r path; do
     case $path in
-        web/* | package.json | package-lock.json | vite.config.ts | tsconfig.json) echo frontend ;;
-        api/resources/emails/* | api/maizzle.config.js | api/package.json | api/package-lock.json) echo frontend ;;
-    esac
-    case $path in
         conformance/setup.sh | docs/nginx.conf) echo php-tests ;;
         *.md | LICENSE | */LICENSE | docs/* | web/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
-        bin/ci/* | .github/*) printf '%s\n' php-tests frontend ;;
         *) echo php-tests ;;
     esac
 done | sort -u

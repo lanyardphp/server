@@ -12,6 +12,16 @@
 # '../…' path in api/tests) makes it run them, or a pull request changing
 # only that file would skip the tests that check it. A miss prints the file.
 #
+# Then CI's frontend job (.github/workflows/ci.yml) runs on every pull
+# request, with no if: or needs:, since tsc and vp check cover the specs, the
+# conformance scripts and the Playwright configs, which bin/ci/touched maps
+# to no suite.
+#
+# Then the jobs bin/ci/all runs that no workflow does (bin/ci/browser): the
+# header of bin/ci/all and their line in docs/testing.md say they're local
+# only. docs/testing.md's prerequisites install Playwright's Chromium, which
+# the specs that run on this machine need.
+#
 # Then the nginx example (docs/nginx.conf): it marks a response immutable
 # only on success, never with always, so a missing /_nuxt/ file's 404 isn't
 # kept for a year; docker/caddy/spa marks only the files that exist.
@@ -118,6 +128,34 @@ untested=$(
 )
 if [[ -n $untested ]]; then
     echo "bin/ci/touched runs no PHP tests for these files, which api/tests reads: ${untested//$'\n'/ }" >&2
+    exit 1
+fi
+
+printf 'CI runs the frontend check on every pull request\n'
+frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
+if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; then
+    echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
+    exit 1
+fi
+
+printf 'the jobs only bin/ci/all runs say they are local only\n'
+all_header=$(sed -n '2,/^[^#]/p' bin/ci/all | tr -s '\n# ' ' ')
+local_only=ok
+while IFS= read -r job; do
+    git grep -qE "${job}([^a-z0-9-]|$)" -- .github/workflows && continue
+    if ! grep -qE "${job}[^.]*local only" <<<"$all_header"; then
+        echo "bin/ci/all: no workflow runs $job, but its header doesn't say $job is local only" >&2
+        local_only=missing
+    fi
+    if ! grep -qE "^${job} .*local only" docs/testing.md; then
+        echo "docs/testing.md: no workflow runs $job, but its line doesn't say it's local only" >&2
+        local_only=missing
+    fi
+done < <(grep -oE "'bin/ci/[a-z0-9-]+" bin/ci/all | cut -c2- | sort -u)
+[[ $local_only == ok ]] || exit 1
+# shellcheck disable=SC2016 # Markdown backticks, not command substitution
+if ! grep -qF '`npx playwright install chromium`' docs/testing.md; then
+    echo "docs/testing.md: the prerequisites must install Playwright's Chromium (\`npx playwright install chromium\`), which bin/ci/browser, bin/ci/compose-smoke and bin/ci/bare-metal-check need" >&2
     exit 1
 fi
 
