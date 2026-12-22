@@ -34,8 +34,9 @@ async function unlock(person: LockedOutPerson) {
     <template v-else-if="page">
         <ConsoleHeading title="Lockouts">
             People refused a way of signing in after too many failures in a row.
-            A lock a risk check placed lasts a short while and isn’t listed;
-            unlocking someone lifts that too.
+            The lock a few failures in a minute or a risk check places lasts a
+            while and isn’t listed: a person’s page shows their failures, and
+            unlocking them lifts those locks too.
         </ConsoleHeading>
 
         <p

@@ -6,7 +6,7 @@ useHead({ title: 'Your agents' });
 
 // The person layout's header draws from the session.
 await useSession();
-const { data: page, reload } = await usePageData<AgentsPage>();
+const { data: page, reload, refused: failed } = await usePageData<AgentsPage>();
 
 const revoking = ref<string | null>(null);
 const refused = ref(false);
@@ -114,4 +114,5 @@ function allowedAndUsed(agent: Agent): string {
             />
         </div>
     </div>
+    <PageFailed v-else-if="failed" />
 </template>

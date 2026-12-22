@@ -4,7 +4,9 @@ namespace Tests\Feature\Admin;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Keyring\Enums\Assurance;
 use Keyring\Models\Authenticator;
 use Lanyard\Admin\AdminRoles;
@@ -73,6 +75,33 @@ class SigningKeysPageTest extends OidcTestCase
         $this->travel(1)->minute();
         $this->console()->postJson(route('admin.keys.rotate'))->assertOk();
         $this->assertNotSame($current, $this->kid(SigningKeyState::Current));
+    }
+
+    /**
+     * Another rotation that takes the lock first leaves a next key published
+     * just now, which this one must not promote: it's refused as too soon,
+     * by what it reads under the lock.
+     */
+    public function test_a_rotation_beaten_to_the_lock_by_another_is_refused_as_too_soon(): void
+    {
+        SigningKey::query()->whereKey($this->kid(SigningKeyState::Next))->update(['created_at' => now()->subHour()]);
+        $racedNext = null;
+        Event::listen(TransactionBeginning::class, function () use (&$racedNext) {
+            $fromSigningKeys = in_array(SigningKeys::class, array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'class'), true);
+
+            if ($racedNext !== null || ! $fromSigningKeys) {
+                return;
+            }
+
+            $racedNext = '';
+            app(SigningKeys::class)->rotate();
+            $racedNext = $this->kid(SigningKeyState::Next);
+        });
+
+        $this->console()->postJson(route('admin.keys.rotate'))
+            ->assertConflict()
+            ->assertJsonPath('message', 'Not rotated: the next key was published 0 seconds ago, and relying parties may keep the key set they have for an hour. Rotate again in 1 hour.');
+        $this->assertNotSame($racedNext, $this->kid(SigningKeyState::Current));
     }
 
     public function test_the_page_lists_each_published_key_and_offers_an_owner_the_forms(): void

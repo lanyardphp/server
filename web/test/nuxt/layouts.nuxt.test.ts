@@ -6,6 +6,7 @@ import {
     AuthLayout,
     PersonLayout,
     SettingsLayout,
+    TenantMark,
 } from '#components';
 import { until } from '~/utils/time';
 import { mountInApp } from './in-app';
@@ -221,6 +222,37 @@ test('below md the admin nav opens as a sheet from “Toggle sidebar”, which a
     await flushPromises();
 
     expect(toggle.attributes('aria-expanded')).toBe('false');
+
+    page.unmount();
+});
+
+test('an admin frame with no nav to show has no sidebar, nor a sheet to open below md', async () => {
+    const page = await mountInApp(() =>
+        h(AdminLayout, { nav: [], roles: [], breakGlass: [], user }, () =>
+            h('h1', 'You can’t open this page'),
+        ),
+    );
+
+    expect(page.find('button[aria-label="Toggle sidebar"]').exists()).toBe(
+        false,
+    );
+    expect(document.querySelector('nav[aria-label="Admin"]')).toBeNull();
+    expect(page.get('main').text()).toBe('You can’t open this page');
+
+    page.unmount();
+});
+
+test('the tenant’s initial stays a square tile when a long name has to wrap beside it', async () => {
+    const page = await mountInApp(() =>
+        h(TenantMark, { name: 'Gemeente Westerkwartier Medewerkersportaal' }),
+    );
+
+    const tile = page.get('span[aria-hidden="true"]');
+
+    expect(tile.text()).toBe('G');
+    expect(tile.classes()).toEqual(
+        expect.arrayContaining(['size-8', 'shrink-0']),
+    );
 
     page.unmount();
 });

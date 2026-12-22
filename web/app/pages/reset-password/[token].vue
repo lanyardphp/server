@@ -16,15 +16,15 @@ const form = useForm(
     { navigate: go },
 );
 
-async function reset() {
-    await form.post('/api/reset-password', {
+// A refusal keeps what was typed, passwords too; an acceptance leaves the page.
+function reset() {
+    void form.post('/api/reset-password', {
         transform: (data) => ({
             ...data,
             token: props?.token,
             email: props?.email,
         }),
     });
-    form.reset();
 }
 </script>
 

@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useChanges } from '~/composables/useChanges';
+import { mountInApp } from './in-app';
 
 const { proveWithKey } = vi.hoisted(() => ({ proveWithKey: vi.fn() }));
 vi.mock('@entity/keyring/vue-headless', async (original) => ({
@@ -50,7 +51,10 @@ beforeEach(() => {
     );
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
 
 describe('a change from a person’s own page', () => {
     test('says what worked, and what was refused in the refusal’s own words', async () => {
@@ -153,6 +157,58 @@ describe('a change from a person’s own page', () => {
         expect(retried).toHaveBeenCalledWith(
             expect.objectContaining({ ok: true }),
         );
+    });
+
+    test('while frozen, the offer to prove it waits for the person, where a refusal goes after 5 seconds', async () => {
+        // UApp's toaster loads its toast component when the first toast comes.
+        await import('@nuxt/ui/components/Toast.vue');
+        const page = await mountInApp(() => null);
+        vi.useFakeTimers({
+            toFake: [
+                'setTimeout',
+                'clearTimeout',
+                'requestAnimationFrame',
+                'cancelAnimationFrame',
+            ],
+        });
+        const { change } = useChanges();
+        answers = [
+            frozen(['passkey']),
+            [
+                403,
+                {
+                    status: 'cannot-confirm',
+                    message: 'Nothing on your account can confirm this.',
+                },
+            ],
+        ];
+
+        await change(
+            'DELETE',
+            '/api/user/authenticators/a1',
+            {},
+            {
+                provable: {
+                    change: { action: 'remove', target: 'a1' },
+                    factors: ['passkey'],
+                    retried: vi.fn(),
+                },
+            },
+        );
+        await change('DELETE', '/api/user/sessions');
+        for (const _ of [1, 2, 3]) {
+            await flushPromises();
+            vi.advanceTimersToNextFrame();
+        }
+        vi.advanceTimersByTime(60_000);
+        await flushPromises();
+
+        expect(toasts().map(({ title }) => title)).toEqual([
+            'Your sign-in methods are frozen for now.',
+        ]);
+        expect(document.body.textContent).toContain('Use your passkey');
+
+        page.unmount();
     });
 
     test('while frozen with no key of theirs that could, only says so', async () => {

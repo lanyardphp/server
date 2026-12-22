@@ -7,7 +7,11 @@ useHead({ title: 'Your apps' });
 // /api/session first: after a full load it's the request that reads a
 // status flashed for this page.
 const session = await useSession();
-const { data: page, reload } = await usePageData<DashboardPage>();
+const {
+    data: page,
+    reload,
+    refused: failed,
+} = await usePageData<DashboardPage>();
 const status = page.value === null ? null : await takeStatus();
 const alerts = takeSignInAlerts();
 
@@ -235,4 +239,5 @@ function greeting(): string {
 
         <ThingsToTry :settings="page.demoSettings" />
     </div>
+    <PageFailed v-else-if="failed" />
 </template>

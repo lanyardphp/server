@@ -42,5 +42,6 @@ async function signOut() {
         v-else
         :tenant="session.name"
         :reason="INTERACTION_EXPIRED"
+        :take-focus="signingOut"
     />
 </template>

@@ -6,7 +6,9 @@ export type Here = {
     origin: string;
     /** Whether this app has a page for the path, rather than leaving it to Laravel. */
     isAppPage: (path: string) => boolean;
-    /** Whether the page open now is one an emailed link opens, whose document sends no Referer. */
+    /** Whether the app's page for the path is one an emailed link opens, whose document sends no Referer. */
+    isEmailedLinkPage: (path: string) => boolean;
+    /** Whether the page open now is one an emailed link opens. */
     onEmailedLinkPage: boolean;
 };
 
@@ -18,8 +20,9 @@ export type Here = {
  * decision, whose redirect the server built from what the client
  * registered. On this origin a Laravel route's path (Keyring's, under /api)
  * is the app's page at the same path without /api. A path the app has no
- * page for, such as /oauth/authorize, loads in full from Laravel, and so
- * does leaving a page an emailed link opened, so the tab doesn't keep that
+ * page for, such as /oauth/authorize, loads in full from Laravel. So does
+ * entering a page an emailed link opens, whose token only a document that
+ * sends no Referer may carry, and leaving one, so the tab doesn't keep that
  * document's Referrer-Policy.
  */
 export function moveTo(
@@ -49,7 +52,9 @@ export function moveTo(
         target.pathname.replace(/^\/api(?=\/|$)/, '').replace(/^[/\\]+/, '');
     const page = path + target.search + target.hash;
 
-    return here.onEmailedLinkPage || !here.isAppPage(path)
+    return here.onEmailedLinkPage ||
+        here.isEmailedLinkPage(path) ||
+        !here.isAppPage(path)
         ? { load: page }
         : { push: page };
 }

@@ -51,12 +51,7 @@ async function find() {
             @submit.prevent="find"
         >
             <div class="grid flex-1 gap-1.5">
-                <label
-                    for="q"
-                    class="text-[13px] leading-none font-medium text-ink/80"
-                >
-                    Search people
-                </label>
+                <FieldLabel for="q">Search people</FieldLabel>
                 <UInput
                     id="q"
                     v-model="search"
