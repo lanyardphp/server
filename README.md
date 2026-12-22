@@ -6,6 +6,10 @@ Lanyard's packages, their docs and the test relying party live in the monorepo, 
 
 Lanyard is before 1.0: a minor version may break things.
 
+## Installing
+
+Each release is an image and a tarball. [Install it with Docker](docs/install-docker.md), with Compose running PostgreSQL and Valkey beside it, or [on a server of your own](docs/install-bare-metal.md), with PHP and FrankenPHP or nginx but no Composer or Node. [Upgrading](docs/upgrading.md) moves either to a new release.
+
 ## Development
 
 PHP 8.5 or 8.6, Composer, Node and Docker (the databases, the SSO suite and the conformance suite run in containers, on ports Docker picks).
@@ -43,6 +47,12 @@ Each `vX.Y.Z` tag is a release (`.github/workflows/release.yml`). The image goes
 ```bash
 bin/release/build 1.2.3 ../release   # the image ghcr.io/lanyardphp/server:1.2.3, and the assets in ../release
 ```
+
+To cut a release:
+
+1. Point `.github/monorepo-ref` at the monorepo's tag for it, and move `CHANGELOG.md`'s Unreleased under the new version.
+2. Push the tag `vX.Y.Z`. The workflow checks the release, then publishes the image and the GitHub Release.
+3. The first time, make the `server` package public on GHCR (in its package settings, "Change visibility"), so Docker pulls it for the install guide's commands without signing in. The release's assets are public once the repository is.
 
 A change to the packages is a pull request on the monorepo. When one changes a package's `composer.json` requirements, run `composer update 'lanyard/*'` in `api/` and commit the lock with the app change that goes with it; `.github/monorepo-ref` names the monorepo branch CI checks out beside this repo.
 

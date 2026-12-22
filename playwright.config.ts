@@ -5,7 +5,8 @@ export default defineConfig({
     testDir: 'tests/e2e',
     // The SSO and console specs run against the Valet hosts:
     // playwright.sso.config.ts.
-    // The release specs run in compose: playwright.release.config.ts, and
+    // The release's upgrade spec runs against the server
+    // bin/ci/bare-metal-check upgrades: playwright.release.config.ts, and
     // the connector specs: playwright.providers.config.ts. compose.yaml's
     // smoke spec runs against the install bin/ci/compose-smoke starts:
     // playwright.compose.config.ts.

@@ -22,7 +22,9 @@
 #
 # Then compose.yaml's network, which carries IPv6: on an IPv4-only one,
 # Docker's proxy brings every IPv6 visitor in from the network's gateway, so
-# they all share one address, and its sign-in limits.
+# they all share one address, and its sign-in limits. docs/install-docker.md
+# asks for what that network needs: Docker Engine 27 or later, the first to
+# give it an IPv6 subnet of its own, and ip6tables working on the host.
 #
 # Then the env table in docs/environment.md (the first column of the table
 # under its "Environment variables" heading): every variable api/config/
@@ -31,7 +33,10 @@
 # row, and every row is read in api/config/. A miss prints the name.
 #
 # Then .dockerignore, which must be what bin/release/files makes from its
-# list of what a release holds.
+# list of what a release holds, and the PHP extensions in
+# docs/install-bare-metal.md, which must name each one api/composer.lock's
+# packages require (composer check-platform-reqs), since a server installed
+# from the tarball has no Composer to ask.
 #
 # Then the steps that rotate LANYARD_SECRETS: wherever the docs, .env.example
 # and config comments say to put a new secret in front and rotate the keys,
@@ -134,6 +139,11 @@ if [[ $(grep -A 2 '^networks:$' compose.yaml) != $'networks:\n    default:\n    
     echo "compose.yaml: its default network needs enable_ipv6: true; on an IPv4-only network Docker's proxy brings every IPv6 visitor in from the gateway's address" >&2
     exit 1
 fi
+prerequisites=$(sed -n '/^## Before you start$/,/^## /p' docs/install-docker.md)
+if [[ $prerequisites != *'Docker Engine 27 or later'* || $prerequisites != *ip6tables* ]]; then
+    echo "docs/install-docker.md: Before you start must ask for Docker Engine 27 or later and ip6tables working on the host; on older engines, or without ip6tables, Docker can't make compose.yaml's IPv6 network" >&2
+    exit 1
+fi
 
 copies=$(mktemp -d)
 trap 'rm -rf "$copies"' EXIT
@@ -178,6 +188,19 @@ check_env_table docs/environment.md "$(comm -23 <(echo "$reads") <(env_reads "$c
 printf '.dockerignore, as bin/release/files makes it\n'
 if ! diff -u .dockerignore <(bin/release/files dockerignore); then
     echo '.dockerignore differs from what bin/release/files makes: run bin/release/files dockerignore >.dockerignore' >&2
+    exit 1
+fi
+
+printf 'the PHP extensions docs/install-bare-metal.md lists\n'
+unlisted=$(
+    (cd api && composer check-platform-reqs --no-dev --format=json) |
+        sed -n 's/^ *"name": "ext-\(.*\)",$/\1/p' |
+        while read -r extension; do
+            grep -qF "\`$extension\`" docs/install-bare-metal.md || echo "$extension"
+        done
+)
+if [[ -n $unlisted ]]; then
+    echo "docs/install-bare-metal.md doesn't list these PHP extensions, which api/composer.lock's packages require: ${unlisted//$'\n'/ }" >&2
     exit 1
 fi
 
