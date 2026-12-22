@@ -59,12 +59,7 @@ async function remove(member: GroupMember) {
             @submit.prevent="add"
         >
             <div class="grid gap-1.5">
-                <label
-                    for="member-email"
-                    class="text-[13px] leading-none font-medium text-ink/80"
-                >
-                    Email
-                </label>
+                <FieldLabel for="member-email">Email</FieldLabel>
                 <UInput
                     id="member-email"
                     v-model="form.email"
@@ -99,6 +94,7 @@ async function remove(member: GroupMember) {
                 :message="form.errors.until"
                 class="basis-full"
             />
+            <FormError :error="form.error" class="basis-full" />
         </form>
         <p v-if="page.members.length === 0" class="text-[13.5px] text-soft">
             Nobody is in {{ page.group.displayName }}.

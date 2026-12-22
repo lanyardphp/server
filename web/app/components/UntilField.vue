@@ -11,12 +11,7 @@ const date = defineModel<string>({ default: '' });
 
 <template>
     <div class="grid gap-1.5">
-        <label
-            :for="id"
-            class="text-[13px] leading-none font-medium text-ink/80 select-none"
-        >
-            Until (optional)
-        </label>
+        <FieldLabel :for="id">Until (optional)</FieldLabel>
         <UInput
             :id="id"
             v-model="date"

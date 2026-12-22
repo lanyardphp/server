@@ -27,7 +27,9 @@ function report(props: DeviceReportPage) {
 </script>
 
 <template>
+    <LinkGone v-if="page.linkGone" :tenant="session.name" />
     <AuthLayout
+        v-else
         :tenant="session.name"
         title="Wasn’t you?"
         description="Someone signed in to your account from a new device."

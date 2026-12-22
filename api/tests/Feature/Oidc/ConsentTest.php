@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Oidc;
 
+use Keyring\Facades\Keyring;
 use Lanyard\Clients\Clients;
 use Lanyard\Consent\Consents;
 use Lanyard\Models\AuthCode;
@@ -81,6 +82,21 @@ class ConsentTest extends OidcTestCase
             $this->assertSame('DENY', $response->headers->get('X-Frame-Options'), $what);
             $this->assertContains("frame-ancestors 'none'", $response->headers->all('Content-Security-Policy'), $what);
         }
+    }
+
+    /** As on the no-access page (NoAccessTest): a hold that starts while the page is open holds its answer too. */
+    public function test_someone_held_for_a_new_password_can_not_answer_a_page_opened_before(): void
+    {
+        $client = $this->thirdParty();
+        $handle = $this->handleFrom($this->signedIn()->get($this->authorizeUrl(client: $client)), 'consent');
+
+        Keyring::requirePasswordChange($this->user, 'Asked for by a test.');
+
+        $this->answer('consent', $handle, ['decision' => 'allow'])
+            ->assertForbidden()
+            ->assertJsonPath('status', 'change-password')
+            ->assertJsonPath('redirect', '/settings/security');
+        $this->interactionPage('consent', $handle);
     }
 
     private function thirdParty(): Client

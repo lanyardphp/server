@@ -8,11 +8,29 @@
 # miss prints the name. It lives here because eight of its tests are this
 # repo's (api/tests/Feature/Oidc).
 #
+# Then bin/ci/touched: each file outside api/ that the PHP tests read (a
+# '../…' path in api/tests) makes it run them, or a pull request changing
+# only that file would skip the tests that check it. A miss prints the file.
+#
+# Then the nginx example (docs/nginx.conf): it marks a response immutable
+# only on success, never with always, so a missing /_nuxt/ file's 404 isn't
+# kept for a year; docker/caddy/spa marks only the files that exist.
+#
+# Then the Dockerfile's first line, which pins the frontend that parses it by
+# digest, 1.19 or later for COPY --exclude: without it the builder's own
+# parses it, and Docker 28's, on GitHub's runners, refuses --exclude.
+#
 # Then the env table in docs/environment.md (the first column of the table
 # under its "Environment variables" heading): every variable api/config/
 # reads and laravel/laravel's config doesn't (at the version the monorepo's
 # bin/ci/breeze-app pins, fetched by Composer: the rest is Laravel's own) is a
 # row, and every row is read in api/config/. A miss prints the name.
+#
+# Then the steps that rotate LANYARD_SECRETS: wherever the docs, .env.example
+# and config comments say to put a new secret in front and rotate the keys,
+# the command is lanyard:keys:rotate --unless-too-soon, as the schedule runs
+# it. Without the option the next key becomes current at once, maybe before
+# the apps have it in the JWKS they cache. A miss prints the file.
 #
 # Then Pint (the Laravel app, the PHP the browser suite runs in compose and
 # Valet's driver) and PHPStan.
@@ -79,6 +97,31 @@ check_comparison_names() { # <page>
 
 check_comparison_names "$monorepo/packages/keyring/WHAT-KEYRING-ADDS.md"
 
+printf 'bin/ci/touched runs the PHP tests for the files outside api/ they read\n'
+untested=$(
+    git grep -ohE "'\.\./[^']+'" -- api/tests | tr -d "'" | sed 's@^\.\./@@' | sort -u |
+        while read -r file; do
+            [[ $(bin/ci/touched <<<"$file") == *php-tests* ]] || echo "$file"
+        done
+)
+if [[ -n $untested ]]; then
+    echo "bin/ci/touched runs no PHP tests for these files, which api/tests reads: ${untested//$'\n'/ }" >&2
+    exit 1
+fi
+
+printf 'the nginx example marks only successful responses immutable\n'
+if grep -nE 'add_header Cache-Control "[^"]*immutable[^"]*" always' docs/nginx.conf; then
+    echo 'docs/nginx.conf: an immutable Cache-Control sent always marks a 404 too, which browsers then keep for a year: drop always' >&2
+    exit 1
+fi
+
+printf "the Dockerfile's pinned frontend, one that parses COPY --exclude\n"
+frontend='^# syntax=[^ ]+/docker/dockerfile:1\.(19|[2-9][0-9])\.[0-9]+@sha256:[0-9a-f]{64}$'
+if ! [[ $(head -n 1 Dockerfile) =~ $frontend ]]; then
+    echo "Dockerfile: its first line must be # syntax=…/docker/dockerfile:<1.19 or later>@sha256:<digest>, a frontend that parses COPY --exclude; the builder's own may not (Docker 28's doesn't)" >&2
+    exit 1
+fi
+
 copies=$(mktemp -d)
 trap 'rm -rf "$copies"' EXIT
 
@@ -118,6 +161,18 @@ fi
 composer create-project "laravel/laravel:${laravel:?no laravel= pin in $monorepo/bin/ci/breeze-app}" "$copies/laravel" --no-install --no-scripts --no-interaction --quiet
 reads=$(env_reads api/config/*.php)
 check_env_table docs/environment.md "$(comm -23 <(echo "$reads") <(env_reads "$copies"/laravel/config/*.php))" "$reads"
+
+printf 'the steps that rotate LANYARD_SECRETS rotate the keys with --unless-too-soon\n'
+rotation_steps=ok
+while IFS= read -r file; do
+    # One line, comment markers gone, the guarded command taken out: what's
+    # left of a sentence from "in front" to lanyard:keys:rotate rotates at once.
+    text=$(sed -E 's@^[[:space:]]*(//|#)@@' "$file" | tr -s '\n\t ' ' ' | sed 's/lanyard:keys:rotate --unless-too-soon//g')
+    grep -qE 'in front[^.]*lanyard:keys:rotate' <<<"$text" || continue
+    echo "$file: the steps to rotate LANYARD_SECRETS run lanyard:keys:rotate without --unless-too-soon, which makes the next key current at once" >&2
+    rotation_steps=missing
+done < <(git grep -l 'lanyard:keys:rotate' -- '*.md' '*.example' 'api/config/*.php')
+[[ $rotation_steps == ok ]] || exit 1
 
 (
     cd api

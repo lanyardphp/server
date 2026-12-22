@@ -10,7 +10,8 @@
 # - Markdown, LICENSE and docs/, and what only workflow_dispatch tests
 #   (tests/e2e/, conformance/, the Playwright configs, bin/release/,
 #   bin/sso-demo): none; but conformance/setup.sh, which
-#   ConformanceSetupTest runs, and any other path: php-tests.
+#   ConformanceSetupTest runs, docs/nginx.conf, which LaravelPathsTest
+#   reads, and any other path: php-tests.
 # A change to the packages is the monorepo's pull request. Lint runs on every
 # pull request regardless. Needs no monorepo checkout. Try it with a sample:
 #   printf '%s\n' api/app/Foo.php docs/x.md | bin/ci/touched
@@ -23,7 +24,7 @@ while IFS= read -r path; do
         api/resources/emails/* | api/maizzle.config.js | api/package.json | api/package-lock.json) echo frontend ;;
     esac
     case $path in
-        conformance/setup.sh) echo php-tests ;;
+        conformance/setup.sh | docs/nginx.conf) echo php-tests ;;
         *.md | LICENSE | */LICENSE | docs/* | web/* | tests/e2e/* | conformance/* | playwright*.config.ts | bin/release/* | bin/sso-demo) ;;
         bin/ci/* | .github/*) printf '%s\n' php-tests frontend ;;
         *) echo php-tests ;;

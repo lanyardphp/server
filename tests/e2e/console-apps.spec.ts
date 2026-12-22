@@ -221,3 +221,32 @@ test('Add app leads to registering one, still under Apps', async () => {
             .getByRole('link', { name: 'Apps', exact: true }),
     ).toHaveAttribute('aria-current', 'page');
 });
+
+test('a chip whose apps take more than a moment shows a bar along the top until they come', async () => {
+    // The page loads again under the fake clock, so its own load's timers
+    // are the clock's too.
+    await page.clock.install();
+    await page.goto(`${IDP}/admin/apps`);
+    await expectChipOpen(chip('All'));
+    const bar = page.locator('.nuxt-loading-indicator');
+    await expect(bar).toHaveAttribute('style', /opacity: 0;/);
+    const { promise: answered, resolve: answer } =
+        Promise.withResolvers<void>();
+    await page.route(`${IDP}/api/admin/apps?kind=public`, async (route) => {
+        await answered;
+        await route.continue();
+    });
+    const asked = page.waitForRequest(`${IDP}/api/admin/apps?kind=public`);
+
+    await chip('Public, with PKCE').click();
+    await asked;
+    await page.clock.runFor(2000);
+    await expect(bar).toHaveAttribute('style', /opacity: 1;/);
+    await expect(rows().filter({ hasText: 'App A' })).toHaveCount(1);
+
+    answer();
+    await expectChipOpen(chip('Public, with PKCE'));
+    await page.clock.runFor(500);
+    await expect(bar).toHaveAttribute('style', /opacity: 0;/);
+    await page.unrouteAll();
+});

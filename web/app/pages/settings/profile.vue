@@ -6,7 +6,11 @@ definePageMeta({ layout: 'person' });
 useHead({ title: 'Profile settings' });
 
 const session = await useSession();
-const { data: page, reload } = await usePageData<ProfilePage>();
+const {
+    data: page,
+    reload,
+    refused: failed,
+} = await usePageData<ProfilePage>();
 const status = ref(page.value === null ? null : await takeStatus());
 
 const { tell } = useChanges();
@@ -121,6 +125,8 @@ async function resendVerification() {
                     />
                 </Field>
 
+                <FormError :error="profile.error" />
+
                 <UButton
                     type="submit"
                     :disabled="profile.processing"
@@ -185,7 +191,11 @@ async function resendVerification() {
                     >
                         Cancel the change
                     </UButton>
-                    <InputError v-if="cancelRefused" :message="cancelRefused" />
+                    <InputError
+                        v-if="cancelRefused"
+                        :message="cancelRefused"
+                        role="alert"
+                    />
                 </div>
 
                 <form v-else class="space-y-4" @submit.prevent="changeEmail">
@@ -204,6 +214,8 @@ async function resendVerification() {
                             class="sm:max-w-sm"
                         />
                     </Field>
+
+                    <FormError :error="newEmail.error" />
 
                     <div class="flex flex-wrap items-center gap-2">
                         <UButton type="submit" :disabled="newEmail.processing">
@@ -239,4 +251,6 @@ async function resendVerification() {
 
         <DeleteAccount />
     </SettingsLayout>
+    <!-- The data without its user: /api/session failed. -->
+    <PageFailed v-else-if="failed || page" />
 </template>

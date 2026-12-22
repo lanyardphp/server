@@ -38,12 +38,7 @@ async function save() {
             @submit.prevent="save"
         >
             <div class="grid gap-2">
-                <label
-                    for="min_acr"
-                    class="text-[13px] font-medium text-ink/80"
-                >
-                    Minimum level
-                </label>
+                <FieldLabel for="min_acr">Minimum level</FieldLabel>
                 <NativeSelect
                     id="min_acr"
                     v-model="form.min_acr"
@@ -120,6 +115,7 @@ async function save() {
                     form.errors.first_party
                 "
             />
+            <FormError :error="form.error" />
             <UButton
                 type="submit"
                 :disabled="form.processing"
