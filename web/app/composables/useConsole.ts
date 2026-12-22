@@ -7,19 +7,40 @@ import type { AdminContext, ShownSecret } from '~/types/api';
  * The frame is asked for only while the browser stays, so a page that was
  * sent on (to sign in, to activate a role, to the confirm page) asks for
  * nothing more. A link to another of the page's filters or tabs keeps the
- * page, and with it what's focused, and asks for its data again.
+ * page, and with it what's focused, and asks for its data again, showing
+ * the bar along the top until the newest ask's answer comes.
  */
 export async function useConsolePage<P extends Record<string, any>>() {
     const router = useRouter();
+    const indicator = useLoadingIndicator();
     const { path } = router.currentRoute.value;
     let reload = async () => {};
+    let moves = 0;
 
     // Before the first await, so it stops with the page.
     watch(
         () => router.currentRoute.value.fullPath,
-        () => {
-            if (router.currentRoute.value.path === path) {
-                void reload();
+        async () => {
+            const move = ++moves;
+
+            if (router.currentRoute.value.path !== path) {
+                return;
+            }
+
+            const reloaded = reload();
+
+            // Nuxt ends its bar for a page it keeps as soon as the address
+            // changes, through hooks that settle before the next task, long
+            // before the data comes: the bar is the page's to run from then.
+            await new Promise((resolve) => setTimeout(resolve));
+            indicator.start();
+
+            try {
+                await reloaded;
+            } finally {
+                if (move === moves) {
+                    indicator.finish();
+                }
             }
         },
     );

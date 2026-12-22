@@ -121,6 +121,10 @@ const sentTo = (method: string) =>
     sent.filter((request) => request.method === method).map(({ url }) => url);
 const text = () => document.body.textContent ?? '';
 const heading = () => document.querySelector('h1')?.textContent?.trim();
+/** How the bar along the top shows: '1' while the next page's data is on its way. */
+const bar = () =>
+    document.querySelector<HTMLElement>('.nuxt-loading-indicator')?.style
+        .opacity;
 
 beforeEach(() => {
     sent = [];
@@ -336,9 +340,6 @@ describe('the console', () => {
         vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
             url === '/api/admin' ? overview.promise : answer(url, init),
         );
-        const bar = () =>
-            document.querySelector<HTMLElement>('.nuxt-loading-indicator')
-                ?.style.opacity;
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
         void useRouter().push('/admin');
@@ -364,37 +365,96 @@ describe('the console', () => {
         expect(bar()).toBe('0');
     });
 
-    test('shows a filter is on its way while its data takes more than a moment, until it comes', async () => {
-        answering({ 'GET /api/admin/apps': [200, apps(null)] });
-        await open('/admin/apps');
-        const filtered = Promise.withResolvers<Response>();
+    test.each([
+        {
+            move: 'a filter',
+            from: '/admin/apps',
+            to: '/admin/apps?kind=public',
+            page: apps(null),
+            data: apps('public'),
+            shown: 'No apps of this kind.',
+        },
+        {
+            move: 'an app’s tab',
+            from: '/admin/apps/payroll',
+            to: '/admin/apps/payroll?tab=access',
+            page: payroll,
+            data: { ...payroll, tab: 'access' },
+            shown: 'Who may use it',
+        },
+    ])(
+        'shows $move is on its way while its data takes more than a moment, until it comes',
+        async ({ from, to, page, data, shown }) => {
+            answering({ [`GET /api${from}`]: [200, page] });
+            await open(from);
+            const held = Promise.withResolvers<Response>();
+            const answer = globalThis.fetch;
+            vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+                url === `/api${to}` ? held.promise : answer(url, init),
+            );
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+            // Async, so promises settle between timers as in a browser. The
+            // address changes a frame after the push (Nuxt lets the browser
+            // paint first), and the bar waits its 250 ms from then.
+            void useRouter().push(to);
+            await vi.advanceTimersByTimeAsync(249);
+            expect(bar()).toBe('0');
+
+            await vi.advanceTimersByTimeAsync(51);
+            expect(bar()).toBe('1');
+
+            await vi.advanceTimersByTimeAsync(1700);
+            expect(text()).not.toContain(shown);
+            expect(bar()).toBe('1');
+
+            held.resolve(
+                new Response(JSON.stringify(data), {
+                    headers: { 'Content-Type': 'application/json' },
+                }),
+            );
+            await flushPromises();
+            expect(text()).toContain(shown);
+            await vi.advanceTimersByTimeAsync(500);
+            expect(bar()).toBe('0');
+        },
+    );
+
+    test('keeps the bar up until the tab opened last has its data, whatever answers first', async () => {
+        answering({ 'GET /api/admin/apps/payroll': [200, payroll] });
+        await open('/admin/apps/payroll');
+        const access = Promise.withResolvers<Response>();
+        const signIn = Promise.withResolvers<Response>();
         const answer = globalThis.fetch;
-        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
-            url === '/api/admin/apps?kind=public'
-                ? filtered.promise
-                : answer(url, init),
-        );
-        const bar = () =>
-            document.querySelector<HTMLElement>('.nuxt-loading-indicator')
-                ?.style.opacity;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+            if (url === '/api/admin/apps/payroll?tab=access') {
+                return access.promise;
+            }
+
+            return url === '/api/admin/apps/payroll?tab=sign-in'
+                ? signIn.promise
+                : answer(url, init);
+        });
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-        void useRouter().push('/admin/apps?kind=public');
-        await flushPromises();
-        vi.advanceTimersByTime(250);
-        await flushPromises();
-        expect(text()).not.toContain('No apps of this kind.');
-        expect(bar()).toBe('1');
-
-        filtered.resolve(
-            new Response(JSON.stringify(apps('public')), {
+        void useRouter().push('/admin/apps/payroll?tab=access');
+        await vi.advanceTimersByTimeAsync(100);
+        void useRouter().push('/admin/apps/payroll?tab=sign-in');
+        await vi.advanceTimersByTimeAsync(400);
+        access.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'access' }), {
                 headers: { 'Content-Type': 'application/json' },
             }),
         );
-        await flushPromises();
-        vi.advanceTimersByTime(500);
-        await flushPromises();
-        expect(text()).toContain('No apps of this kind.');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(bar()).toBe('1');
+
+        signIn.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'sign-in' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await vi.advanceTimersByTimeAsync(500);
         expect(bar()).toBe('0');
     });
 
