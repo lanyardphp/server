@@ -31,31 +31,19 @@ async function invite() {
         <UButton>Invite person</UButton>
         <template #body>
             <form class="flex flex-col gap-5" @submit.prevent="invite">
-                <div class="grid gap-2">
-                    <label
-                        for="invite-email"
-                        class="text-[13px] leading-none font-medium text-ink/80"
-                    >
-                        Work email
-                    </label>
+                <Field label="Work email" :error="form.errors.email">
                     <UInput
                         id="invite-email"
+                        autofocus
                         v-model="form.email"
                         name="email"
                         type="email"
                         required
                         autocomplete="off"
-                        :aria-invalid="form.errors.email ? true : undefined"
-                        :aria-describedby="
-                            form.errors.email ? 'invite-email-error' : undefined
-                        "
+                        class="w-full"
                     />
-                    <InputError
-                        v-if="form.errors.email"
-                        id="invite-email-error"
-                        :message="form.errors.email"
-                    />
-                </div>
+                </Field>
+                <FormError :error="form.error" />
                 <div class="flex justify-end gap-2">
                     <UButton
                         color="neutral"

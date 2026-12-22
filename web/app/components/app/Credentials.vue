@@ -66,14 +66,12 @@ async function makeSecret() {
                                 @submit.prevent="makeSecret"
                             >
                                 <div class="grid gap-2">
-                                    <label
-                                        for="keep_previous_for"
-                                        class="text-[13px] font-medium text-ink/80"
-                                    >
+                                    <FieldLabel for="keep_previous_for">
                                         The current secret
-                                    </label>
+                                    </FieldLabel>
                                     <NativeSelect
                                         id="keep_previous_for"
+                                        autofocus
                                         v-model="form.keep_previous_for"
                                         name="keep_previous_for"
                                         required
@@ -116,6 +114,7 @@ async function makeSecret() {
                                         "
                                     />
                                 </div>
+                                <FormError :error="form.error" />
                                 <div class="flex justify-end gap-2">
                                     <UButton
                                         color="neutral"

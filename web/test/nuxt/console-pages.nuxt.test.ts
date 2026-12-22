@@ -1,6 +1,7 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import App from '~/app.vue';
 import type {
     ActivityPage,
@@ -17,6 +18,14 @@ import type {
 
 const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn() }));
 mockNuxtImport('navigateTo', () => navigateTo);
+
+// The app's page as it is, watched for the ref its secret waits in.
+const useShownSecretMock = mockNuxtImport<
+    typeof useShownSecret,
+    Mock<typeof useShownSecret>
+>('useShownSecret', (original) => vi.fn(original));
+/** The secret waiting to be shown once: a module's ref, not useState(). */
+const shownSecret = () => useShownSecretMock.mock.results.at(-1)?.value;
 
 type Sent = { method: string; url: string; body: unknown };
 
@@ -132,6 +141,10 @@ const sentTo = (method: string) =>
     sent.filter((request) => request.method === method).map(({ url }) => url);
 const text = () => document.body.textContent ?? '';
 const heading = () => document.querySelector('h1')?.textContent?.trim();
+/** How the bar along the top shows: '1' while the next page's data is on its way. */
+const bar = () =>
+    document.querySelector<HTMLElement>('.nuxt-loading-indicator')?.style
+        .opacity;
 
 beforeEach(() => {
     sent = [];
@@ -143,7 +156,10 @@ beforeEach(() => {
     );
     useState('session').value = null;
     useState('admin-context').value = null;
-    useState('shown-secret').value = null;
+    const secret = shownSecret();
+    if (secret) {
+        secret.value = null;
+    }
     vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string, init: RequestInit) => {
@@ -169,6 +185,7 @@ beforeEach(() => {
 afterEach(() => {
     mounted.forEach((app) => app.unmount());
     mounted = [];
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
 });
@@ -348,6 +365,15 @@ describe('an app’s secret, shown once', () => {
         ).not.toContain(SECRET);
     });
 
+    test('is kept out of Nuxt’s state, which a reload Nuxt makes after a deploy writes to sessionStorage', async () => {
+        await register();
+
+        expect(text()).toContain(SECRET);
+        expect(JSON.stringify(useNuxtApp().payload.state)).not.toContain(
+            SECRET,
+        );
+    });
+
     test('is gone once the tab is hidden (pagehide), for the back/forward cache', async () => {
         await register();
         expect(text()).toContain(SECRET);
@@ -357,7 +383,7 @@ describe('an app’s secret, shown once', () => {
 
         expect(text()).not.toContain(SECRET);
         expect(heading()).toBe('Payroll');
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
     });
 
     test('is gone once the page moves on, and not there on coming back', async () => {
@@ -382,7 +408,7 @@ describe('an app’s secret, shown once', () => {
         await useRouter().push('/admin/apps');
         await flushPromises();
 
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
         expect(text()).not.toContain(SECRET);
 
         await useRouter().push('/admin/apps/payroll');
@@ -404,7 +430,7 @@ describe('an app’s secret, shown once', () => {
         await useRouter().push('/admin/apps/payroll?tab=activity');
         await flushPromises();
 
-        expect(useState('shown-secret').value).toBeNull();
+        expect(shownSecret()?.value).toBeNull();
         expect(text()).not.toContain(SECRET);
     });
 });
@@ -424,6 +450,147 @@ describe('the console', () => {
         expect(document.querySelector('header')?.textContent).toContain(
             'Owner · until',
         );
+    });
+
+    test.each([
+        ['/admin', '/api/admin'],
+        ['/admin/activate', '/api/admin/activate'],
+    ])(
+        'draws the roles on %s from the frame, the one answer that holds them',
+        async (route, data) => {
+            answering({ [`GET ${data}`]: [200, []] });
+
+            await open(route);
+
+            expect(
+                document.querySelector('ul[aria-label="Your admin roles"]')
+                    ?.textContent,
+            ).toContain('Owner');
+        },
+    );
+
+    test('shows another page is on its way while its data takes more than a moment, until it comes', async () => {
+        answering({ 'GET /api/admin/apps': [200, apps(null)] });
+        await open('/admin/apps');
+        const overview = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url === '/api/admin' ? overview.promise : answer(url, init),
+        );
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        // Async, so promises settle between timers as in a browser.
+        void useRouter().push('/admin');
+        await vi.advanceTimersByTimeAsync(249);
+        expect(bar()).toBe('0');
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(heading()).toBe('Apps');
+        expect(bar()).toBe('1');
+
+        overview.resolve(
+            new Response('[]', {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        // The page's own code may still be loading; the bar goes 500 ms
+        // after the page comes.
+        await vi.waitFor(() => expect(heading()).toBe('Overview'));
+        await vi.advanceTimersByTimeAsync(500);
+        expect(bar()).toBe('0');
+    });
+
+    test.each([
+        {
+            move: 'a filter',
+            from: '/admin/apps',
+            to: '/admin/apps?kind=public',
+            page: apps(null),
+            data: apps('public'),
+            shown: 'No apps of this kind.',
+        },
+        {
+            move: 'an app’s tab',
+            from: '/admin/apps/payroll',
+            to: '/admin/apps/payroll?tab=access',
+            page: payroll,
+            data: { ...payroll, tab: 'access' },
+            shown: 'Who may use it',
+        },
+    ])(
+        'shows $move is on its way while its data takes more than a moment, until it comes',
+        async ({ from, to, page, data, shown }) => {
+            answering({ [`GET /api${from}`]: [200, page] });
+            await open(from);
+            const held = Promise.withResolvers<Response>();
+            const answer = globalThis.fetch;
+            vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+                url === `/api${to}` ? held.promise : answer(url, init),
+            );
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+            // Async, so promises settle between timers as in a browser. The
+            // address changes a frame after the push (Nuxt lets the browser
+            // paint first), and the bar waits its 250 ms from then.
+            void useRouter().push(to);
+            await vi.advanceTimersByTimeAsync(249);
+            expect(bar()).toBe('0');
+
+            await vi.advanceTimersByTimeAsync(51);
+            expect(bar()).toBe('1');
+
+            await vi.advanceTimersByTimeAsync(1700);
+            expect(text()).not.toContain(shown);
+            expect(bar()).toBe('1');
+
+            held.resolve(
+                new Response(JSON.stringify(data), {
+                    headers: { 'Content-Type': 'application/json' },
+                }),
+            );
+            await flushPromises();
+            expect(text()).toContain(shown);
+            await vi.advanceTimersByTimeAsync(500);
+            expect(bar()).toBe('0');
+        },
+    );
+
+    test('keeps the bar up until the tab opened last has its data, whatever answers first', async () => {
+        answering({ 'GET /api/admin/apps/payroll': [200, payroll] });
+        await open('/admin/apps/payroll');
+        const access = Promise.withResolvers<Response>();
+        const signIn = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+            if (url === '/api/admin/apps/payroll?tab=access') {
+                return access.promise;
+            }
+
+            return url === '/api/admin/apps/payroll?tab=sign-in'
+                ? signIn.promise
+                : answer(url, init);
+        });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        void useRouter().push('/admin/apps/payroll?tab=access');
+        await vi.advanceTimersByTimeAsync(100);
+        void useRouter().push('/admin/apps/payroll?tab=sign-in');
+        await vi.advanceTimersByTimeAsync(400);
+        access.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'access' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(bar()).toBe('1');
+
+        signIn.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'sign-in' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await vi.advanceTimersByTimeAsync(500);
+        expect(bar()).toBe('0');
     });
 
     test('opens each page of the nav in place', async () => {
@@ -472,6 +639,66 @@ describe('the console', () => {
         expect(document.activeElement).toBe(chip);
     });
 
+    test('shows the tab the address names when the tab opened before it answers last', async () => {
+        answering({
+            'GET /api/admin/apps/payroll': [200, payroll],
+            'GET /api/admin/apps/payroll?tab=sign-in': [
+                200,
+                { ...payroll, tab: 'sign-in' },
+            ],
+        });
+        await open('/admin/apps/payroll');
+        const access = Promise.withResolvers<Response>();
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url === '/api/admin/apps/payroll?tab=access'
+                ? access.promise
+                : answer(url, init),
+        );
+
+        await useRouter().push('/admin/apps/payroll?tab=access');
+        await useRouter().push('/admin/apps/payroll?tab=sign-in');
+        await flushPromises();
+        access.resolve(
+            new Response(JSON.stringify({ ...payroll, tab: 'access' }), {
+                headers: { 'Content-Type': 'application/json' },
+            }),
+        );
+        await flushPromises();
+
+        expect(useRouter().currentRoute.value.fullPath).toBe(
+            '/admin/apps/payroll?tab=sign-in',
+        );
+        expect(
+            [
+                ...document.querySelectorAll(
+                    'nav[aria-label="Payroll sections"] [aria-current="page"]',
+                ),
+            ].map((tab) => tab.textContent?.trim()),
+        ).toEqual(['Sign-in']);
+        expect(text()).not.toContain('Who may use it');
+    });
+
+    test.each([
+        ['/admin/apps/new', 403, 'You can’t open this page'],
+        ['/admin/apps/gone', 404, 'Not found'],
+        ['/admin', 500, 'Something went wrong'],
+    ])(
+        'titles %s, refused with a %i, by what it says in its place',
+        async (route, status, title) => {
+            answering({
+                [`GET /api${route}`]: [status, { message: 'Refused' }],
+            });
+
+            await open(route);
+
+            expect(heading()).toBe(title);
+            await vi.waitFor(() =>
+                expect(document.title).toBe(`${title} - Lanyard`),
+            );
+        },
+    );
+
     test('says so where a page is refused, and sends someone with no role active to activate one', async () => {
         answering({
             'GET /api/admin/apps/new': [403, { message: 'Forbidden' }],
@@ -480,6 +707,7 @@ describe('the console', () => {
                 {
                     message: 'Activate an admin role first.',
                     reason: 'activate',
+                    redirect: '/admin/activate',
                 },
             ],
         });
@@ -812,7 +1040,9 @@ const dana = (given: Partial<PersonPage> = {}): PersonPage => ({
             at: '2026-12-19T09:00:00+00:00',
         },
     ],
+    failures: [],
     canEndSessions: true,
+    canUnlock: true,
     canOffboard: true,
     ...given,
 });
@@ -851,6 +1081,98 @@ describe('people', () => {
         expect(text()).toContain('Dana Reyes is signed out of that browser.');
     });
 
+    test('someone who can’t sign in may be offboarded again, which finishes what a failure left', async () => {
+        answering({
+            'GET /api/admin/people/4': [
+                200,
+                dana({
+                    person: {
+                        ...dana().person,
+                        disabledAt: '2026-12-19T11:00:00+00:00',
+                    },
+                }),
+            ],
+            'POST /api/admin/people/4/offboard': [
+                200,
+                { message: 'Dana Reyes is offboarded and can’t sign in.' },
+            ],
+        });
+        await open('/admin/people/4');
+
+        expect(button('Let them sign in again…')).toBeDefined();
+        expect(button('Offboard…')).toBeDefined();
+        button('Offboard…')?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        fill('offboard-reason', 'Left the company');
+        document
+            .querySelector('[role="dialog"] form')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(text()).toContain(
+                'Dana Reyes is offboarded and can’t sign in.',
+            ),
+        );
+
+        expect(sentTo('POST')).toEqual(['/api/admin/people/4/offboard']);
+    });
+
+    test('their failed sign-ins in a row show, and unlocking them sends it and reads the page again', async () => {
+        answering({
+            'GET /api/admin/people/4': [
+                [
+                    200,
+                    dana({
+                        failures: [
+                            {
+                                factor: 'password',
+                                inARow: 5,
+                                lastAt: '2026-12-19T11:58:00+00:00',
+                                refused: false,
+                            },
+                        ],
+                    }),
+                ],
+                [200, dana()],
+            ],
+            'POST /api/admin/people/4/unlock': [
+                200,
+                { message: 'Dana Reyes can sign in again.' },
+            ],
+        });
+        await open('/admin/people/4');
+        const unlocking = document.querySelector(
+            '[aria-label="Unlock Dana Reyes"]',
+        );
+
+        expect(unlocking?.textContent).toContain('Password');
+        expect(unlocking?.textContent).toContain('5 in a row');
+
+        button('Unlock…', unlocking!)?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        button('Unlock Dana Reyes')?.click();
+        await vi.waitFor(() =>
+            expect(text()).toContain('No failed sign-ins in a row.'),
+        );
+
+        expect(sentTo('POST')).toEqual(['/api/admin/people/4/unlock']);
+        expect(text()).toContain('Dana Reyes can sign in again.');
+    });
+
+    test('unlocking isn’t offered to whom it’s refused', async () => {
+        answering({
+            'GET /api/admin/people/4': [200, dana({ canUnlock: false })],
+        });
+        await open('/admin/people/4');
+
+        expect(
+            document.querySelector('[aria-label="Unlock Dana Reyes"]'),
+        ).toBeNull();
+    });
+
     test('a refused reason for offboarding is said beside its field', async () => {
         answering({
             'GET /api/admin/people/4': [200, dana()],
@@ -883,16 +1205,16 @@ describe('people', () => {
             ),
         );
 
+        // Field's ids: its hint's and its error's.
         const described = field('offboard-reason')
             ?.getAttribute('aria-describedby')
-            ?.split(' ');
-        expect(described).toEqual([
-            'offboard-reason-hint',
-            'offboard-reason-error',
-        ]);
-        expect(
-            document.getElementById('offboard-reason-error')?.textContent,
-        ).toContain('must not be greater than 500 characters');
+            ?.split(' ')
+            .map((id) => document.getElementById(id)?.textContent?.trim());
+        expect(described).toHaveLength(2);
+        expect(described).toContain('Kept in the audit log.');
+        expect(described).toContainEqual(
+            expect.stringContaining('must not be greater than 500 characters'),
+        );
     });
 });
 
@@ -968,4 +1290,274 @@ describe('groups', () => {
             sentTo('GET').filter((url) => url === '/api/admin/groups/7'),
         ).toHaveLength(2);
     });
+});
+
+describe('a console form', () => {
+    /** Saves who may use Payroll from its Access tab, answered so. */
+    async function saveAccess(status: number, body: unknown) {
+        answering({
+            'GET /api/admin/apps/payroll?tab=access': [
+                200,
+                { ...payroll, tab: 'access' },
+            ],
+            'PATCH /api/admin/apps/payroll/access': [status, body],
+        });
+        await open('/admin/apps/payroll?tab=access');
+        const form = [...document.querySelectorAll('form')].find((element) =>
+            element.textContent?.includes('Who may use Payroll'),
+        )!;
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flushPromises();
+
+        return form;
+    }
+
+    test('refused for want of an active role goes to activate one, as a button’s refusal does', async () => {
+        await saveAccess(403, {
+            message: 'Activate an admin role first.',
+            reason: 'activate',
+            redirect: '/admin/activate',
+        });
+
+        expect(sentTo('PATCH')).toEqual(['/api/admin/apps/payroll/access']);
+        expect(navigateTo).toHaveBeenCalledWith('/admin/activate');
+    });
+
+    test.each([
+        [404, { message: '' }, 'Something went wrong.'],
+        [429, { message: 'Too Many Attempts.' }, 'Too Many Attempts.'],
+        [500, { message: 'Server Error' }, 'Server Error'],
+    ])(
+        'refused with a %i that names no field says why, where it was sent, and stays',
+        async (status, body, said) => {
+            const form = await saveAccess(status, body);
+
+            expect(
+                form.querySelector('[role="alert"]')?.textContent?.trim(),
+            ).toBe(said);
+            expect(navigateTo).not.toHaveBeenCalled();
+        },
+    );
+});
+
+/**
+ * The console's dialogs and the group's name, each opened as an admin
+ * does: where it is, what opens it and what it sends.
+ */
+const consoleFields: {
+    name: string;
+    route: string;
+    page: typeof answers;
+    opener: string | null;
+    sends: string;
+    id: string;
+    input: string;
+    label: string;
+    description: string | null;
+}[] = [
+    {
+        name: 'New group’s Display name',
+        route: '/admin/groups',
+        page: {
+            'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+        },
+        opener: 'New group',
+        sends: 'POST /api/admin/groups',
+        id: 'new-display-name',
+        input: 'display_name',
+        label: 'Display name',
+        description: null,
+    },
+    {
+        name: 'New group’s Name',
+        route: '/admin/groups',
+        page: {
+            'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+        },
+        opener: 'New group',
+        sends: 'POST /api/admin/groups',
+        id: 'new-name',
+        input: 'name',
+        label: 'Name',
+        description:
+            'What apps are sent in the groups claim: lowercase letters, digits, - and _. It never changes.',
+    },
+    {
+        name: 'a group’s Display name',
+        route: '/admin/groups/7',
+        page: { 'GET /api/admin/groups/7': [200, staff] },
+        opener: null,
+        sends: 'PATCH /api/admin/groups/7',
+        id: 'display_name',
+        input: 'display_name',
+        label: 'Display name',
+        description: 'Apps are still sent staff in the groups claim.',
+    },
+    {
+        name: 'Invite’s Work email',
+        route: '/admin/people',
+        page: { 'GET /api/admin/people': [200, people()] },
+        opener: 'Invite person',
+        sends: 'POST /api/admin/people/invite',
+        id: 'invite-email',
+        input: 'email',
+        label: 'Work email',
+        description: null,
+    },
+    {
+        name: 'Offboard’s Reason',
+        route: '/admin/people/4',
+        page: { 'GET /api/admin/people/4': [200, dana()] },
+        opener: 'Offboard…',
+        sends: 'POST /api/admin/people/4/offboard',
+        id: 'offboard-reason',
+        input: 'reason',
+        label: 'Reason',
+        description: 'Kept in the audit log.',
+    },
+    {
+        name: 'Extend’s Until',
+        route: '/admin/requests',
+        page: { 'GET /api/admin/requests': [200, requests([])] },
+        opener: 'Extend',
+        sends: 'PATCH /api/admin/apps/wiki/people/4/until',
+        id: 'extend-until',
+        input: 'until',
+        label: 'Until',
+        description: null,
+    },
+];
+
+describe('a console field', () => {
+    test.each(consoleFields)(
+        'lays out $name as Field does every field: its label, its hint, the field, then its error',
+        async ({
+            route,
+            page,
+            opener,
+            sends,
+            id,
+            input,
+            label,
+            description,
+        }) => {
+            const error = `The ${input} field is not right.`;
+            answering({
+                ...page,
+                [sends]: [
+                    422,
+                    { message: error, errors: { [input]: [error] } },
+                ],
+            });
+            await open(route);
+            if (opener) {
+                button(opener)?.click();
+            }
+            await vi.waitFor(() => expect(field(id)).not.toBeNull());
+
+            field(id)
+                ?.closest('form')
+                ?.dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() =>
+                expect(field(id)?.getAttribute('aria-invalid')).toBe('true'),
+            );
+
+            const described = field(id)!
+                .getAttribute('aria-describedby')!
+                .split(' ')
+                .map((describer) => document.getElementById(describer)!);
+            const says = description === null ? [error] : [description, error];
+            expect(
+                described.map((element) => element.textContent?.trim()),
+            ).toEqual(expect.arrayContaining(says));
+            expect(described).toHaveLength(says.length);
+            const saying = (words: string | null) =>
+                described.filter(
+                    (element) => element.textContent?.trim() === words,
+                );
+            const hint = saying(description);
+            const shown = saying(error)[0]!;
+            const laidOut = [
+                document.querySelector(`label[for="${id}"]`)!,
+                ...hint,
+                field(id)!,
+                shown,
+            ];
+            expect(laidOut[0].textContent?.trim()).toBe(label);
+            laidOut
+                .slice(1)
+                .forEach((element, index) =>
+                    expect(
+                        laidOut[index]!.compareDocumentPosition(element) &
+                            Node.DOCUMENT_POSITION_FOLLOWING,
+                    ).toBeTruthy(),
+                );
+            expect(shown.closest('[data-slot="error"]')).not.toBeNull();
+        },
+    );
+});
+
+describe('a console dialog with a form', () => {
+    test.each<{
+        dialog: string;
+        route: string;
+        page: typeof answers;
+        opener: string;
+        first: string;
+    }>([
+        {
+            dialog: 'Invite someone',
+            route: '/admin/people',
+            page: { 'GET /api/admin/people': [200, people()] },
+            opener: 'Invite person',
+            first: 'invite-email',
+        },
+        {
+            dialog: 'New group',
+            route: '/admin/groups',
+            page: {
+                'GET /api/admin/groups': [200, { groups: [], canManage: true }],
+            },
+            opener: 'New group',
+            first: 'new-display-name',
+        },
+        {
+            dialog: 'Offboard',
+            route: '/admin/people/4',
+            page: { 'GET /api/admin/people/4': [200, dana()] },
+            opener: 'Offboard…',
+            first: 'offboard-reason',
+        },
+        {
+            dialog: 'Extend',
+            route: '/admin/requests',
+            page: { 'GET /api/admin/requests': [200, requests([])] },
+            opener: 'Extend',
+            first: 'extend-until',
+        },
+        {
+            dialog: 'Make a new secret',
+            route: '/admin/apps/payroll',
+            page: { 'GET /api/admin/apps/payroll': [200, payroll] },
+            opener: 'Make a new secret…',
+            first: 'keep_previous_for',
+        },
+    ])(
+        'opens $dialog with focus in its first field, not on Close',
+        async ({ route, page, opener, first }) => {
+            answering(page);
+            await open(route);
+
+            button(opener)?.click();
+            await vi.waitFor(() =>
+                expect(
+                    document.querySelector('[role="dialog"]'),
+                ).not.toBeNull(),
+            );
+
+            await vi.waitFor(() =>
+                expect(document.activeElement?.id).toBe(first),
+            );
+        },
+    );
 });

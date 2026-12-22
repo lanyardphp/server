@@ -130,11 +130,13 @@ export default defineAppConfig({
             variants: { size: { md: { container: 'h-4' } } },
         },
         // A label over its field, 6 px apart, and the error 6 px below it. A
-        // link beside the label (the hint, such as "Forgot your password?")
-        // takes the page's line height.
+        // standing hint (the description) sits 6 px under the label at its
+        // size, as a checkbox's does. A link beside the label (the hint, such
+        // as "Forgot your password?") takes the page's line height.
         formField: {
             slots: {
                 label: 'text-[13px] leading-none text-ink/80',
+                description: 'mt-1.5 text-[13px]',
                 hint: 'flex leading-normal',
                 error: 'mt-1.5',
             },
@@ -202,15 +204,17 @@ export default defineAppConfig({
             },
         },
         // A dialog: paper at the card's radius over a dimmed page, its title,
-        // body and actions spaced as one column, the actions in a row from
-        // sm up.
+        // body and actions spaced as one column, the actions stacked full
+        // width on a phone and in a row from sm up. The body scrolls, and so
+        // clips what it holds: 4 px of padding, taken back by a negative
+        // margin, leave room for a field's focus outline.
         modal: {
             slots: {
                 overlay: 'bg-ink/30 backdrop-blur-[2px] dark:bg-black/70',
                 content: 'gap-4 divide-y-0 bg-paper p-6 text-ink',
                 header: 'min-h-0 flex-col items-start gap-1.5 p-0 sm:px-0',
-                body: 'p-0 sm:p-0',
-                footer: 'flex-col-reverse gap-2 p-0 sm:flex-row sm:justify-end sm:px-0',
+                body: '-m-1 p-1 sm:p-1',
+                footer: 'flex-col-reverse items-stretch gap-2 p-0 sm:flex-row sm:items-center sm:justify-end sm:px-0',
                 title: 'text-base leading-6 font-medium text-ink',
                 description: 'mt-0 text-sm text-muted-ink',
                 close: 'absolute top-4 end-4 size-7',

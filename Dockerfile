@@ -1,3 +1,4 @@
+# syntax=mirror.gcr.io/docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # The server's image: FrankenPHP serving Laravel (api/) on the paths
 # docker/caddy/laravel-paths lists and the Nuxt app's build (web/) on every
 # other, as docker/Caddyfile says. Lanyard's packages come from a checkout of
@@ -7,7 +8,9 @@
 #
 # .dockerignore lets in only what the image needs. Every image is pinned by
 # its digest as well as its tag, and pulled through Google's mirror of
-# Docker Hub, which limits anonymous pulls per IP.
+# Docker Hub, which limits anonymous pulls per IP: the Dockerfile frontend
+# on the first line too, since COPY --exclude needs 1.19 or later and the
+# builder's own may be older (Docker 28's, on GitHub's runners, is).
 
 # PHP 8.5 with the extensions the app needs beyond the image's own:
 # PostgreSQL, Valkey (or Redis) and signals for the queue worker. PHP's
@@ -25,6 +28,15 @@ RUN setcap cap_net_bind_service=+ep /usr/local/bin/frankenphp \
     && rm -r /app/public
 USER www-data
 CMD ["frankenphp", "run", "--config", "/app/docker/Caddyfile", "--adapter", "caddyfile"]
+
+# compose.dev.yaml's: the base stage as the user who owns the checkout it
+# mounts (UID and GID, 1000 when not given). On Linux a bind mount keeps the
+# host's owners, so www-data couldn't write api/storage there.
+FROM base AS development
+ARG UID=1000 GID=1000
+USER root
+RUN chown -R "$UID:$GID" /data/caddy /config/caddy
+USER $UID:$GID
 
 # api/ with its production dependencies. api/composer.json's path repository
 # finds Lanyard's packages at ../../lanyard-dev/packages and copies them into

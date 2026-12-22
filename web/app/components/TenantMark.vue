@@ -10,7 +10,7 @@ const { name } = defineProps<{ name: string }>();
     <div class="flex items-center gap-2.5">
         <span
             aria-hidden="true"
-            class="grid size-8 place-items-center rounded-[9px] bg-ink text-[15px] font-semibold text-paper"
+            class="grid size-8 shrink-0 place-items-center rounded-[9px] bg-ink text-[15px] font-semibold text-paper"
         >
             {{ name.charAt(0).toUpperCase() }}
         </span>

@@ -99,6 +99,21 @@ class OffboardingTest extends OidcTestCase
             ->assertRedirect(route('keyring.login.challenge', absolute: false));
     }
 
+    public function test_offboarding_someone_who_already_cant_sign_in_finishes_what_a_failure_left(): void
+    {
+        // A failure part way: they can't sign in, but kept their group and wrote no offboarding row.
+        $this->dana->forceFill(['disabled_at' => now()->subHour()])->save();
+
+        $this->console()->getJson(route('admin.people.show', $this->dana->id))->assertJsonPath('canOffboard', true);
+        $this->console()->postJson(route('admin.people.offboard', $this->dana->id), ['reason' => 'Left the company'])
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes is offboarded and can’t sign in.');
+
+        $this->assertEquals(now()->subHour(), $this->dana->refresh()->disabled_at);
+        $this->assertFalse(GroupMember::query()->where('user_id', (string) $this->dana->id)->exists());
+        $this->assertDatabaseHas(self::TABLE, ['action' => 'person_offboarded', 'user_id' => (string) $this->dana->id, 'actor_id' => (string) $this->owner->id]);
+    }
+
     public function test_offboarding_wants_a_reason(): void
     {
         foreach (['', str_repeat('a', 501)] as $reason) {

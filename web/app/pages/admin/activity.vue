@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue';
 import type { WireLine } from '~/components/WireStrip.vue';
 import type {
     ActivityKind,
@@ -19,6 +20,28 @@ useHead({ title: 'Activity' });
  * the answer.
  */
 const { data: page, refused } = await useConsolePage<ActivityPage>();
+
+const router = useRouter();
+const strip = useTemplateRef<ComponentPublicInstance>('strip');
+let shownBefore = router.currentRoute.value.query.before;
+
+// "Older →" swaps the rows in place, where the scroll would stay at the
+// foot of the strip: the older rows are read from their start, as a page
+// of their own.
+watch(
+    page,
+    () => {
+        const { before } = router.currentRoute.value.query;
+
+        if (before !== undefined && before !== shownBefore) {
+            scrollTo({ top: 0 });
+            strip.value?.$el.focus({ preventScroll: true });
+        }
+
+        shownBefore = before;
+    },
+    { flush: 'post' },
+);
 
 const KINDS: { kind: ActivityKind; label: string; none: string }[] = [
     { kind: 'all', label: 'All', none: 'Nothing recorded yet.' },
@@ -201,6 +224,8 @@ function senderItem(sender: SignalSender) {
                 </p>
                 <WireStrip
                     v-else
+                    ref="strip"
+                    tabindex="-1"
                     label="Activity, newest first"
                     caption="As it happened · newest first"
                     :time="day(page.lines[0]!.at)"
