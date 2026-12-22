@@ -45,17 +45,19 @@ export function appPath(id: string, tab?: string): string {
     return tab === undefined ? path : `${path}?tab=${tab}`;
 }
 
-function shownSecret() {
-    return useState<ShownSecret | null>('shown-secret', () => null);
-}
+/**
+ * Not useState(): Nuxt writes its state to sessionStorage when it reloads
+ * the app itself, as it does on the next move after a deploy.
+ */
+const secret = shallowRef<ShownSecret | null>(null);
 
 /**
  * Keeps an app's new secret for its page to show once (useShownSecret()):
  * in this tab's memory alone, never in the URL, history, storage or the
  * session.
  */
-export function showSecretOnce(secret: ShownSecret): void {
-    shownSecret().value = secret;
+export function showSecretOnce(shown: ShownSecret): void {
+    secret.value = shown;
 }
 
 /**
@@ -65,7 +67,6 @@ export function showSecretOnce(secret: ShownSecret): void {
  * go into the back/forward cache and come back with whatever it showed.
  */
 export function useShownSecret(): Ref<ShownSecret | null> {
-    const secret = shownSecret();
     const forget = () => {
         secret.value = null;
     };

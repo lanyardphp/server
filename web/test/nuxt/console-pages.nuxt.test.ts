@@ -224,6 +224,15 @@ describe('an app’s secret, shown once', () => {
         ).not.toContain(SECRET);
     });
 
+    test('is kept out of Nuxt’s state, which a reload Nuxt makes after a deploy writes to sessionStorage', async () => {
+        await register();
+
+        expect(text()).toContain(SECRET);
+        expect(JSON.stringify(useNuxtApp().payload.state)).not.toContain(
+            SECRET,
+        );
+    });
+
     test('is gone once the tab is hidden (pagehide), for the back/forward cache', async () => {
         await register();
         expect(text()).toContain(SECRET);
