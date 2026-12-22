@@ -1,25 +1,30 @@
-# Lanyard's server for development, from this checkout: the image's base
-# stage serving api/ as it is here, with every other path from nuxt dev (hot
-# reload included) behind the same Caddy, PostgreSQL, Valkey and a queue
-# worker.
+# Lanyard's server for development, from this checkout: the image's
+# development stage serving api/ as it is here, with every other path from
+# nuxt dev (hot reload included) behind the same Caddy, PostgreSQL, Valkey and
+# a queue worker.
 #
 #   docker compose -f compose.dev.yaml up -d
 #   open https://localhost:8443
 #
 # It needs what README's Development section sets up: `composer install` in
 # api/, whose packages link to ../lanyard-dev (mounted where the links point),
-# and api/.env with APP_KEY and LANYARD_SECRETS. The values below beat
-# api/.env. A new database gets the demo accounts. Mail goes to the log, with
-# everything else: `docker compose -f compose.dev.yaml logs`. Only the site
-# and, on ports Docker picks, the database and the cache are published, on
-# this machine alone.
+# and api/.env with APP_KEY and LANYARD_SECRETS. PHP runs as the exported
+# UID and GID, 1000 if not: on Linux they must be the checkout's owner's, or
+# it can't write api/storage. The values below beat api/.env. A new database
+# gets the demo accounts. Mail goes to the log, with everything else:
+# `docker compose -f compose.dev.yaml logs`. Only the site and, on ports
+# Docker picks, the database and the cache are published, on this machine
+# alone.
 name: lanyard-development
 
 x-api: &api
     image: lanyard-server-development
     build:
         context: .
-        target: base
+        target: development
+        args:
+            UID: ${UID:-1000}
+            GID: ${GID:-1000}
     volumes:
         - ./api:/app/api
         - ./docker:/app/docker:ro
