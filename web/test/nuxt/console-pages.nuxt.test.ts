@@ -429,6 +429,26 @@ describe('the console', () => {
         expect(document.activeElement).toBe(chip);
     });
 
+    test.each([
+        ['/admin/apps/new', 403, 'You can’t open this page'],
+        ['/admin/apps/gone', 404, 'Not found'],
+        ['/admin', 500, 'Something went wrong'],
+    ])(
+        'titles %s, refused with a %i, by what it says in its place',
+        async (route, status, title) => {
+            answering({
+                [`GET /api${route}`]: [status, { message: 'Refused' }],
+            });
+
+            await open(route);
+
+            expect(heading()).toBe(title);
+            await vi.waitFor(() =>
+                expect(document.title).toBe(`${title} - Lanyard`),
+            );
+        },
+    );
+
     test('says so where a page is refused, and sends someone with no role active to activate one', async () => {
         answering({
             'GET /api/admin/apps/new': [403, { message: 'Forbidden' }],
