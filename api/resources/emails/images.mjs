@@ -7,8 +7,7 @@
  * after changing the list below, and commit the images.
  */
 import { mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { icons as lucide } from '@iconify-json/lucide';
 import { chromium } from 'playwright';
 
 const out = 'public/images/emails';
@@ -42,27 +41,77 @@ const icons = {
     'user-round-check': ['info'],
 };
 
-// Lucide's icons as [tag, attributes] pairs, read from lucide-react, which
-// doesn't export them by name.
-async function svg(name, colour, size) {
-    const { __iconNode } = await import(
-        pathToFileURL(
-            resolve(`node_modules/lucide-react/dist/esm/icons/${name}.js`),
-        ).href
+// One of Lucide's icons, from Iconify's copy of the set (package.json pins
+// the one holding Lucide 0.475.0's, which the badges were drawn from).
+// Iconify joins an icon's lines into one path, whose edges a browser smooths
+// a shade differently from separate ones, so each line is drawn as a path of
+// its own again, as Lucide draws it.
+function svg(name, colour, size) {
+    const { body } =
+        lucide.icons[name] ?? lucide.icons[lucide.aliases[name].parent];
+    const lines = body.replace(
+        /<path([^>]*) d="([^"]+)"([^>]*)\/>/g,
+        (_, before, data, after) =>
+            subpaths(data)
+                .map((part) => `<path${before} d="${part}"${after}/>`)
+                .join(''),
     );
-    const children = __iconNode
-        .map(
-            ([tag, { key: _key, ...attributes }]) =>
-                `<${tag} ${Object.entries(attributes)
-                    .map(([k, v]) => `${k}="${v}"`)
-                    .join(' ')} />`,
-        )
-        .join('');
 
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: ${colour}">${children}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" style="color: ${colour}">${lines}</svg>`;
 }
 
-// The paths of app-logo-icon.tsx, kept in step with it by hand.
+// How many values each of a path's commands takes, repeated as often as
+// the data goes on without a new command.
+const values = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
+
+// A path's data as one per subpath, each starting with an absolute move:
+// a relative move starts from wherever the subpath before it ended.
+function subpaths(data) {
+    const tokens = data.match(/[a-z]|-?(?:\d+\.?\d*|\.\d+)/gi);
+    const parts = [];
+    let [x, y, startX, startY] = [0, 0, 0, 0];
+
+    for (let i = 0; i < tokens.length;) {
+        const command = tokens[i++];
+        const type = command.toLowerCase();
+        const relative = command === type;
+
+        if (type === 'z') {
+            parts.at(-1).push(command);
+            [x, y] = [startX, startY];
+            continue;
+        }
+
+        let first = true;
+        while (i < tokens.length && !/[a-z]/i.test(tokens[i])) {
+            const numbers = tokens.slice(i, (i += values[type])).map(Number);
+            const [endX, endY] = numbers.slice(-2);
+
+            if (type === 'h') {
+                x = relative ? x + numbers[0] : numbers[0];
+            } else if (type === 'v') {
+                y = relative ? y + numbers[0] : numbers[0];
+            } else {
+                x = relative ? x + endX : endX;
+                y = relative ? y + endY : endY;
+            }
+
+            if (type === 'm' && first) {
+                [startX, startY] = [x, y];
+                parts.push([`M${x} ${y}`]);
+            } else {
+                // A move's further pairs are lines.
+                const name = type === 'm' ? (relative ? 'l' : 'L') : command;
+                parts.at(-1).push(`${name}${numbers.join(' ')}`);
+            }
+            first = false;
+        }
+    }
+
+    return parts.map((part) => part.join(' '));
+}
+
+// The key the logo draws.
 const logoMark = `<svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 40 40" fill="#ffffff"><g transform="translate(20 20) rotate(45) scale(0.85) translate(-19.5 -21.5)"><path fill-rule="evenodd" clip-rule="evenodd" d="M9 11a9 9 0 1 1 0 18A9 9 0 0 1 9 11Zm0 5.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="M16 17.75h23v4.5H16z" /><path d="M28.5 22h3.5v5h-3.5zM34.5 22H39v6.5h-4.5z" /></g></svg>`;
 
 mkdirSync(out, { recursive: true });
@@ -78,8 +127,7 @@ async function draw(html, file) {
         .screenshot({ path: `${out}/${file}`, omitBackground: true });
 }
 
-// The logo: the app's own mark (resources/js/components/app-logo-icon.tsx),
-// a white key on the near-black square the sidebar shows it on, at 40px.
+// The logo: a white key on a near-black square, at 40px.
 // The soft light from the top and the faint inner edge keep the square
 // visible on a dark mail client's background.
 await draw(
@@ -96,7 +144,7 @@ for (const [name, toneNames] of Object.entries(icons)) {
         const tone = tones[toneName];
 
         await draw(
-            `<div style="display: flex; width: 60px; height: 60px; align-items: center; justify-content: center"><div style="display: flex; box-sizing: border-box; width: 44px; height: 44px; margin-top: -1px; align-items: center; justify-content: center; border-radius: 50%; background: linear-gradient(180deg, ${tone.from}, ${tone.to}); box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.28), 0 0 0 4px ${rgb(tone.rgb, 0.1)}, 0 0 0 5px ${rgb(tone.rgb, 0.2)}, 0 2px 4px 0 rgba(0, 0, 0, 0.16)">${await svg(name, '#ffffff', 20)}</div></div>`,
+            `<div style="display: flex; width: 60px; height: 60px; align-items: center; justify-content: center"><div style="display: flex; box-sizing: border-box; width: 44px; height: 44px; margin-top: -1px; align-items: center; justify-content: center; border-radius: 50%; background: linear-gradient(180deg, ${tone.from}, ${tone.to}); box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.28), 0 0 0 4px ${rgb(tone.rgb, 0.1)}, 0 0 0 5px ${rgb(tone.rgb, 0.2)}, 0 2px 4px 0 rgba(0, 0, 0, 0.16)">${svg(name, '#ffffff', 20)}</div></div>`,
             `${name}-${toneName}.png`,
         );
     }

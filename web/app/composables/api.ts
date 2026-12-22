@@ -11,7 +11,7 @@ import { moveTo } from '~/utils/move';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-/** How long a prefetched page's data waits to be used, as Inertia's prefetch. */
+/** How long a prefetched page's data waits to be used. */
 const PREFETCH_FOR = 30_000;
 
 /** How long the pointer rests on a link before its page's data is prefetched. */
@@ -481,9 +481,9 @@ export function prefetch(path: string): void {
 
 /**
  * A sign in lands on one of the app's pages, usually the dashboard: its
- * session and data are asked for before the address moves, as Inertia
- * did, so the page shows at once and nothing the signed-in session sends
- * is still on its way once the address says the page is there.
+ * session and data are asked for before the address moves, so the page
+ * shows at once and nothing the signed-in session sends is still on its
+ * way once the address says the page is there.
  */
 async function preloadLanding(to: Destination): Promise<void> {
     const landing = new URL(to.redirect ?? '/', location.origin);

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SendPageLoadsToTheApp;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -41,21 +40,6 @@ class SendPageLoadsToTheAppTest extends TestCase
             ->assertRedirect('/reset-password/the-token?'.self::QUERY);
         $this->call('HEAD', '/api/reset-password/the-token?'.self::QUERY)
             ->assertRedirect('/reset-password/the-token?'.self::QUERY);
-
-        $this->assertSame(0, $this->handled);
-    }
-
-    /**
-     * A React page's Inertia visit, such as after a console action answered
-     * 423, loads the app's page in full rather than getting a redirect
-     * Inertia can't show.
-     */
-    public function test_an_inertia_visit_loads_the_apps_page_in_full()
-    {
-        $this->withHeaders(['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
-            ->get('/api/reset-password/the-token?'.self::QUERY)
-            ->assertStatus(409)
-            ->assertHeader('X-Inertia-Location', url('/reset-password/the-token').'?'.self::QUERY);
 
         $this->assertSame(0, $this->handled);
     }

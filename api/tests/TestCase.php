@@ -3,9 +3,7 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
-use Inertia\Inertia;
 use Keyring\Testing\InteractsWithKeyring;
 
 abstract class TestCase extends BaseTestCase
@@ -104,9 +102,6 @@ abstract class TestCase extends BaseTestCase
 
         // Don't call the breached-password API from tests.
         config(['keyring.passwords.uncompromised' => false]);
-
-        // Pages render without a Vite build.
-        $this->withoutVite();
     }
 
     /**
@@ -135,17 +130,6 @@ abstract class TestCase extends BaseTestCase
             ->assertHeader('Content-Type', 'application/json')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertJsonStructure(self::APP_PAGES[$route]);
-    }
-
-    /**
-     * A page only the Inertia shell renders, for the shell's own tests:
-     * the pages anyone could open are the Nuxt app's now.
-     */
-    protected function shellPage(): string
-    {
-        Route::middleware('web')->get('/a-shell-page', fn () => Inertia::render('admin/people'));
-
-        return '/a-shell-page';
     }
 
     /** /api/session's answer, with every key the Nuxt app reads. */

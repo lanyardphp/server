@@ -296,9 +296,8 @@ class DirectoryTest extends OidcTestCase
         $this->get($link)->assertRedirect(route('register'));
         $this->assertStringContainsString('/invitations/continue?', session('url.intended'));
 
-        // Back after signing in: an Inertia visit becomes a full page load, then on to the app.
+        // Back after signing in: on to the app.
         $this->signedIn();
-        $this->get($link, ['X-Inertia' => 'true'])->assertStatus(409);
         $this->get($link)->assertRedirect('http://a.test/invites/x');
     }
 

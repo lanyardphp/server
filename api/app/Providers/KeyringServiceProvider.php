@@ -206,9 +206,7 @@ class KeyringServiceProvider extends ServiceProvider
      */
     protected function page(string $name, array $props): JsonResponse
     {
-        $request = request();
-
-        abort_unless($request->expectsJson() && ! $request->hasHeader('X-Inertia'), 404);
+        abort_unless(request()->expectsJson(), 404);
 
         return new JsonResponse(['page' => $name, 'props' => $props]);
     }

@@ -13,7 +13,6 @@
         "ext-ctype": "*",
         "ext-filter": "*",
         "bacon/bacon-qr-code": "^3.0",
-        "inertiajs/inertia-laravel": "^3.0",
         "keyring/keyring": "^0.8.2",
         "lanyard/directory": "@dev",
         "lanyard/keyring": "@dev",
@@ -21,7 +20,6 @@
         "laravel/framework": "^13.46.0",
         "laravel/octane": "^2.23",
         "laravel/tinker": "^3.0",
-        "laravel/wayfinder": "^0.1.14",
         "monolog/monolog": "^3.13",
         "nesbot/carbon": "^3.15",
         "pragmarx/google2fa": "^9.0",
@@ -78,13 +76,7 @@
             "composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
-            "@php artisan migrate --force",
-            "npm install",
-            "npm run build"
-        ],
-        "dev": [
-            "Composer\\Config::disableProcessTimeout",
-            "@php artisan dev"
+            "@php artisan migrate --force"
         ],
         "lint": [
             "pint --parallel"
@@ -94,8 +86,6 @@
         ],
         "ci:check": [
             "Composer\\Config::disableProcessTimeout",
-            "npm run check",
-            "npm run types:check",
             "@test"
         ],
         "types:check": [

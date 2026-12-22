@@ -2,12 +2,9 @@
 
 namespace Tests\Feature\Oidc;
 
-use App\Http\Middleware\HandleAppearance;
-
 /**
  * The starter's session cookie is Secure and host-only (__Host-) outside
- * local development (OWASP ASVS 5.0 V3.3.1), and the one cookie its pages'
- * script reads unencrypted only ever goes on as one of its three values.
+ * local development (OWASP ASVS 5.0 V3.3.1).
  */
 class StarterCookiesTest extends OidcTestCase
 {
@@ -48,25 +45,6 @@ class StarterCookiesTest extends OidcTestCase
         $this->assertTrue($this->sessionConfig(['APP_ENV' => 'production', 'SESSION_SECURE_COOKIE' => ''])['secure'], 'Left empty, it is unset.');
         $this->assertSame('__Host-keyring-example-session', $this->sessionConfig(['APP_ENV' => 'production', 'SESSION_SECURE_COOKIE' => ''])['cookie']);
         $this->assertSame('my_session', $this->sessionConfig(['APP_ENV' => 'production', 'SESSION_COOKIE' => 'my_session'])['cookie'], 'A name of the host\'s own stays.');
-    }
-
-    public function test_the_appearance_cookie_goes_on_only_as_one_of_its_values()
-    {
-        $page = $this->shellPage();
-
-        foreach (['light', 'dark', 'system'] as $appearance) {
-            $this->withUnencryptedCookie('appearance', $appearance)->get($page)
-                ->assertOk()->assertSee("const appearance = '{$appearance}';", escape: false);
-        }
-
-        $this->assertSame(['light', 'dark', 'system'], HandleAppearance::APPEARANCES);
-
-        foreach (["dark';alert(1)//", '</script><script>alert(1)</script>', 'Dark'] as $forged) {
-            $html = $this->withUnencryptedCookie('appearance', $forged)->get($page)->assertOk()->getContent();
-
-            $this->assertStringContainsString("const appearance = 'system';", $html, $forged);
-            $this->assertStringNotContainsString('alert(1)', $html, $forged);
-        }
     }
 
     /**

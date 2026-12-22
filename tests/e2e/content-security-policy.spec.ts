@@ -15,9 +15,9 @@ import {
 const HASHED_STYLES = /style-src 'self'( 'sha256-[\w+/]+=*')+;/;
 
 /**
- * The suite runs with the shell's policy enforced (tests/e2e/serve.sh sets
- * CSP_ENFORCE), so every spec sees what a host that enforces it would: a
- * script or style the policy refuses breaks the page instead of being
+ * The app's documents carry its policy enforced, as every host serves it
+ * (web/.output/csp.caddy, which docker/caddy/spa imports), so a script or
+ * style the policy refuses breaks the page in every spec instead of being
  * reported.
  */
 test('the app enforces its content security policy', async ({ page }) => {

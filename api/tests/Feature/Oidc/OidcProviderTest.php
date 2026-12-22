@@ -235,15 +235,6 @@ class OidcProviderTest extends OidcTestCase
         $this->interactionPageFrom($this->signedIn()->get($this->authorizeUrl(['prompt' => 'consent'])), 'consent');
     }
 
-    public function test_an_inertia_visit_becomes_a_full_page_load()
-    {
-        $url = $this->authorizeUrl();
-
-        $this->signedIn()->get($url, ['X-Inertia' => 'true'])
-            ->assertStatus(409)
-            ->assertHeader('X-Inertia-Location');
-    }
-
     public function test_a_client_only_gets_the_scopes_it_was_registered_with()
     {
         $limited = $this->makeClient('Limited', 'http://limited.test', scopes: ['openid']);
