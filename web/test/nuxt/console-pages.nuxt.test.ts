@@ -506,6 +506,7 @@ describe('the console', () => {
                 {
                     message: 'Activate an admin role first.',
                     reason: 'activate',
+                    redirect: '/admin/activate',
                 },
             ],
         });
@@ -516,6 +517,38 @@ describe('the console', () => {
         mounted = [];
 
         await open('/admin/keys');
+        expect(navigateTo).toHaveBeenCalledWith('/admin/activate');
+    });
+});
+
+describe('a console form', () => {
+    /** Saves who may use Payroll from its Access tab, answered so. */
+    async function saveAccess(status: number, body: unknown) {
+        answering({
+            'GET /api/admin/apps/payroll?tab=access': [
+                200,
+                { ...payroll, tab: 'access' },
+            ],
+            'PATCH /api/admin/apps/payroll/access': [status, body],
+        });
+        await open('/admin/apps/payroll?tab=access');
+        const form = [...document.querySelectorAll('form')].find((element) =>
+            element.textContent?.includes('Who may use Payroll'),
+        )!;
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flushPromises();
+
+        return form;
+    }
+
+    test('refused for want of an active role goes to activate one, as a button’s refusal does', async () => {
+        await saveAccess(403, {
+            message: 'Activate an admin role first.',
+            reason: 'activate',
+            redirect: '/admin/activate',
+        });
+
+        expect(sentTo('PATCH')).toEqual(['/api/admin/apps/payroll/access']);
         expect(navigateTo).toHaveBeenCalledWith('/admin/activate');
     });
 });

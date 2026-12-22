@@ -64,10 +64,6 @@ function leavingFor(answer: Answer): Destination | null {
         return answer.to;
     }
 
-    if (answer.error?.status === 403 && answer.data?.reason === 'activate') {
-        return redirectTo('/admin/activate', answer);
-    }
-
     if (answer.error?.status === 403 && answer.message === UNVERIFIED) {
         return redirectTo('/email/verify', answer);
     }

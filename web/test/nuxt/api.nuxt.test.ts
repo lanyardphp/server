@@ -128,7 +128,11 @@ describe('call() goes where an answer sends the browser', () => {
     test('an admin with no role active goes to activate one', async () => {
         answering([
             403,
-            { message: 'Activate a role first.', reason: 'activate' },
+            {
+                message: 'Activate a role first.',
+                reason: 'activate',
+                redirect: '/admin/activate',
+            },
         ]);
 
         await call('GET', '/api/admin/apps');

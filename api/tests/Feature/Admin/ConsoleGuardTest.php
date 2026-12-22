@@ -89,8 +89,9 @@ class ConsoleGuardTest extends TestCase
     }
 
     /**
-     * The Nuxt app asks in JSON and is told why, to go to the activation
-     * page itself; a page Inertia renders loads it in full.
+     * The Nuxt app asks in JSON and is told why, and where to go: a form's
+     * refusal is followed only as one of Keyring's redirects. A page Inertia
+     * renders loads the activation page in full.
      */
     public function test_the_app_is_told_someone_eligible_with_no_role_active_must_activate_one(): void
     {
@@ -105,7 +106,8 @@ class ConsoleGuardTest extends TestCase
             $this->actingAs($person)->withAssurance(Assurance::AAL2)
                 ->json($route['method'], $route['uri'])
                 ->assertForbidden()
-                ->assertJsonPath('reason', 'activate');
+                ->assertJsonPath('reason', 'activate')
+                ->assertJsonPath('redirect', '/admin/activate');
         }
 
         $this->actingAs($person)->withAssurance(Assurance::AAL2)
