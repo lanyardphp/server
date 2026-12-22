@@ -6,12 +6,13 @@
 // holds (Nuxt's config and import map, new with every build) by their sha256,
 // so the server reloads its config after each new build.
 //
-// Styles keep 'unsafe-inline' for the <style> elements the component library
-// adds at runtime (Nuxt UI's colours, Reka UI's scrollbars), which no built
-// HTML holds and so have nothing to hash.
+// style-src does the same for styles, with no 'unsafe-inline': every <style>
+// the build's HTML holds, and the one Nuxt UI's colours plugin adds in the
+// browser, which no page holds, so it's made here (nuxt-ui-colors.ts).
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { nuxtUiColorsStyle } from './nuxt-ui-colors.ts';
 
 const preamble = [
     '# The headers of the SPA documents, written after each build by web/scripts/csp.ts:',
@@ -32,8 +33,22 @@ const emailedLinks = [
     '/devices/*/report',
 ];
 
-export function writeServerConfigs(publicDir: string): void {
-    const headers = documentHeaders(inlineScriptHashes(publicDir));
+/**
+ * runtimeStyles are the texts of the <style> elements the app adds while it
+ * runs, which no built page holds.
+ */
+export function writeServerConfigs(
+    publicDir: string,
+    runtimeStyles: string[] = [],
+): void {
+    const pages = builtPages(publicDir);
+    const headers = documentHeaders(
+        hashSources(pages.flatMap((page) => inlineTexts(page, 'script'))),
+        hashSources([
+            ...pages.flatMap((page) => inlineTexts(page, 'style')),
+            ...runtimeStyles,
+        ]),
+    );
 
     writeFileSync(join(dirname(publicDir), 'csp.caddy'), caddyConfig(headers));
     writeFileSync(
@@ -43,34 +58,46 @@ export function writeServerConfigs(publicDir: string): void {
     writeFileSync(join(dirname(publicDir), 'csp.json'), valetConfig(headers));
 }
 
-/** Every inline script's hash source, sorted, each once, from every .html file under the folder. */
-function inlineScriptHashes(publicDir: string): string[] {
-    const hashes = readdirSync(publicDir, { recursive: true, encoding: 'utf8' })
+/** The HTML of every .html file under the folder. */
+function builtPages(publicDir: string): string[] {
+    return readdirSync(publicDir, { recursive: true, encoding: 'utf8' })
         .filter((path) => path.endsWith('.html'))
-        .flatMap((path) =>
-            inlineScripts(readFileSync(join(publicDir, path), 'utf8')),
-        )
-        .map(hashSource);
+        .map((path) => readFileSync(join(publicDir, path), 'utf8'));
+}
+
+/** Each text's hash source, sorted, each once. */
+function hashSources(texts: string[]): string[] {
+    const hashes = texts.map(
+        (text) =>
+            `'sha256-${createHash('sha256').update(text).digest('base64')}'`,
+    );
 
     return [...new Set(hashes)].sort();
 }
 
-function hashSource(script: string): string {
-    return `'sha256-${createHash('sha256').update(script).digest('base64')}'`;
-}
+/**
+ * The text of each <script> without a src, whatever its type, or of each
+ * <style>: the browser hashes it as written.
+ */
+function inlineTexts(html: string, tag: 'script' | 'style'): string[] {
+    const element = new RegExp(
+        `<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}\\s*>`,
+        'gi',
+    );
 
-/** The text of each <script> without a src, whatever its type: the browser hashes it as written. */
-function inlineScripts(html: string): string[] {
-    return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    return [...html.matchAll(element)]
         .filter(([, attributes]) => !/(^|\s)src\s*=/i.test(attributes ?? ''))
         .map(([, , text]) => text ?? '');
 }
 
-function documentHeaders(scriptHashes: string[]): Record<string, string> {
+function documentHeaders(
+    scriptHashes: string[],
+    styleHashes: string[],
+): Record<string, string> {
     const policy = {
         'default-src': "'self'",
         'script-src': ["'self'", ...scriptHashes].join(' '),
-        'style-src': "'self' 'unsafe-inline'",
+        'style-src': ["'self'", ...styleHashes].join(' '),
         'font-src': "'self'",
         'img-src': "'self' data:",
         'connect-src': "'self'",
@@ -160,5 +187,9 @@ function nginxPattern(path: string): string {
 }
 
 if (import.meta.main) {
-    writeServerConfigs(join(import.meta.dirname, '../.output/public'));
+    const web = join(import.meta.dirname, '..');
+
+    writeServerConfigs(join(web, '.output/public'), [
+        await nuxtUiColorsStyle(web),
+    ]);
 }

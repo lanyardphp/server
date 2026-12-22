@@ -46,6 +46,15 @@ export function invitationLink(email: string): string {
     return printed.match(/^http\S+/m)?.[0] ?? '';
 }
 
+/** Run an artisan command in the test app and read what it prints. */
+export function artisan(...args: string[]): string {
+    return execFileSync('php', ['artisan', ...args], {
+        cwd: appPath,
+        env: { ...process.env, ...env },
+        encoding: 'utf8',
+    });
+}
+
 /**
  * A new user in the test database, so tests don't share codes or lockouts.
  * They're made by the factory, so their address is verified: an account
