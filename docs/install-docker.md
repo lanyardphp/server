@@ -116,7 +116,7 @@ docker compose logs --tail=100 app worker scheduler
 - After changing `.env`, `docker compose up -d` makes the services again with the new values.
 - Never run `php artisan cache:clear` or `optimize:clear`: the cache holds Keyring's rate limits, its risk locks and the mark of the browsers people told it to forget, and emptying it restarts the limits, lifts the locks and makes forgotten browsers count as known again.
 - `compose.yaml` runs Valkey with no memory cap, and nothing is evicted: entries leave as they expire. On a host that caps its memory (`maxmemory`), sign-ins answer 500 once it's full, until entries expire.
-- To rotate `LANYARD_SECRETS`, put a new entry in front (`2:<new>,1:<old>`), run `docker compose up -d`, then `docker compose exec app php api/artisan lanyard:keys:rotate`, and remove the old entry once nothing made with it is still in use ([host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md#rotating-lanyard_secrets) says how long that is).
+- To rotate `LANYARD_SECRETS`, put a new entry in front (`2:<new>,1:<old>`), run `docker compose up -d`, then `docker compose exec app php api/artisan lanyard:keys:rotate --unless-too-soon` (within an hour of the last rotation it changes nothing and says when to run it again), and remove the old entry once nothing made with it is still in use ([host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md#rotating-lanyard_secrets) says how long that is).
 
 ## Behind a load balancer
 
