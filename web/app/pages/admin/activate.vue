@@ -33,10 +33,20 @@ const form = useForm(
     { navigate: go },
 );
 
-/** The page's own active role the frame's names, which has no ID. */
+/**
+ * The page's own role for the frame's row when that row is active. The
+ * frame has no IDs, and two roles can share a name, so it matches by the
+ * name and the end together.
+ */
 function active(tag: AdminRoleTag) {
+    if (tag.activeUntil === null) {
+        return undefined;
+    }
+
     return roles.value.find(
-        (role) => role.activeUntil !== null && role.label === roleName(tag),
+        (role) =>
+            role.activeUntil === tag.activeUntil &&
+            role.label === roleName(tag),
     );
 }
 

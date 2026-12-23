@@ -1838,4 +1838,64 @@ describe('activating an admin role', () => {
             '/api/admin/context',
         ]);
     });
+
+    test('of two roles with the same name, only the active one has “End now”, and it ends that one', async () => {
+        const staffApp = {
+            id: 7,
+            role: 'Access admin',
+            label: 'Access admin for Staff',
+            scope: 'Staff',
+            activeUntil: '2026-12-19T13:00:00+00:00',
+        };
+        answering({
+            'GET /api/admin/activate': [
+                [200, activation({ roles: [staffAdmin, staffApp] })],
+                [
+                    200,
+                    activation({
+                        roles: [staffAdmin, { ...staffApp, activeUntil: null }],
+                    }),
+                ],
+            ],
+            'GET /api/admin/context': [
+                [200, frame([staffAdmin, staffApp])],
+                [200, frame([staffAdmin, { ...staffApp, activeUntil: null }])],
+            ],
+            'DELETE /api/admin/activate/7': [
+                200,
+                { message: 'Access admin for Staff is no longer active.' },
+            ],
+        });
+        await open('/admin/activate');
+        const rows = [
+            ...document.querySelectorAll(
+                'ul[aria-label="Your admin roles"] li',
+            ),
+        ].map((row) => row.textContent?.replace(/\s+/g, ' ').trim());
+
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toContain('Not active');
+        expect(rows[0]).not.toContain('End now');
+        expect(rows[1]).toContain('Active until');
+        expect(rows[1]).toContain('End now');
+
+        button(
+            'End now',
+            document.querySelector('ul[aria-label="Your admin roles"]')!,
+        )?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        button(
+            'End Access admin for Staff',
+            document.querySelector('[role="dialog"]')!,
+        )?.click();
+        await vi.waitFor(() =>
+            expect(text()).toContain(
+                'Access admin for Staff is no longer active.',
+            ),
+        );
+
+        expect(sentTo('DELETE')).toEqual(['/api/admin/activate/7']);
+    });
 });
