@@ -1292,6 +1292,66 @@ describe('groups', () => {
     });
 });
 
+describe('apply now', () => {
+    test.each([
+        [
+            'a group’s',
+            '/admin/groups/7',
+            { 'GET /api/admin/groups/7': [200, staff] },
+            '/api/admin/groups/7/minimum',
+        ],
+        [
+            'an app’s',
+            '/admin/apps/payroll?tab=sign-in',
+            {
+                'GET /api/admin/apps/payroll?tab=sign-in': [
+                    200,
+                    { ...payroll, tab: 'sign-in' },
+                ],
+            },
+            '/api/admin/apps/payroll/settings',
+        ],
+    ] as [string, string, typeof answers, string][])(
+        'is offered on %s minimum only while it has one of its own, and never sent without one',
+        async (_, route, page, saves) => {
+            answering({
+                ...page,
+                [`PATCH ${saves}`]: [200, { message: 'Saved.' }],
+            });
+            await open(route);
+            const choose = async (level: string) => {
+                const select = field('min_acr') as unknown as HTMLSelectElement;
+                select.value = level;
+                select.dispatchEvent(new Event('change'));
+                await flushPromises();
+            };
+
+            expect(field('apply_now')).toBeNull();
+            await choose('aal2');
+            field('apply_now')!.click();
+            await flushPromises();
+            expect(field('apply_now')?.getAttribute('aria-checked')).toBe(
+                'true',
+            );
+            await choose('');
+            expect(field('apply_now')).toBeNull();
+            expect(text()).not.toContain('Apply now');
+
+            field('min_acr')!
+                .closest('form')!
+                .dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() => expect(sentTo('PATCH')).toEqual([saves]));
+
+            expect(
+                sent.find(({ method }) => method === 'PATCH')?.body,
+            ).toMatchObject({
+                min_acr: '',
+                apply_now: false,
+            });
+        },
+    );
+});
+
 describe('a console form', () => {
     /** Saves who may use Payroll from its Access tab, answered so. */
     async function saveAccess(status: number, body: unknown) {

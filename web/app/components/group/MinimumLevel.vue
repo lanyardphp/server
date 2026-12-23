@@ -3,8 +3,9 @@ import { useForm } from '@entity/keyring/vue-headless';
 import type { ConsoleGroup } from '~/types/api';
 
 /**
- * The level the group's members sign in to every app at; "Apply now"
- * signs them out of each, so they meet it at once.
+ * The level the group's members sign in to every app at; "Apply now",
+ * offered while it has one of its own, signs them out of each, so they
+ * meet it at once.
  */
 const { group, levels } = defineProps<{
     group: ConsoleGroup;
@@ -20,6 +21,10 @@ const form = useForm(
 );
 
 async function save() {
+    if (form.min_acr === '') {
+        form.apply_now = false;
+    }
+
     const answer = await form.patch(`/api/admin/groups/${group.id}/minimum`);
 
     if (answer.ok) {
@@ -59,6 +64,7 @@ async function save() {
             />
         </div>
         <CheckboxField
+            v-if="form.min_acr !== ''"
             v-model="form.apply_now"
             name="apply_now"
             label="Apply now"

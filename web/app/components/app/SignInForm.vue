@@ -4,10 +4,11 @@ import type { AppPage } from '~/types/api';
 
 /**
  * The app's sign-in settings an app admin changes: its minimum level,
- * applied now if asked, and for an app an operator registered where the
- * launcher opens it, refresh tokens and, for those who may, whether people
- * are asked to consent. It sends the settings as it loaded them too, so
- * saving changes only what this admin changed.
+ * applied now if asked while it has one of its own, and for an app an
+ * operator registered where the launcher opens it, refresh tokens and, for
+ * those who may, whether people are asked to consent. It sends the
+ * settings as it loaded them too, so saving changes only what this admin
+ * changed.
  */
 const { page } = defineProps<{ page: AppPage }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -22,6 +23,10 @@ const loaded = {
 const form = useForm({ ...loaded, apply_now: false, loaded }, { navigate: go });
 
 async function save() {
+    if (form.min_acr === '') {
+        form.apply_now = false;
+    }
+
     const answer = await form.patch(`/api${appPath(page.app.id)}/settings`);
 
     if (answer.ok) {
@@ -65,6 +70,7 @@ async function save() {
                 />
             </div>
             <CheckboxField
+                v-if="form.min_acr !== ''"
                 v-model="form.apply_now"
                 name="apply_now"
                 label="Apply now"

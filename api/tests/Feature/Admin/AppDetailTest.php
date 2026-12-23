@@ -155,6 +155,35 @@ class AppDetailTest extends OidcTestCase
         $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'client_settings_changed', 'client_id' => $payroll->id, 'actor_id' => (string) $admin->id]);
     }
 
+    public function test_apply_now_with_the_apps_minimum_unchanged_signs_everyone_out_and_names_the_admin(): void
+    {
+        app(Clients::class)->setMinimumAcr($this->payroll, 'aal2', null);
+        app(Subjects::class)->grant($this->payroll, $this->user);
+
+        $this->console()->patchJson(route('admin.apps.settings', $this->payroll->id), ['min_acr' => 'aal2', 'apply_now' => '1', 'loaded' => ['min_acr' => 'aal2']])
+            ->assertOk()
+            ->assertJsonPath('message', 'Saved, and 1 person signed out of Payroll.');
+
+        $this->assertDatabaseHas('lanyard_security_events', ['type' => 'minimum.raised', 'user_id' => (string) $this->user->id, 'client_id' => $this->payroll->id]);
+        $this->assertDatabaseHas('lanyard_audit_events', ['action' => 'minimum_applied', 'client_id' => $this->payroll->id, 'actor_id' => (string) $this->owner->id]);
+        $this->assertSame(1, DB::table('lanyard_audit_events')->where('action', 'client_minimum_set')->count());
+    }
+
+    public function test_apply_now_with_none_of_its_own_is_refused_and_signs_nobody_out(): void
+    {
+        app(Clients::class)->setMinimumAcr($this->payroll, 'aal2', null);
+        app(Subjects::class)->grant($this->payroll, $this->user);
+        $audited = DB::table('lanyard_audit_events')->count();
+
+        $this->console()->patchJson(route('admin.apps.settings', $this->payroll->id), ['min_acr' => '', 'apply_now' => '1', 'loaded' => ['min_acr' => 'aal2']])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('min_acr');
+
+        $this->assertSame('aal2', $this->payroll->fresh()->min_acr);
+        $this->assertDatabaseCount('lanyard_audit_events', $audited);
+        $this->assertDatabaseMissing('lanyard_security_events', ['type' => 'minimum.raised']);
+    }
+
     public function test_saving_the_sign_in_form_changes_only_what_the_admin_changed_there(): void
     {
         $loaded = ['min_acr' => '', 'initiate_login_uri' => '', 'refresh_tokens' => '0', 'third_party' => '0'];
