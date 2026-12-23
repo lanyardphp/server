@@ -64,6 +64,10 @@ final readonly class ConsoleAuthorizer
             'admin.people.unlock' => Ability::UnlockAccounts,
             'admin.people.offboard' => Ability::OffboardPeople,
             'admin.people.enable' => Ability::OffboardPeople,
+            'admin.groups.reviews.store' => Ability::RunAccessReviews,
+            'admin.groups.reviews.decide' => Ability::RunAccessReviews,
+            'admin.apps.reviews.store' => Ability::RunAccessReviews,
+            'admin.apps.reviews.decide' => Ability::RunAccessReviews,
             'admin.keys.rotate' => Ability::ManageSigningKeys,
             'admin.keys.revoke' => Ability::ManageSigningKeys,
             // The list too: it says whose session is worth stealing.

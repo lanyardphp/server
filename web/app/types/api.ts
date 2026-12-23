@@ -420,6 +420,8 @@ export type AppPage = {
         rotateSecret: boolean;
         retire: boolean;
     };
+    /** An access admin over the app, or over everything: starts a review of its people. */
+    canReview?: boolean;
 };
 
 /**
@@ -662,6 +664,51 @@ export type GroupPage = {
     canChangeMinimum: boolean;
     /** The levels the provider declares, weakest first. */
     levels: string[];
+    /** An access admin over the group, or over everything: starts a review of its members. */
+    canReview?: boolean;
+};
+
+/** A one-off access review of a group's members or an app's people. */
+export type ConsoleReview = {
+    id: number;
+    kind: 'group' | 'app';
+    /** The group's ID, or the app's. */
+    scopeId: number | string;
+    name: string;
+    startedAt: string;
+    startedBy: string | null;
+    deadline: string;
+    /** Past its deadline: the unanswered are kept. */
+    ended: boolean;
+};
+
+/** Every review, newest first. */
+export type ReviewsPage = {
+    reviews: (ConsoleReview & { people: number; waiting: number })[];
+};
+
+export type ReviewItem = {
+    id: number;
+    personId: string;
+    person: string;
+    email: string | null;
+    /** Their latest sign in when the review started, and where; null: never. */
+    lastSignInAt: string | null;
+    lastSignInApp: string | null;
+    /** Keep with nobody and no time: unanswered by the deadline. */
+    decision: 'keep' | 'remove' | null;
+    decidedBy: string | null;
+    decidedAt: string | null;
+    /** Never one's own access, and only an owner an admin's. */
+    canDecide: boolean;
+};
+
+/** One review; an app's lists the groups it's assigned to, each with its newest review. */
+export type ReviewPage = {
+    review: ConsoleReview;
+    items: ReviewItem[];
+    groups: { id: number; name: string; reviewId: number | null }[];
+    canStart: boolean;
 };
 
 export type LockedOutPerson = {

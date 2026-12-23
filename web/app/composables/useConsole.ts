@@ -1,5 +1,5 @@
 import type { Ref } from 'vue';
-import type { AdminContext, ShownSecret } from '~/types/api';
+import type { AdminContext, ConsoleReview, ShownSecret } from '~/types/api';
 
 /**
  * A console page's own data (usePageData()), then the console's frame for
@@ -68,6 +68,16 @@ export function appPath(id: string, tab?: string): string {
     const path = `/admin/apps/${encodeURIComponent(id)}`;
 
     return tab === undefined ? path : `${path}?tab=${tab}`;
+}
+
+/** Where a group's or app's reviews are started, and under it decided. */
+export function reviewsUrl({
+    kind,
+    scopeId,
+}: Pick<ConsoleReview, 'kind' | 'scopeId'>): string {
+    return kind === 'group'
+        ? `/api/admin/groups/${scopeId}/reviews`
+        : `/api${appPath(String(scopeId))}/reviews`;
 }
 
 /**

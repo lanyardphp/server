@@ -14,6 +14,9 @@ import type {
     PersonPage,
     RequestCard,
     RequestsPage,
+    ReviewItem,
+    ReviewPage,
+    ReviewsPage,
     RolesPage,
     Session,
 } from '~/types/api';
@@ -2144,5 +2147,306 @@ describe('admin roles', () => {
             '/api/admin/roles',
             '/api/admin/roles',
         ]);
+    });
+});
+
+const reviewed = (
+    review: Partial<ReviewPage['review']>,
+    items: ReviewItem[],
+    groups: ReviewPage['groups'] = [],
+): ReviewPage => ({
+    review: {
+        id: 3,
+        kind: 'group',
+        scopeId: 1,
+        name: 'Staff',
+        startedAt: '2026-12-19T10:00:00+00:00',
+        startedBy: 'Sam Okafor',
+        deadline: '2027-01-02T10:00:00+00:00',
+        ended: false,
+        ...review,
+    },
+    items,
+    groups,
+    canStart: true,
+});
+
+const person = (
+    id: number,
+    name: string,
+    given: Partial<ReviewItem> = {},
+): ReviewItem => ({
+    id,
+    personId: String(id),
+    person: name,
+    email: null,
+    lastSignInAt: null,
+    lastSignInApp: null,
+    decision: null,
+    decidedBy: null,
+    decidedAt: null,
+    canDecide: true,
+    ...given,
+});
+
+describe('access reviews', () => {
+    const rows = () => [
+        ...document.querySelectorAll(
+            '[aria-label="People to review"] tbody tr',
+        ),
+    ];
+    const rowOf = (name: string) =>
+        rows().find((row) => row.textContent?.includes(name))!;
+    /** A row's button, whose name ends with its person's for a screen reader. */
+    const press = (name: string, row: Element) =>
+        [...row.querySelectorAll('button')]
+            .find((element) => element.textContent?.trim().startsWith(name))
+            ?.click();
+    const dialog = async () => {
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+
+        return document.querySelector('[role="dialog"]')!;
+    };
+
+    test('each person shows their last sign in; keeping sends at once, removing asks for a reason first, and the page reads again', async () => {
+        const open3 = reviewed({}, [
+            person(11, 'Dana Reyes', {
+                lastSignInAt: '2026-12-18T09:30:00+00:00',
+                lastSignInApp: 'Payroll',
+            }),
+            person(12, 'Lee Chen'),
+            person(1, 'Sam Okafor', { canDecide: false }),
+        ]);
+        answering({
+            'GET /api/admin/reviews/3': [200, open3],
+            'POST /api/admin/groups/1/reviews/3/items/12': [
+                200,
+                { message: 'Lee Chen is kept.' },
+            ],
+            'POST /api/admin/groups/1/reviews/3/items/11': [
+                200,
+                { message: 'Dana Reyes is removed from Staff.' },
+            ],
+        });
+        await open('/admin/reviews/3');
+
+        expect(heading()).toBe('Review of Staff');
+        expect(rowOf('Dana Reyes').textContent).toContain('at Payroll');
+        expect(rowOf('Lee Chen').textContent).toContain('Never');
+        expect(rowOf('Sam Okafor').querySelectorAll('button')).toHaveLength(0);
+
+        press('Keep', rowOf('Lee Chen'));
+        await vi.waitFor(() => expect(text()).toContain('Lee Chen is kept.'));
+
+        press('Remove…', rowOf('Dana Reyes'));
+        const removing = await dialog();
+        expect(removing.textContent).toContain('Remove Dana Reyes from Staff?');
+        expect(sentTo('POST')).toEqual([
+            '/api/admin/groups/1/reviews/3/items/12',
+        ]);
+        fill('reason-11', 'Moved to the Lisbon office');
+        removing
+            .querySelector('form')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(text()).toContain('Dana Reyes is removed from Staff.'),
+        );
+
+        expect(sent.filter(({ method }) => method === 'POST')).toEqual([
+            {
+                method: 'POST',
+                url: '/api/admin/groups/1/reviews/3/items/12',
+                body: { decision: 'keep' },
+            },
+            {
+                method: 'POST',
+                url: '/api/admin/groups/1/reviews/3/items/11',
+                body: {
+                    decision: 'remove',
+                    reason: 'Moved to the Lisbon office',
+                },
+            },
+        ]);
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/admin/reviews/3',
+            '/api/admin/context',
+            '/api/admin/reviews/3',
+            '/api/admin/reviews/3',
+        ]);
+    });
+
+    test('an ended app review shows the unanswered as kept and its groups’ reviews, and “Review again” opens a new one', async () => {
+        answering({
+            'GET /api/admin/reviews/3': [
+                200,
+                reviewed(
+                    {
+                        kind: 'app',
+                        scopeId: 'payroll',
+                        name: 'Payroll',
+                        ended: true,
+                    },
+                    [
+                        person(11, 'Dana Reyes', {
+                            decision: 'remove',
+                            decidedBy: 'Sam Okafor',
+                            decidedAt: '2026-12-20T10:00:00+00:00',
+                            canDecide: false,
+                        }),
+                        person(12, 'Lee Chen', {
+                            decision: 'keep',
+                            canDecide: false,
+                        }),
+                    ],
+                    [
+                        { id: 1, name: 'Staff', reviewId: 2 },
+                        { id: 2, name: 'Engineering', reviewId: null },
+                    ],
+                ),
+            ],
+            'POST /api/admin/apps/payroll/reviews': [
+                201,
+                { id: 4, message: 'A review of Payroll is started.' },
+            ],
+            'GET /api/admin/reviews/4': [
+                200,
+                reviewed(
+                    { id: 4, kind: 'app', scopeId: 'payroll', name: 'Payroll' },
+                    [],
+                ),
+            ],
+        });
+        await open('/admin/reviews/3');
+
+        expect(text()).toContain('Ended');
+        expect(rowOf('Dana Reyes').textContent).toContain(
+            'Removed by Sam Okafor',
+        );
+        expect(rowOf('Lee Chen').textContent).toContain(
+            'Kept: no answer by the deadline',
+        );
+        expect(document.querySelectorAll('tbody button')).toHaveLength(0);
+        const link = (name: string) =>
+            [...document.querySelectorAll('a')].find((element) =>
+                element.textContent?.includes(name),
+            );
+        expect(link('Staff')?.getAttribute('href')).toBe('/admin/reviews/2');
+        expect(link('Engineering')?.getAttribute('href')).toBe(
+            '/admin/groups/2',
+        );
+
+        button('Review again…')?.click();
+        const starting = await dialog();
+        expect(starting.textContent).toContain('Review Payroll?');
+        button('Start review', starting)?.click();
+
+        await vi.waitFor(() =>
+            expect(sentTo('GET')).toContain('/api/admin/reviews/4'),
+        );
+        expect(sentTo('POST')).toEqual(['/api/admin/apps/payroll/reviews']);
+        expect(text()).toContain('A review of Payroll is started.');
+    });
+
+    test('an app’s Access tab starts a review of the people given it, which opens once made', async () => {
+        answering({
+            'GET /api/admin/apps/payroll?tab=access': [
+                200,
+                { ...payroll, tab: 'access', canReview: true },
+            ],
+            'POST /api/admin/apps/payroll/reviews': [
+                201,
+                { id: 4, message: 'A review of Payroll is started.' },
+            ],
+            'GET /api/admin/reviews/4': [
+                200,
+                reviewed(
+                    { id: 4, kind: 'app', scopeId: 'payroll', name: 'Payroll' },
+                    [],
+                ),
+            ],
+        });
+        await open('/admin/apps/payroll?tab=access');
+
+        button('Start a review…')?.click();
+        const starting = await dialog();
+        expect(starting.textContent).toContain('Review Payroll?');
+        expect(sentTo('POST')).toEqual([]);
+        button('Start review', starting)?.click();
+
+        await vi.waitFor(() => expect(heading()).toBe('Review of Payroll'));
+        expect(sentTo('POST')).toEqual(['/api/admin/apps/payroll/reviews']);
+        expect(navigateTo).toHaveBeenCalledWith('/admin/reviews/4');
+        expect(useRouter().currentRoute.value.fullPath).toBe(
+            '/admin/reviews/4',
+        );
+    });
+
+    test.each([
+        ['overview', true],
+        ['access', false],
+    ] as const)(
+        'an app’s %s tab with canReview %s offers no review',
+        async (tab, canReview) => {
+            const route =
+                tab === 'access'
+                    ? '/admin/apps/payroll?tab=access'
+                    : '/admin/apps/payroll';
+            answering({
+                [`GET /api${route}`]: [200, { ...payroll, tab, canReview }],
+            });
+
+            await open(route);
+
+            expect(heading()).toBe('Payroll');
+            expect(button('Start a review…')).toBeUndefined();
+        },
+    );
+
+    test('the list says how many of a review’s people still wait, and of an ended one that the rest are kept', async () => {
+        const listed = (
+            id: number,
+            name: string,
+            ended: boolean,
+        ): ReviewsPage['reviews'][number] => ({
+            ...reviewed({ id, name, ended }, []).review,
+            people: 3,
+            waiting: 2,
+        });
+        answering({
+            'GET /api/admin/reviews': [
+                200,
+                {
+                    reviews: [
+                        listed(4, 'Staff', false),
+                        listed(3, 'Engineering', true),
+                    ],
+                } satisfies ReviewsPage,
+            ],
+        });
+        await open('/admin/reviews');
+        const cells = (name: string) =>
+            [
+                ...[
+                    ...document.querySelectorAll(
+                        '[aria-label="Reviews"] tbody tr',
+                    ),
+                ]
+                    .find((row) => row.textContent?.includes(name))!
+                    .querySelectorAll('td'),
+            ].map((cell) => cell.textContent?.trim());
+
+        expect(heading()).toBe('Reviews');
+        expect(cells('Staff')[3]).toBe('2 of 3');
+        expect(cells('Staff')[2]).not.toContain('Ended');
+        expect(cells('Engineering')[3]).toBe('None: the rest are kept');
+        expect(cells('Engineering')[2]).toContain('Ended');
+        expect(
+            [...document.querySelectorAll('[aria-label="Reviews"] a')].map(
+                (link) => link.getAttribute('href'),
+            ),
+        ).toEqual(['/admin/reviews/4', '/admin/reviews/3']);
     });
 });

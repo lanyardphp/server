@@ -87,6 +87,7 @@ final class GroupsController extends Controller
             'canManageMembers' => $canManageMembers,
             'canChangeMinimum' => $this->authorizer->allows($adminId, Ability::ChangeGroupMinimum, RoleScope::group($group->id)),
             'levels' => AcrLevels::of($this->assurance)->all(),
+            'canReview' => $this->authorizer->allows($adminId, Ability::RunAccessReviews, RoleScope::group($group->id)),
         ]);
     }
 

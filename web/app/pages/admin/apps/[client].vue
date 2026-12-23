@@ -7,9 +7,9 @@ definePageMeta({ layout: 'admin' });
  * One app in the console: its kind, level and signals in the header, then
  * its tabs. Overview shows everything at a glance with "Make a new
  * secret…" and "Retire app…"; Access and Sign-in hold the forms the
- * admin's roles allow; Logout and signals shows the recent logout tokens;
- * Activity is its audit log. A secret just made is shown here once, in
- * place of all that.
+ * admin's roles allow, and Access starts a review of the people given it;
+ * Logout and signals shows the recent logout tokens; Activity is its audit
+ * log. A secret just made is shown here once, in place of all that.
  */
 const secret = useShownSecret();
 const { data: page, refused, reload } = await useConsolePage<AppPage>();
@@ -130,6 +130,11 @@ function tabPath(tab: AppTab): string {
                 >
                     Give access
                 </UButton>
+                <ReviewStart
+                    v-if="page.canReview && page.tab === 'access'"
+                    :of="{ kind: 'app', scopeId: page.app.id }"
+                    :name="page.app.name"
+                />
             </div>
         </div>
 
