@@ -13,7 +13,7 @@ use Lanyard\Contracts\People;
 #[Signature('factors:reset
     {email : Who, by the address they sign in with}
     {--reason= : Why, at most 500 characters: kept in the audit log}')]
-#[Description('Remove every sign-in method of someone who lost their second factor but the password, and sign them out everywhere: their next sign in asks for a new second factor. Written to the audit log with no one named as doing it')]
+#[Description('Remove every sign-in method but the password of someone who lost their second factor, and sign them out everywhere: their next sign in asks for a new second factor. Written to the audit log with no one named as doing it')]
 final class ResetFactorsCommand extends Command
 {
     public function handle(FactorReset $reset, People $people): int

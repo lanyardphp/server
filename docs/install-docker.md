@@ -76,7 +76,7 @@ This prints an invitation link. Open it and make an account with that address (t
 docker compose exec app php api/artisan lanyard:admin grant you@example.com owner
 ```
 
-`lanyard:admin grant` refuses an address that hasn't been checked yet. Nobody is an admin all the time, owners included: each takes a role for a while, with a reason the audit log keeps. Open `/admin`, which sends you to the activation page, and pick Owner, how long and why, verifying again when asked. When its time is up, the console sends you back there. From there you invite the others (People), let them take admin roles (Admin roles) and add apps.
+`lanyard:admin grant` refuses an address that hasn't been checked yet. Nobody is an admin all the time, owners included: each takes a role for a while, with a reason the audit log keeps. Open `/admin`, which sends you to the activation page, and pick Owner, how long and why, verifying again when asked. When its time is up, the console sends you back there. From there you invite the others (People), let them take admin roles (Admin roles) and add apps. Should no owner be able to get in later, [operations.md](operations.md#break-glass) says how to get back in from the server.
 
 ## Backups
 
