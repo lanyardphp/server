@@ -2565,7 +2565,7 @@ describe('reports', () => {
                                 lastSeenAt: '2026-09-24T09:59:00+00:00',
                             },
                         ],
-                        logDays: 180,
+                        logDays: 30,
                     },
                 }),
             ],
@@ -2575,7 +2575,7 @@ describe('reports', () => {
         expect(bars()).toEqual([
             ['Seen in the last 90 days 5 of 7 people (71%)', '71%'],
         ]);
-        expect(text()).toContain('Keyring’s security log keeps for 180 days');
+        expect(text()).toContain('Keyring’s security log keeps for 30 days');
         expect(text()).toContain('until the session ends');
         const rows = cells('Inactive accounts');
         expect(
