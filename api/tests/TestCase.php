@@ -45,7 +45,7 @@ abstract class TestCase extends BaseTestCase
         'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'mustChangePassword'],
         'admin.context' => ['adminNav', 'adminRoles', 'breakGlass'],
         'admin.home' => [],
-        'admin.activate' => [],
+        'admin.activate' => ['roles' => ['*' => ['id', 'role', 'label', 'scope', 'activeUntil']], 'durations', 'preselected'],
         'admin.apps' => ['agents', 'kind', 'counts' => ['all'], 'apps' => ['*' => self::APP_ROW], 'waiting' => ['*' => ['name', 'app', 'at']], 'signingKey', 'canAddApp'],
         'admin.agents' => ['agents', 'apps' => ['*' => self::APP_ROW]],
         'admin.apps.create' => [],

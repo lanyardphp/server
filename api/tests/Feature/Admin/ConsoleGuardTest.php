@@ -30,7 +30,7 @@ class ConsoleGuardTest extends TestCase
     use RefreshDatabase;
 
     /** The routes someone eligible may use with no role active. */
-    private const array EXEMPT = ['admin.activate', 'admin.context'];
+    private const array EXEMPT = ['admin.activate', 'admin.context', 'admin.activate.store', 'admin.activate.end'];
 
     public function test_the_walk_finds_the_console(): void
     {
@@ -121,7 +121,11 @@ class ConsoleGuardTest extends TestCase
         app(AdminRoles::class)->grant((string) $person->id, Role::AccessAdmin, RoleScope::everything(), null);
 
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.activate')), 'admin.activate')
-            ->assertExactJson([]);
+            ->assertExactJson([
+                'roles' => [['id' => app(AdminRoles::class)->of((string) $person->id)[0]->id, 'role' => 'Access admin', 'label' => 'Access admin', 'scope' => null, 'activeUntil' => null]],
+                'durations' => [15, 60, 240],
+                'preselected' => 60,
+            ]);
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
             ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]])
             ->assertJsonPath('adminNav', []);

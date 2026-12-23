@@ -6,6 +6,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Lanyard\Health\Readiness;
 use Lanyard\Http\Middleware\DenyFraming;
 use Lanyard\Http\Middleware\NoSniff;
@@ -43,8 +44,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // The directory's bearer API always answers JSON. Keyring's routes,
         // also under /api, answer as the request asks, as Keyring's own
-        // answers do: a page's form gets its errors back on the page.
+        // answers do: a page's form gets its errors back on the page. A
+        // refused activation of an admin role, or early end, is a 422 for
+        // every caller, never a redirect: the console sends nobody anywhere
+        // from the routes someone with no role active may use.
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/directory/*') || $request->expectsJson(),
+            fn (Request $request, Throwable $e) => $request->is('api/directory/*') || $request->expectsJson()
+                || ($e instanceof ValidationException && $request->routeIs('admin.activate.*')),
         );
     })->create();

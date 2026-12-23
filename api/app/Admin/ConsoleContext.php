@@ -98,11 +98,17 @@ final readonly class ConsoleContext
     /** @return list<array{role: string, scope: string|null, activeUntil: string|null}> the admin roles they may take, each with when it ends if it's active */
     public function roles(string $adminId): array
     {
-        return array_map(fn (AdminRole $role) => [
+        return array_map($this->tag(...), $this->roles->of($adminId));
+    }
+
+    /** @return array{role: string, scope: string|null, activeUntil: string|null} the role as the console names it, with when it ends if it's active */
+    public function tag(AdminRole $role): array
+    {
+        return [
             'role' => self::label($role->role),
             'scope' => $this->scope($role->scope),
             'activeUntil' => $role->activeUntil?->format(DATE_ATOM),
-        ], $this->roles->of($adminId));
+        ];
     }
 
     /** @return list<array{name: string, activeUntil: string|null}> every owner activated from the shell, while it lasts */
