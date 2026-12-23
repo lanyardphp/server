@@ -8,8 +8,10 @@ import { ALICE, APP_A, IDP, artisan, logOutOfIdp, signInOnIdp } from './sso';
  * with an authenticator app counts once more among those with a second
  * factor and those with an authenticator app; someone it makes who has
  * never signed in is an inactive account and Two-Factor User, just signed
- * in, isn't; and their sign in at app A makes it an app with someone
- * active in the last 30 days. The people it makes go again afterwards.
+ * in, isn't; and app A, where they then sign in, shows someone active in
+ * the last 30 days. Other specs sign in at app A too, so that count is
+ * read as at least one, not compared. The people it makes go again
+ * afterwards.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -127,7 +129,7 @@ test('Inactive accounts lists someone who has never signed in, not someone who j
     ).toBeVisible();
 });
 
-test('App usage shows app A with someone active in the last 30 days once Two-Factor User signs in there', async () => {
+test('App usage shows app A, where Two-Factor User has just signed in, with someone active in the last 30 days', async () => {
     // Signed in at the IdP already, so app A signs them in without a form.
     await page.goto(APP_A);
     await expect(page).toHaveURL(`${APP_A}/`);
