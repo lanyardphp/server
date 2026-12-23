@@ -94,10 +94,12 @@ class ReportsTest extends TestCase
 
         $this->at('-200 days', fn () => app(Subjects::class)->grant($this->portal, $this->ali));
         // Ola, Lee and Dana each have an older entry in the source that
-        // shows them active, outside the 90 days: only the latest counts.
+        // shows them active, outside the 90 days, and Dana one in another
+        // source too: only the latest across them counts.
         $this->at('-200 days', function () {
             $this->event($this->ola, 'signed_in');
             $this->signedInAt($this->lee);
+            $this->signedInAt($this->dana);
         });
         $this->at('-180 days', fn () => app(Subjects::class)->grant($this->portal, $this->dana));
         $this->at('-150 days', function () use ($intranet) {
