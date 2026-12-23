@@ -56,6 +56,11 @@ abstract class TestCase extends BaseTestCase
             'can' => ['changeSettings', 'manageAccess', 'makeFirstParty', 'rotateSecret', 'retire'],
         ],
         'admin.keys' => ['keys' => ['*' => ['kid', 'state', 'retiredAt']], 'canManage'],
+        'admin.roles' => [
+            'roles' => ['*' => ['id', 'personId', 'person', 'email', 'role', 'scope', 'activeUntil', 'canChange']],
+            'groups' => ['*' => ['name', 'displayName']],
+            'apps' => ['*' => ['id', 'name']],
+        ],
         'admin.requests' => [
             'state',
             'counts' => ['waiting', 'approved', 'declined', 'ended'],

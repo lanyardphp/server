@@ -66,6 +66,11 @@ final readonly class ConsoleAuthorizer
             'admin.people.enable' => Ability::OffboardPeople,
             'admin.keys.rotate' => Ability::ManageSigningKeys,
             'admin.keys.revoke' => Ability::ManageSigningKeys,
+            // The list too: it says whose session is worth stealing.
+            'admin.roles' => Ability::GrantRoles,
+            'admin.roles.store' => Ability::GrantRoles,
+            'admin.roles.destroy' => Ability::GrantRoles,
+            'admin.roles.end' => Ability::GrantRoles,
         ];
     }
 

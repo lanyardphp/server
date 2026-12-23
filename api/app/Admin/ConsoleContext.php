@@ -44,6 +44,7 @@ final readonly class ConsoleContext
         ],
         'Settings' => [
             ['Signing keys', 'admin.keys', Ability::ReadConsole],
+            ['Admin roles', 'admin.roles', Ability::GrantRoles],
         ],
     ];
 
@@ -136,7 +137,8 @@ final readonly class ConsoleContext
         };
     }
 
-    private static function label(Role $role): string
+    /** The role as the console names it: "Access admin". */
+    public static function label(Role $role): string
     {
         return match ($role) {
             Role::Owner => 'Owner',
