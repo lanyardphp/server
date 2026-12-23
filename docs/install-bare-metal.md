@@ -188,14 +188,13 @@ cd /srv/lanyard/current/api
 runuser -u lanyard -- php artisan invite you@example.com
 ```
 
-This prints an invitation link. Open it and make an account with that address (the invitation holds for it alone), then open the link in the email that checks the address and sign in. Lanyard asks every account for a second factor before anything else, so add one. Then make yourself an owner and take the role:
+This prints an invitation link. Open it and make an account with that address (the invitation holds for it alone), then open the link in the email that checks the address and sign in. Lanyard asks every account for a second factor before anything else, so add one. Then make yourself eligible to be an owner:
 
 ```sh
 runuser -u lanyard -- php artisan lanyard:admin grant you@example.com owner
-runuser -u lanyard -- php artisan lanyard:break-glass you@example.com --reason="First sign in to the console"
 ```
 
-`lanyard:admin grant` refuses an address that hasn't been checked yet. The console can't yet take a role from its own page, so `lanyard:break-glass` makes you an owner for an hour. That goes in the audit log, and every admin page says so while it lasts. Open `/admin` and verify again when asked; from there you invite the others (People) and add apps.
+`lanyard:admin grant` refuses an address that hasn't been checked yet. Nobody is an admin all the time, owners included: each takes a role for a while, with a reason the audit log keeps. Open `/admin`, which sends you to the activation page, and pick Owner, how long and why, verifying again when asked. When its time is up, the console sends you back there. From there you invite the others (People) and add apps.
 
 ## Backups
 
