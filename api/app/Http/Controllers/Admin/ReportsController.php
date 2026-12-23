@@ -160,10 +160,9 @@ final class ReportsController extends Controller
 
         return [
             'days' => AppUsage::ACTIVE_DAYS,
-            // Every registered app, and any other someone signed in to: a retired one, an agent.
+            // Every registered app, and any other someone signed in to (a retired one, an agent), in the order Clients::all() lists them: by name.
             'apps' => array_values($this->clients->all()
                 ->filter(fn (Client $client) => isset($used[$client->id]) || (! $client->revoked && ! $client->metadata_document))
-                ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
                 ->map(function (Client $client) use ($used) {
                     $app = $used[$client->id] ?? null;
 
