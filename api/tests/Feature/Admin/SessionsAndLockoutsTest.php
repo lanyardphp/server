@@ -163,15 +163,33 @@ class SessionsAndLockoutsTest extends OidcTestCase
         $this->signInAsDana('password')->assertRedirect(route('keyring.login.challenge', absolute: false));
     }
 
-    public function test_unlocking_starts_a_second_factors_failures_in_a_row_over_too(): void
+    public function test_unlocking_lifts_the_lock_five_wrong_codes_in_a_minute_put_on_an_authenticator_app(): void
     {
-        $totp = (string) $this->dana->authenticators()->where('factor', 'totp')->value('id');
-        FailureCount::query()->forceCreate(['authenticatable_type' => $this->dana->getMorphClass(), 'authenticatable_id' => $this->dana->id, 'factor' => 'totp', 'authenticator' => $totp, 'failures' => 5]);
+        $totp = $this->dana->authenticators()->where('factor', 'totp')->sole();
+        $code = $this->totpCode($totp);
+        $wrong = substr($code, 0, -1).(((int) substr($code, -1) + 1) % 10);
 
+        $this->signInAsDana('password')->assertRedirect(route('keyring.login.challenge', absolute: false));
+        foreach (range(1, 5) as $guess) {
+            $this->post(route('keyring.login.verify', 'totp'), ['code' => $wrong])->assertSessionHasErrors('code');
+        }
+        // Locked out for a while, in Keyring's cache: the code her app shows is refused as a wrong one is.
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $code])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $this->console()->getJson(route('admin.people.show', $this->dana->id))
+            ->assertJsonPath('failures', [['factor' => 'totp', 'inARow' => 5, 'lastAt' => '2026-11-27T10:00:00+00:00', 'refused' => false]])
+            ->assertJsonPath('canUnlock', true);
         $this->console()->postJson(route('admin.people.unlock', $this->dana->id))->assertOk();
 
         $this->assertSame(0, FailureCount::query()->where('authenticatable_id', $this->dana->id)->count());
         $this->assertSame('{"factors":["totp"]}', DB::table(self::TABLE)->where('action', 'account_unlocked')->sole()->details);
+
+        // Inside the minute that lock would have lasted, with the next code her app shows.
+        $this->travel(30)->seconds();
+        $this->signInAsDana('password')->assertRedirect(route('keyring.login.challenge', absolute: false));
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $this->totpCode($totp)])->assertRedirect('/dashboard');
+        $this->assertAuthenticatedAs($this->dana);
     }
 
     public function test_a_persons_page_offers_unlocking_to_who_may(): void
