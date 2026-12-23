@@ -60,7 +60,7 @@ final class ReviewsController extends Controller
         $items = $this->reviews->items($review);
         $people = User::query()->whereKey([...array_map(fn (AccessReviewItem $item) => $item->userId, $items), ...array_filter(array_map(fn (AccessReviewItem $item) => $item->decidedBy, $items))])->get()->keyBy('id');
         $apps = Client::query()->whereKey(array_filter(array_map(fn (AccessReviewItem $item) => $item->lastSignInClientId, $items)))->pluck('name', 'id');
-        $mayDecide = ! $review->ended && $this->authorizer->allows($adminId, Ability::RunAccessReviews, $scope);
+        $mayDecide = $this->authorizer->allows($adminId, Ability::RunAccessReviews, $scope);
 
         return response()->json([
             'review' => $this->row($review),
