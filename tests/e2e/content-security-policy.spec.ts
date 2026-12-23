@@ -150,6 +150,7 @@ const PAGES: Record<string, [path: string, visitor: Visitor]> = {
     'admin/reviews/index.vue': ['/admin/reviews', 'owner'],
     'admin/reviews/[review].vue': ['/admin/reviews/1', 'owner'],
     'admin/activity.vue': ['/admin/activity', 'owner'],
+    'admin/reports.vue': ['/admin/reports', 'owner'],
     'admin/keys.vue': ['/admin/keys', 'owner'],
     'admin/roles.vue': ['/admin/roles', 'owner'],
     'admin/people/index.vue': ['/admin/people', 'owner'],

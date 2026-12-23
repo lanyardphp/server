@@ -12,6 +12,7 @@ import type {
     GroupPage,
     PeoplePage,
     PersonPage,
+    ReportsPage,
     RequestCard,
     RequestsPage,
     ReviewItem,
@@ -2448,5 +2449,279 @@ describe('access reviews', () => {
                 (link) => link.getAttribute('href'),
             ),
         ).toEqual(['/admin/reviews/4', '/admin/reviews/3']);
+    });
+});
+
+describe('reports', () => {
+    const report = (given: Partial<ReportsPage>): ReportsPage => ({
+        tab: 'mfa',
+        mfa: null,
+        inactive: null,
+        apps: null,
+        ...given,
+    });
+    /** Each bar's words and how far its blue share reaches, in order. */
+    const bars = () =>
+        [...document.querySelectorAll('[data-report-bar]')].map((bar) => [
+            bar.textContent?.replace(/\s+/g, ' ').trim(),
+            bar.querySelector('rect.fill-signal')?.getAttribute('width'),
+        ]);
+    const tabs = () =>
+        [
+            ...document.querySelectorAll(
+                'nav[aria-label="Reports sections"] a',
+            ),
+        ].map((tab) => [
+            tab.textContent?.trim(),
+            tab.getAttribute('href'),
+            tab.getAttribute('aria-current'),
+        ]);
+    const cells = (table: string) =>
+        [...document.querySelectorAll(`[aria-label="${table}"] tbody tr`)].map(
+            (row) =>
+                [...row.querySelectorAll('td')].map((cell) =>
+                    cell.textContent?.replace(/\s+/g, ' ').trim(),
+                ),
+        );
+
+    test('MFA adoption comes first: the share with a second factor or passkey, then each kind, each in words beside its bar', async () => {
+        answering({
+            'GET /api/admin/reports': [
+                200,
+                report({
+                    mfa: {
+                        people: 7,
+                        withSecondFactor: 4,
+                        kinds: [
+                            { factor: 'totp', people: 3 },
+                            { factor: 'passkey', people: 1 },
+                            { factor: 'security-key', people: 0 },
+                        ],
+                    },
+                }),
+            ],
+            'GET /api/admin/reports?tab=apps': [
+                200,
+                report({ tab: 'apps', apps: { days: 30, apps: [] } }),
+            ],
+        });
+        await open('/admin/reports');
+
+        expect(heading()).toBe('Reports');
+        expect(tabs()).toEqual([
+            ['MFA adoption', '/admin/reports', 'page'],
+            ['Inactive accounts', '/admin/reports?tab=inactive', null],
+            ['App usage', '/admin/reports?tab=apps', null],
+        ]);
+        expect(bars()).toEqual([
+            ['With a second factor or passkey 4 of 7 people (57%)', '57%'],
+            ['Authenticator app 3 of 7 people (43%)', '43%'],
+            ['Passkey 1 of 7 people (14%)', '14%'],
+            ['Security key 0 of 7 people (0%)', '0%'],
+        ]);
+        expect(text()).toContain('Offboarded people are left out.');
+
+        (
+            [
+                ...document.querySelectorAll(
+                    'nav[aria-label="Reports sections"] a',
+                ),
+            ].at(-1) as HTMLElement
+        ).click();
+        await vi.waitFor(() =>
+            expect(text()).toContain('No apps are registered yet.'),
+        );
+        expect(sentTo('GET')).toContain('/api/admin/reports?tab=apps');
+        expect(tabs().map(([, , current]) => current)).toEqual([
+            null,
+            null,
+            'page',
+        ]);
+    });
+
+    test('Inactive accounts: the share seen in 90 days, where seeing comes from and how long each source keeps it, and who wasn’t, never seen first', async () => {
+        answering({
+            'GET /api/admin/reports?tab=inactive': [
+                200,
+                report({
+                    tab: 'inactive',
+                    inactive: {
+                        days: 90,
+                        people: 7,
+                        active: 5,
+                        accounts: [
+                            {
+                                id: '7',
+                                name: 'Bo Lindqvist',
+                                email: 'bo@example.test',
+                                joinedAt: '2026-06-01T09:00:00+00:00',
+                                lastSeenAt: null,
+                            },
+                            {
+                                id: '5',
+                                name: 'Ali Haidari',
+                                email: 'ali@example.test',
+                                joinedAt: '2026-06-01T09:00:00+00:00',
+                                lastSeenAt: '2026-09-24T09:59:00+00:00',
+                            },
+                        ],
+                        logDays: 180,
+                    },
+                }),
+            ],
+        });
+        await open('/admin/reports?tab=inactive');
+
+        expect(bars()).toEqual([
+            ['Seen in the last 90 days 5 of 7 people (71%)', '71%'],
+        ]);
+        expect(text()).toContain('Keyring’s security log keeps for 180 days');
+        expect(text()).toContain('until the session ends');
+        const rows = cells('Inactive accounts');
+        expect(
+            [
+                ...document.querySelectorAll(
+                    '[aria-label="Inactive accounts"] a',
+                ),
+            ].map((link) => [
+                link.textContent?.trim(),
+                link.getAttribute('href'),
+            ]),
+        ).toEqual([
+            ['Bo Lindqvist', '/admin/people/7'],
+            ['Ali Haidari', '/admin/people/5'],
+        ]);
+        expect(rows[0]![0]).toContain('bo@example.test');
+        expect(rows[0]![1]).toBe(fullDate('2026-06-01T09:00:00+00:00'));
+        expect(rows[0]![2]).toBe('Never');
+        expect(rows[1]![2]).toBe(fullDate('2026-09-24T09:59:00+00:00'));
+        expect(text()).not.toContain('are listed');
+    });
+
+    test('Inactive accounts says when it lists only those unseen longest, and when everyone was seen', async () => {
+        const account = {
+            id: '5',
+            name: 'Ali Haidari',
+            email: 'ali@example.test',
+            joinedAt: '2026-06-01T09:00:00+00:00',
+            lastSeenAt: null,
+        };
+        answering({
+            'GET /api/admin/reports?tab=inactive': [
+                [
+                    200,
+                    report({
+                        tab: 'inactive',
+                        inactive: {
+                            days: 90,
+                            people: 250,
+                            active: 100,
+                            accounts: [account],
+                            logDays: 180,
+                        },
+                    }),
+                ],
+                [
+                    200,
+                    report({
+                        tab: 'inactive',
+                        inactive: {
+                            days: 90,
+                            people: 3,
+                            active: 3,
+                            accounts: [],
+                            logDays: 180,
+                        },
+                    }),
+                ],
+            ],
+        });
+        await open('/admin/reports?tab=inactive');
+
+        expect(text()).toContain(
+            'The 1 unseen longest of 150 inactive accounts are listed.',
+        );
+
+        mounted.forEach((app) => app.unmount());
+        mounted = [];
+        await open('/admin/reports?tab=inactive');
+
+        expect(text()).toContain(
+            'Everyone who can sign in was seen in the last 90 days.',
+        );
+        expect(
+            document.querySelector('[aria-label="Inactive accounts"]'),
+        ).toBeNull();
+    });
+
+    test('App usage: each app’s people active in 30 days beside its bar, its first and latest sign in, and an app nobody signed in to', async () => {
+        answering({
+            'GET /api/admin/reports?tab=apps': [
+                200,
+                report({
+                    tab: 'apps',
+                    apps: {
+                        days: 30,
+                        apps: [
+                            {
+                                id: 'portal',
+                                name: 'Old portal',
+                                retired: true,
+                                people: 1,
+                                active: 0,
+                                firstSignInAt: '2026-06-06T10:00:00+00:00',
+                                lastSignInAt: '2026-06-06T10:00:00+00:00',
+                            },
+                            {
+                                id: 'payroll',
+                                name: 'Payroll',
+                                retired: false,
+                                people: 2,
+                                active: 1,
+                                firstSignInAt: '2026-08-25T10:00:00+00:00',
+                                lastSignInAt: '2026-12-13T10:00:00+00:00',
+                            },
+                            {
+                                id: 'wiki',
+                                name: 'Wiki',
+                                retired: false,
+                                people: 0,
+                                active: 0,
+                                firstSignInAt: null,
+                                lastSignInAt: null,
+                            },
+                        ],
+                    },
+                }),
+            ],
+        });
+        await open('/admin/reports?tab=apps');
+
+        expect(cells('App usage')).toEqual([
+            [
+                'Old portal Retired',
+                '0 of 1 person (0%)',
+                fullDate('2026-06-06T10:00:00+00:00'),
+                fullDate('2026-06-06T10:00:00+00:00'),
+            ],
+            [
+                'Payroll',
+                '1 of 2 people (50%)',
+                fullDate('2026-08-25T10:00:00+00:00'),
+                fullDate('2026-12-13T10:00:00+00:00'),
+            ],
+            ['Wiki', 'Nobody has signed in yet', 'Never', 'Never'],
+        ]);
+        expect(bars().map(([, width]) => width)).toEqual(['0%', '50%']);
+        expect(text()).toContain('with an ID token');
+        expect(
+            [...document.querySelectorAll('[aria-label="App usage"] a')].map(
+                (link) => link.getAttribute('href'),
+            ),
+        ).toEqual([
+            '/admin/apps/portal',
+            '/admin/apps/payroll',
+            '/admin/apps/wiki',
+        ]);
     });
 });
