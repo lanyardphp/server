@@ -14,6 +14,7 @@
 !api/routes
 !api/storage
 !docker
+!LICENSE
 !web/app
 !web/nuxt.config.ts
 !web/.npmrc
@@ -37,3 +38,9 @@ api/storage/**
 api/public/frankenphp-worker.php
 api/public/hot
 api/public/storage
+
+# The test clock (php artisan test-clock), which only the browser suites use,
+# in a checkout.
+api/app/Console/Commands/TestClockCommand.php
+api/app/Listeners/ApplyTestClock.php
+api/app/Support/TestClock.php

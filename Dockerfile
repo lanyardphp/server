@@ -73,6 +73,7 @@ FROM base
 COPY --from=vendor /app/api api
 COPY --from=web /app/web/.output web/.output
 COPY docker docker
+COPY LICENSE LICENSE
 ENTRYPOINT ["/app/docker/entrypoint"]
 # Setting ENTRYPOINT clears the CMD this stage would take from base.
 CMD ["frankenphp", "run", "--config", "/app/docker/Caddyfile", "--adapter", "caddyfile"]

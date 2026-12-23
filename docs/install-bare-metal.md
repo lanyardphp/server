@@ -1,6 +1,6 @@
 # Install on your own server
 
-A release's tarball, `lanyard-server-X.Y.Z.tar.gz`, holds the app ready to run: `api/` with its PHP dependencies installed, the Nuxt app's build with the headers its pages need, and `docker/`'s Caddyfile, plus `.env.example`. So a server needs PHP and a web server, but neither Composer nor Node. To run Lanyard with Docker instead, see [install-docker.md](install-docker.md); [upgrading.md](upgrading.md) moves an install to a new release.
+A release's tarball, `lanyard-server-X.Y.Z.tar.gz`, holds the app ready to run: `api/` with its PHP dependencies installed, the Nuxt app's build with the headers its pages need, `docker/`'s Caddyfile and `LICENSE`, plus `.env.example`. So a server needs PHP and a web server, but neither Composer nor Node. To run Lanyard with Docker instead, see [install-docker.md](install-docker.md); [upgrading.md](upgrading.md) moves an install to a new release.
 
 The commands below are for a Linux server with systemd, run as root. They keep each release in a folder of its own under `/srv/lanyard/releases`, with `/srv/lanyard/current` linking to the one in use and `.env` and `storage/` shared between them, and run Lanyard as a user of its own, `lanyard`. `bin/ci/bare-metal-check` runs the ones whose block has a name in the comment above it, as written, in a plain FrankenPHP container, with SQLite in place of PostgreSQL and Valkey.
 

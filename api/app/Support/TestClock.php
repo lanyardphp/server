@@ -19,9 +19,9 @@ use Illuminate\Support\Facades\File;
  * PHPUnit, whose tests travel from the real clock. Laravel's clock moves
  * (now(), Carbon); PHP's own (time()) doesn't.
  *
- * Three files that nothing else names, so the starter kit leaves them out
- * whole: this one, TestClockCommand and the ApplyTestClock listener, which
- * Laravel finds by their folders.
+ * Three files that nothing else names, so a release leaves them out whole
+ * (bin/release/files): this one, TestClockCommand and the ApplyTestClock
+ * listener, which Laravel finds by their folders.
  */
 final class TestClock
 {

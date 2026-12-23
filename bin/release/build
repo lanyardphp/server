@@ -9,10 +9,12 @@
 # pushed, and writes the release's assets into <folder>, which must be empty
 # or new:
 # - lanyard-server-<version>.tar.gz: the image's /app (api/ with its vendor,
-#   web/.output and docker/) and .env.example, in lanyard-server-<version>/,
-#   owned by root. bin/release/files lists what it holds. The build stops if
-#   it holds an env file other than that example, one of this repo's tests,
-#   node_modules, a SQLite database, a log or Valet's driver.
+#   web/.output, docker/ and LICENSE) and .env.example, in
+#   lanyard-server-<version>/, owned by root. bin/release/files lists what it
+#   holds. The build stops if it holds an env file other than that example,
+#   one of this repo's tests, node_modules, a SQLite database, a log, Valet's
+#   driver or the test clock (`php artisan test-clock` and the classes behind
+#   it).
 # - compose.yaml, and env.example: .env.example with the release in
 #   LANYARD_VERSION, which compose.yaml's image tag reads. Not .env.example:
 #   GitHub renames an asset whose name starts with a dot.
@@ -71,7 +73,7 @@ COPYFILE_DISABLE=1 tar "${owned_by_root[@]}" -czf "$tarball" -C "$stage" "$top"
 entries=$(tar -tzf "$tarball" | grep -vx -e "$top/.env.example" -e "$top/api/storage/logs/.gitignore")
 forbidden=$(
     grep -E -e '/\.env[^/]*$' -e '/node_modules(/|$)' -e '\.sqlite[^/]*$' -e "^$top/api/storage/logs/." -e '/LocalValetDriver\.php$' <<<"$entries"
-    grep -v "^$top/api/vendor/" <<<"$entries" | grep -E -e '/tests?/' -e '\.(test|spec)\.[cm]?[jt]s$' -e 'Test\.php$' -e '/phpunit\.xml' || true
+    grep -v "^$top/api/vendor/" <<<"$entries" | grep -E -e '/tests?/' -e '\.(test|spec)\.[cm]?[jt]s$' -e 'Test\.php$' -e '/phpunit\.xml' -e 'TestClock[^/]*\.php$' || true
 )
 [[ -z $forbidden ]] || fail "the tarball holds what a release never ships:"$'\n'"$forbidden"
 

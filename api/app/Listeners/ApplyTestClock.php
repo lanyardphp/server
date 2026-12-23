@@ -10,7 +10,7 @@ use Illuminate\Routing\Events\Routing;
  * Sets the test clock before each request is routed and when artisan starts
  * (once a command, in its own process). Laravel finds this listener by its
  * folder, as it finds TestClockCommand, so nothing else names the test clock
- * and a template can leave its files out whole (TestClock).
+ * and a release leaves its files out whole (TestClock).
  */
 final class ApplyTestClock
 {

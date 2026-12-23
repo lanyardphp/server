@@ -4,7 +4,7 @@
 # folder of its own, then checked:
 # - the tarball holds every path `bin/release/files tarball` lists and
 #   nothing else (the build itself refuses an env file, a test,
-#   node_modules, a database, a log or Valet's driver in it);
+#   node_modules, a database, a log, Valet's driver or the test clock in it);
 # - SHA256SUMS covers the tarball, compose.yaml and env.example, and
 #   `sha256sum -c` passes; env.example names the release;
 # - the image holds no api/.env, and once migrated on SQLite answers /ready
