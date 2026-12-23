@@ -93,6 +93,13 @@ class ReportsTest extends TestCase
         $this->agent();
 
         $this->at('-200 days', fn () => app(Subjects::class)->grant($this->portal, $this->ali));
+        // Ola, Lee and Dana each have an older entry in the source that
+        // shows them active, outside the 90 days: only the latest counts.
+        $this->at('-200 days', function () {
+            $this->event($this->ola, 'signed_in');
+            $this->signedInAt($this->lee);
+        });
+        $this->at('-180 days', fn () => app(Subjects::class)->grant($this->portal, $this->dana));
         $this->at('-150 days', function () use ($intranet) {
             app(Clients::class)->retire($this->portal);
             app(Clients::class)->retire($intranet);
@@ -186,7 +193,7 @@ class ReportsTest extends TestCase
                 'days' => 30,
                 'apps' => [
                     // Retired, but signed in to: its history stays.
-                    ['id' => $this->portal->id, 'name' => 'Old portal', 'retired' => true, 'people' => 1, 'active' => 0, 'firstSignInAt' => '2026-06-06T10:00:00+00:00', 'lastSignInAt' => '2026-06-06T10:00:00+00:00'],
+                    ['id' => $this->portal->id, 'name' => 'Old portal', 'retired' => true, 'people' => 2, 'active' => 0, 'firstSignInAt' => '2026-06-06T10:00:00+00:00', 'lastSignInAt' => '2026-06-26T10:00:00+00:00'],
                     ['id' => $this->payroll->id, 'name' => 'Payroll', 'retired' => false, 'people' => 2, 'active' => 1, 'firstSignInAt' => '2026-08-25T10:00:00+00:00', 'lastSignInAt' => '2026-12-13T10:00:00+00:00'],
                     ['id' => $this->wiki->id, 'name' => 'Wiki', 'retired' => false, 'people' => 0, 'active' => 0, 'firstSignInAt' => null, 'lastSignInAt' => null],
                 ],
