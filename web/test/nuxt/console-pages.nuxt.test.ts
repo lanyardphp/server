@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import App from '~/app.vue';
 import type {
+    ActivationPage,
     ActivityPage,
     AdminContext,
     AppPage,
@@ -1620,4 +1621,221 @@ describe('a console dialog with a form', () => {
             );
         },
     );
+});
+
+const owner = {
+    id: 1,
+    role: 'Owner',
+    label: 'Owner',
+    scope: null,
+    activeUntil: null,
+};
+
+const staffAdmin = {
+    id: 4,
+    role: 'Access admin',
+    label: 'Access admin for Staff',
+    scope: 'Staff',
+    activeUntil: null,
+};
+
+const activation = (given: Partial<ActivationPage> = {}): ActivationPage => ({
+    roles: [owner, staffAdmin],
+    durations: [15, 60, 240],
+    preselected: 60,
+    ...given,
+});
+
+/** The frame with the roles as the activation page has them, and the nav once one is active. */
+const frame = (roles: ActivationPage['roles']): AdminContext => ({
+    ...context,
+    adminNav: roles.some((role) => role.activeUntil !== null)
+        ? context.adminNav
+        : [],
+    adminRoles: roles.map(({ role, scope, activeUntil }) => ({
+        role,
+        scope,
+        activeUntil,
+    })),
+});
+
+const ownerUntil = { ...owner, activeUntil: '2026-12-19T13:00:00+00:00' };
+
+const options = (id: string) =>
+    [...(field(id)?.querySelectorAll('option') ?? [])].map((option) =>
+        option.textContent?.trim(),
+    );
+
+function choose(id: string, value: string) {
+    field(id)!.value = value;
+    field(id)!.dispatchEvent(new Event('change'));
+}
+
+const header = () => document.querySelector('header')?.textContent ?? '';
+
+describe('activating an admin role', () => {
+    test('offers each of their roles to choose and the durations, an hour first, and taking one sends it with the reason and shows it in the header', async () => {
+        answering({
+            'GET /api/admin/activate': [
+                [200, activation()],
+                [200, activation({ roles: [ownerUntil, staffAdmin] })],
+            ],
+            'GET /api/admin/context': [
+                [200, frame([owner, staffAdmin])],
+                [200, frame([ownerUntil, staffAdmin])],
+            ],
+            'POST /api/admin/activate': [200, { message: 'Owner is active.' }],
+        });
+        await open('/admin/activate');
+
+        expect(options('activate-role')).toEqual([
+            'Choose a role',
+            'Owner',
+            'Access admin for Staff',
+        ]);
+        expect(field('activate-role')?.value).toBe('');
+        expect(options('activate-minutes')).toEqual([
+            '15 minutes',
+            '1 hour',
+            '4 hours',
+        ]);
+        expect(field('activate-minutes')?.value).toBe('60');
+        expect(field('activate-reason')?.required).toBe(true);
+        expect(field('activate-reason')?.maxLength).toBe(500);
+        expect(header()).not.toContain('· until');
+        expect(button('End now')).toBeUndefined();
+
+        choose('activate-role', '1');
+        fill('activate-reason', 'Adding the payroll app');
+        document
+            .querySelector('form[aria-label="Activate a role"]')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(text()).toContain('Owner is active.'));
+
+        expect(sent.find(({ method }) => method === 'POST')).toEqual({
+            method: 'POST',
+            url: '/api/admin/activate',
+            body: {
+                role: '1',
+                minutes: '60',
+                reason: 'Adding the payroll app',
+            },
+        });
+        await vi.waitFor(() => expect(header()).toContain('Owner · until'));
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/admin/activate',
+            '/api/admin/context',
+            '/api/admin/activate',
+            '/api/admin/context',
+        ]);
+        expect(field('activate-reason')?.value).toBe('');
+    });
+
+    test('a role they may take alone is chosen already, and the longest allowed is offered as it is', async () => {
+        answering({
+            'GET /api/admin/activate': [
+                200,
+                activation({
+                    roles: [owner],
+                    durations: [15, 30],
+                    preselected: 30,
+                }),
+            ],
+            'GET /api/admin/context': [200, frame([owner])],
+        });
+        await open('/admin/activate');
+
+        expect(options('activate-role')).toEqual(['Owner']);
+        expect(field('activate-role')?.value).toBe('1');
+        expect(options('activate-minutes')).toEqual([
+            '15 minutes',
+            '30 minutes',
+        ]);
+        expect(field('activate-minutes')?.value).toBe('30');
+    });
+
+    test('a refusal shows by its field and takes nothing', async () => {
+        answering({
+            'GET /api/admin/activate': [200, activation({ roles: [owner] })],
+            'GET /api/admin/context': [200, frame([owner])],
+            'POST /api/admin/activate': [
+                422,
+                {
+                    message: 'Give a reason (reason).',
+                    errors: { reason: ['Give a reason (reason).'] },
+                },
+            ],
+        });
+        await open('/admin/activate');
+
+        fill('activate-reason', '   ');
+        document
+            .querySelector('form[aria-label="Activate a role"]')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(text()).toContain('Give a reason (reason).'),
+        );
+
+        expect(field('activate-reason')?.getAttribute('aria-invalid')).toBe(
+            'true',
+        );
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/admin/activate',
+            '/api/admin/context',
+        ]);
+    });
+
+    test('“End now” on an active role says what ending it does first, then ends it and reads the page and the frame again', async () => {
+        answering({
+            'GET /api/admin/activate': [
+                [200, activation({ roles: [ownerUntil, staffAdmin] })],
+                [200, activation()],
+            ],
+            'GET /api/admin/context': [
+                [200, frame([ownerUntil, staffAdmin])],
+                [200, frame([owner, staffAdmin])],
+            ],
+            'DELETE /api/admin/activate/1': [
+                200,
+                { message: 'Owner is no longer active.' },
+            ],
+        });
+        await open('/admin/activate');
+        const list = document.querySelector(
+            'ul[aria-label="Your admin roles"]',
+        )!;
+
+        expect(
+            [...list.querySelectorAll('button')].map((element) =>
+                element.textContent?.trim(),
+            ),
+        ).toEqual(['End now']);
+        button('End now', list)?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        const dialog = document.querySelector('[role="dialog"]')!;
+        expect(dialog.textContent).toContain('End Owner now?');
+        expect(dialog.textContent).toContain(
+            'What Owner lets you do in the console stops now, and the console closes while none of your roles is active. Taking it again asks for a reason and a recent check again.',
+        );
+        expect(sentTo('DELETE')).toEqual([]);
+
+        button('End Owner', dialog)?.click();
+        await vi.waitFor(() =>
+            expect(text()).toContain('Owner is no longer active.'),
+        );
+
+        expect(sentTo('DELETE')).toEqual(['/api/admin/activate/1']);
+        await vi.waitFor(() => expect(header()).not.toContain('· until'));
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/admin/activate',
+            '/api/admin/context',
+            '/api/admin/activate',
+            '/api/admin/context',
+        ]);
+    });
 });
