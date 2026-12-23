@@ -64,6 +64,7 @@ final readonly class ConsoleAuthorizer
             'admin.people.unlock' => Ability::UnlockAccounts,
             'admin.people.offboard' => Ability::OffboardPeople,
             'admin.people.enable' => Ability::OffboardPeople,
+            'admin.people.factors.reset' => Ability::ResetFactors,
             'admin.groups.reviews.store' => Ability::RunAccessReviews,
             'admin.groups.reviews.decide' => Ability::RunAccessReviews,
             'admin.apps.reviews.store' => Ability::RunAccessReviews,

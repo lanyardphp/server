@@ -1179,6 +1179,64 @@ describe('people', () => {
         ).toBeNull();
     });
 
+    test('resetting their sign-in methods asks why, sends it and reads the page again', async () => {
+        answering({
+            'GET /api/admin/people/4': [
+                [200, dana({ canResetFactors: true })],
+                [200, dana({ canResetFactors: true, factors: [] })],
+            ],
+            'POST /api/admin/people/4/factors/reset': [
+                200,
+                {
+                    message:
+                        'Dana Reyes’s sign-in methods are reset. They add a second factor when they next sign in.',
+                },
+            ],
+        });
+        await open('/admin/people/4');
+        const resetting = document.querySelector(
+            '[aria-label="Reset Dana Reyes’s sign-in methods"]',
+        );
+
+        expect(text()).toContain('Authenticator app');
+        button('Reset sign-in methods…', resetting!)?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).not.toBeNull(),
+        );
+        expect(
+            document.querySelector('[role="dialog"]')?.textContent,
+        ).toContain('Their password stays');
+        fill('reset-factors-reason', 'Lost her phone');
+        document
+            .querySelector('[role="dialog"] form')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(text()).toContain(
+                'Dana Reyes’s sign-in methods are reset. They add a second factor when they next sign in.',
+            ),
+        );
+
+        expect(sentTo('POST')).toEqual(['/api/admin/people/4/factors/reset']);
+        expect(sent.find((request) => request.method === 'POST')?.body).toEqual(
+            { reason: 'Lost her phone' },
+        );
+        expect(text()).not.toContain('Authenticator app');
+    });
+
+    test('resetting sign-in methods isn’t offered to whom it’s refused', async () => {
+        answering({
+            'GET /api/admin/people/4': [200, dana()],
+        });
+        await open('/admin/people/4');
+
+        expect(
+            document.querySelector(
+                '[aria-label="Reset Dana Reyes’s sign-in methods"]',
+            ),
+        ).toBeNull();
+        expect(button('Reset sign-in methods…')).toBeUndefined();
+    });
+
     test('a refused reason for offboarding is said beside its field', async () => {
         answering({
             'GET /api/admin/people/4': [200, dana()],
@@ -1482,6 +1540,19 @@ const consoleFields: {
         description: 'Kept in the audit log.',
     },
     {
+        name: 'Reset sign-in methods’ Reason',
+        route: '/admin/people/4',
+        page: {
+            'GET /api/admin/people/4': [200, dana({ canResetFactors: true })],
+        },
+        opener: 'Reset sign-in methods…',
+        sends: 'POST /api/admin/people/4/factors/reset',
+        id: 'reset-factors-reason',
+        input: 'reason',
+        label: 'Reason',
+        description: 'Kept in the audit log.',
+    },
+    {
         name: 'Extend’s Until',
         route: '/admin/requests',
         page: { 'GET /api/admin/requests': [200, requests([])] },
@@ -1593,6 +1664,18 @@ describe('a console dialog with a form', () => {
             page: { 'GET /api/admin/people/4': [200, dana()] },
             opener: 'Offboard…',
             first: 'offboard-reason',
+        },
+        {
+            dialog: 'Reset sign-in methods',
+            route: '/admin/people/4',
+            page: {
+                'GET /api/admin/people/4': [
+                    200,
+                    dana({ canResetFactors: true }),
+                ],
+            },
+            opener: 'Reset sign-in methods…',
+            first: 'reset-factors-reason',
         },
         {
             dialog: 'Extend',

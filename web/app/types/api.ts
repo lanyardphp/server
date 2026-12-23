@@ -618,6 +618,8 @@ export type PersonPage = {
     canUnlock: boolean;
     /** Offboarding, and letting them sign in again: an access admin over everything, or an owner. */
     canOffboard: boolean;
+    /** Resetting their sign-in methods: an access admin over everything, or an owner; never one's own, and only an owner an admin's. The server always sends it. */
+    canResetFactors?: boolean;
 };
 
 /** The console's groups, by display name. */

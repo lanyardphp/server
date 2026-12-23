@@ -6,6 +6,7 @@ use App\Admin\ConsoleAuthorizer;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Models\User;
+use App\People\FactorReset;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -38,11 +39,11 @@ use Lanyard\People\Offboarding;
  * sign-in methods, their failures at signing in and Keyring's log. Every
  * active role reads it, about anyone. An access admin ends one of their
  * sessions, or every one (one over a group, its members'), and one over
- * everything unlocks them (LockoutsController), offboards them with a
- * reason, or lets someone offboarded sign in again. "Invite person" makes
- * an invitation link as the invite command does, shown once; the audit log
- * records the invitation, not the address. Each change answers with what
- * the toast says.
+ * everything unlocks them (LockoutsController), resets their sign-in
+ * methods or offboards them with a reason, or lets someone offboarded sign
+ * in again. "Invite person" makes an invitation link as the invite command
+ * does, shown once; the audit log records the invitation, not the address.
+ * Each change answers with what the toast says.
  *
  * @internal
  */
@@ -140,6 +141,7 @@ final class PeopleController extends Controller
             'canEndSessions' => $this->authorizer->onPerson((string) $request->user()->getAuthIdentifier(), Ability::EndSessions, $id),
             'canUnlock' => $this->authorizer->onPerson((string) $request->user()->getAuthIdentifier(), Ability::UnlockAccounts, $id),
             'canOffboard' => $this->authorizer->onPerson((string) $request->user()->getAuthIdentifier(), Ability::OffboardPeople, $id),
+            'canResetFactors' => $this->authorizer->onPerson((string) $request->user()->getAuthIdentifier(), Ability::ResetFactors, $id),
         ]);
     }
 
@@ -187,6 +189,21 @@ final class PeopleController extends Controller
         $offboarding->offboard((string) $user->id, (string) $request->user()->getAuthIdentifier(), $reason);
 
         return response()->json(['message' => "{$user->name} is offboarded and can’t sign in."]);
+    }
+
+    /**
+     * Every sign-in method of theirs but the password goes, with a reason
+     * the audit log keeps, and their next sign in asks for a second factor
+     * (FactorReset).
+     */
+    public function resetFactors(Request $request, string $person, FactorReset $reset): JsonResponse
+    {
+        $user = self::person($person);
+        $given = $request->validate(['reason' => ['required', 'string', 'max:'.AdminRoles::REASON_MAX_LENGTH]])['reason'];
+
+        $reset->reset($user, (string) $request->user()->getAuthIdentifier(), is_string($given) ? $given : '');
+
+        return response()->json(['message' => "{$user->name}’s sign-in methods are reset. They add a second factor when they next sign in."]);
     }
 
     /** Someone offboarded may sign in again, with nothing offboarding took given back. */
