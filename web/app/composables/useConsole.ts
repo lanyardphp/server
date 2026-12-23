@@ -50,13 +50,17 @@ export async function useConsolePage<P extends Record<string, any>>() {
     reload = page.reload;
 
     if (page.data.value !== null || page.refused.value !== null) {
-        const answer = await call<AdminContext>('GET', '/api/admin/context');
-        useState<AdminContext | null>('admin-context').value = answer.ok
-            ? answer.data
-            : null;
+        await loadConsoleContext();
     }
 
     return page;
+}
+
+/** Asks for the console's frame again, as after a change to the admin's own roles. */
+export async function loadConsoleContext(): Promise<void> {
+    const context = useState<AdminContext | null>('admin-context');
+    const answer = await call<AdminContext>('GET', '/api/admin/context');
+    context.value = answer.ok ? answer.data : null;
 }
 
 /** An app's page in the console. */

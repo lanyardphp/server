@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
+import { totp } from './helpers';
 
 /**
  * compose.yaml's install as someone running it meets it: bin/ci/compose-smoke
@@ -104,6 +105,31 @@ async function signIn(
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
+/**
+ * The second factor every account is asked for first, from the security
+ * page it was sent to, then on to the dashboard its sign in was going to.
+ */
+async function addAuthenticatorApp(
+    page: Page,
+    password: string,
+): Promise<void> {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Authenticator app' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Enter your password' });
+    await confirm.getByLabel('Password').fill(password);
+    await confirm.getByRole('button', { name: 'Continue' }).click();
+
+    const dialog = page.getByRole('dialog');
+    const secret = (await dialog.locator('code').textContent())?.trim() ?? '';
+    await dialog.getByLabel('Code', { exact: true }).fill(totp(secret));
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Save your recovery codes' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'I’ve saved these' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
 }
 
 test("the Nuxt app's documents carry the build's headers, on the paths only development gives Laravel too", async ({
@@ -245,8 +271,23 @@ test("the first admin, made with install-docker.md's commands as written", async
     await expect(
         page.getByText('Add a second factor to carry on'),
     ).toBeVisible();
+    await addAuthenticatorApp(page, password);
 
     const role = runGuide('admin-role');
     expect(role).toContain(`"${email}" may now take owner over everything.`);
-    expect(role).toContain(`"${email}" is an owner until`);
+
+    // Then, as the guide says, /admin and the activation page.
+    await page.goto('/admin');
+    await expect(page).toHaveURL(/\/admin\/activate$/);
+    const activation = page.getByRole('form', { name: 'Activate a role' });
+    await expect(
+        activation
+            .getByLabel('Role', { exact: true })
+            .locator('option:checked'),
+    ).toHaveText('Owner');
+    await activation
+        .getByLabel('Reason', { exact: true })
+        .fill('First sign in to the console');
+    await activation.getByRole('button', { name: 'Activate' }).click();
+    await expect(page.getByText(/^Owner · until \d\d:\d\d$/)).toBeVisible();
 });

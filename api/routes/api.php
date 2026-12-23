@@ -53,7 +53,11 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
         Route::middleware('admin:eligible')->group(function () {
             // The console's frame around every page: its nav, the admin's roles, any break-glass owner.
             Route::get('context', [ConsoleController::class, 'context'])->name('context');
-            Route::get('activate', [ConsoleController::class, 'activate'])->name('activate');
+            // Taking a role wants a verification from the last 5 minutes, and so does its form, so
+            // nothing typed in it is lost to one; ending one's own early doesn't.
+            Route::get('activate', [ConsoleController::class, 'activate'])->middleware('keyring.fresh:5m')->name('activate');
+            Route::post('activate', [ConsoleController::class, 'storeActivation'])->middleware('keyring.fresh:5m')->name('activate.store');
+            Route::delete('activate/{role}', [ConsoleController::class, 'endActivation'])->name('activate.end');
         });
 
         Route::middleware('admin')->group(function () {

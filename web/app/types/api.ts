@@ -303,6 +303,21 @@ export type AdminContext = {
     breakGlass: BreakGlass[];
 };
 
+/** One of the roles someone may take, on the activation page: its ID and its whole name besides. */
+export type ActivationRole = AdminRoleTag & {
+    id: number;
+    /** The role with what it's narrowed to: "Access admin for Staff". */
+    label: string;
+};
+
+/** /admin/activate: the roles someone may take, and for how long, in minutes. */
+export type ActivationPage = {
+    roles: ActivationRole[];
+    durations: number[];
+    /** The duration chosen at first. */
+    preselected: number;
+};
+
 /** One app in the console's lists. */
 export type ConsoleApp = {
     id: string;
