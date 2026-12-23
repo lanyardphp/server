@@ -27,9 +27,10 @@ use Tests\Feature\Oidc\OidcTestCase;
  * factor, from their page in the console or from the shell
  * (php artisan factors:reset). They're signed out everywhere and their
  * tokens end first, then every method but the password goes, recovery
- * codes and trusted devices with them, and all of it once more, so a
- * session that signed in meanwhile can't keep one it added. With a counted
- * second factor gone, a password as short as one beside it may be has to
+ * codes and trusted devices with them, and all of it again until nothing
+ * is left, so a session that signed in meanwhile can't keep one it added.
+ * With a counted second factor gone (an authenticator app, a passkey or a
+ * security key), a password as short as one beside it may be has to
  * change. Their next sign in asks for a new second factor. An access admin
  * over everything, or an owner, does it with a reason, after a
  * verification in the last five minutes; never on themselves, only an
@@ -164,6 +165,19 @@ class FactorResetTest extends OidcTestCase
 
         $this->assertSame([], $this->factorsOf($this->user));
         $this->assertFalse(app(KeyringManager::class)->requiresPasswordChange($this->user), 'A password beside a second factor was as long as one alone.');
+    }
+
+    public function test_a_password_is_held_for_a_change_when_their_only_second_factor_was_a_passkey_or_a_security_key(): void
+    {
+        foreach (['a passkey' => Authenticator::factory()->passkey(), 'a security key' => Authenticator::factory()->securityKey()] as $method => $factory) {
+            $person = User::factory()->create();
+            $factory->for($person, 'authenticatable')->create();
+
+            $this->console()->postJson(route('admin.people.factors.reset', $person->id), ['reason' => 'Lost her key'])->assertOk();
+
+            $this->assertSame([], $this->factorsOf($person));
+            $this->assertTrue(app(KeyringManager::class)->requiresPasswordChange($person), "A password beside {$method} may be shorter.");
+        }
     }
 
     public function test_a_reset_wants_a_reason_and_a_person_named_by_their_id(): void
