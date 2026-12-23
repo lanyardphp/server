@@ -734,3 +734,55 @@ export type MinimumLevelsPage = {
     apps: { id: string; name: string; minAcr: string | null }[];
     groups: { id: number; displayName: string; minAcr: string | null }[];
 };
+
+/** A tab of the Reports page, by its query value. */
+export type ReportTab = 'mfa' | 'inactive' | 'apps';
+
+/** How many who can sign in have a second factor or a passkey, and how many have each kind. */
+export type MfaReport = {
+    people: number;
+    withSecondFactor: number;
+    kinds: { factor: string; people: number }[];
+};
+
+export type InactiveAccount = {
+    id: string;
+    name: string;
+    email: string;
+    joinedAt: string | null;
+    /** Null: never seen. */
+    lastSeenAt: string | null;
+};
+
+/** How many who can sign in were seen in the last `days`, and those who weren't. */
+export type InactiveReport = {
+    days: number;
+    people: number;
+    active: number;
+    /** Never seen first, then whoever has gone unseen longest; at most 100. */
+    accounts: InactiveAccount[];
+    /** How many days Keyring's security log keeps a sign in. */
+    logDays: number;
+};
+
+export type AppUsageRow = {
+    id: string;
+    name: string;
+    retired: boolean;
+    /** Who signed in to it with an ID token, also those who may no longer use it. */
+    people: number;
+    /** Those whose latest sign in there was in the last `days`. */
+    active: number;
+    firstSignInAt: string | null;
+    lastSignInAt: string | null;
+};
+
+export type AppUsageReport = { days: number; apps: AppUsageRow[] };
+
+/** The Reports page: the open tab's report, the others null. */
+export type ReportsPage = {
+    tab: ReportTab;
+    mfa: MfaReport | null;
+    inactive: InactiveReport | null;
+    apps: AppUsageReport | null;
+};

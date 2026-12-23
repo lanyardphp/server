@@ -165,7 +165,7 @@ class ConsoleGuardTest extends TestCase
                 ['title' => 'Directory', 'items' => [['title' => 'People', 'href' => '/admin/people'], ['title' => 'Groups', 'href' => '/admin/groups']]],
                 ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
                 ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests'], ['title' => 'Reviews', 'href' => '/admin/reviews'], ['title' => 'Minimum levels', 'href' => '/admin/minimum-levels'], ['title' => 'Lockouts', 'href' => '/admin/lockouts']]],
-                ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
+                ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity'], ['title' => 'Reports', 'href' => '/admin/reports']]],
                 ['title' => 'Settings', 'items' => [['title' => 'Signing keys', 'href' => '/admin/keys']]],
             ]);
     }
@@ -180,7 +180,7 @@ class ConsoleGuardTest extends TestCase
                 ['title' => 'Directory', 'items' => [['title' => 'People', 'href' => '/admin/people'], ['title' => 'Groups', 'href' => '/admin/groups']]],
                 ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
                 ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests'], ['title' => 'Reviews', 'href' => '/admin/reviews'], ['title' => 'Minimum levels', 'href' => '/admin/minimum-levels'], ['title' => 'Lockouts', 'href' => '/admin/lockouts']]],
-                ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
+                ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity'], ['title' => 'Reports', 'href' => '/admin/reports']]],
                 ['title' => 'Settings', 'items' => [['title' => 'Signing keys', 'href' => '/admin/keys'], ['title' => 'Admin roles', 'href' => '/admin/roles']]],
             ]);
     }

@@ -42,6 +42,7 @@ final readonly class ConsoleContext
         ],
         'Activity' => [
             ['Activity', 'admin.activity', Ability::ReadConsole],
+            ['Reports', 'admin.reports', Ability::ReadConsole],
         ],
         'Settings' => [
             ['Signing keys', 'admin.keys', Ability::ReadConsole],
