@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AccessRequestsController;
 use App\Http\Controllers\Admin\ActivityController;
+use App\Http\Controllers\Admin\AdminRolesController;
 use App\Http\Controllers\Admin\AppsController;
 use App\Http\Controllers\Admin\AssignmentsController;
 use App\Http\Controllers\Admin\ConsoleController;
@@ -110,5 +111,13 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::get('activity', [ActivityController::class, 'index'])->name('activity');
             // A plain form post, so the browser downloads the answer; it wants a verification from the last 5 minutes.
             Route::post('activity/export', [ActivityController::class, 'export'])->middleware('keyring.fresh:5m')->name('activity.export');
+            // An owner's: who may take which admin role, and changing it. Each wants a verification
+            // from the last 5 minutes, the list too, so nothing typed in its form is lost to one.
+            Route::middleware('keyring.fresh:5m')->group(function () {
+                Route::get('roles', [AdminRolesController::class, 'index'])->name('roles');
+                Route::post('roles', [AdminRolesController::class, 'store'])->name('roles.store');
+                Route::delete('roles/{role}', [AdminRolesController::class, 'destroy'])->name('roles.destroy');
+                Route::post('roles/{role}/end', [AdminRolesController::class, 'end'])->name('roles.end');
+            });
         });
     });

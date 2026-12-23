@@ -14,6 +14,7 @@ import type {
     PersonPage,
     RequestCard,
     RequestsPage,
+    RolesPage,
     Session,
 } from '~/types/api';
 
@@ -1897,5 +1898,251 @@ describe('activating an admin role', () => {
         );
 
         expect(sentTo('DELETE')).toEqual(['/api/admin/activate/7']);
+    });
+});
+
+const danaRole = {
+    id: 7,
+    personId: '4',
+    person: 'Dana Reyes',
+    email: 'dana@example.test',
+    role: 'Access admin',
+    scope: 'Staff',
+    activeUntil: '2026-12-19T13:00:00+00:00',
+    canChange: true,
+};
+
+const roles = (given: Partial<RolesPage> = {}): RolesPage => ({
+    roles: [
+        danaRole,
+        {
+            id: 1,
+            personId: '1',
+            person: 'Sam Okafor',
+            email: 'sam@example.test',
+            role: 'Owner',
+            scope: null,
+            activeUntil: '2026-12-19T13:00:00+00:00',
+            canChange: false,
+        },
+    ],
+    groups: [{ name: 'staff', displayName: 'Staff' }],
+    apps: [{ id: 'payroll', name: 'Payroll' }],
+    ...given,
+});
+
+describe('admin roles', () => {
+    test('a grant names the person, the role and what it covers, an owner everything and only an access admin a group, and reads the page again', async () => {
+        answering({
+            'GET /api/admin/roles': [200, roles()],
+            'POST /api/admin/roles': [
+                200,
+                { message: 'Dana Reyes may take Access admin for Staff.' },
+            ],
+        });
+        await open('/admin/roles');
+
+        expect(heading()).toBe('Admin roles');
+        expect(options('grant-role')).toEqual([
+            'Choose a role',
+            'Access admin',
+            'App admin',
+            'Owner',
+        ]);
+        expect(field('grant-role')?.value).toBe('');
+        expect(options('grant-scope')).toEqual(['Everything']);
+
+        choose('grant-role', 'access-admin');
+        await flushPromises();
+        expect(options('grant-scope')).toEqual([
+            'Everything',
+            'Staff',
+            'Payroll',
+        ]);
+        choose('grant-scope', 'group:staff');
+        await flushPromises();
+
+        choose('grant-role', 'app-admin');
+        await flushPromises();
+        expect(options('grant-scope')).toEqual(['Everything', 'Payroll']);
+        // A group an app admin can't cover goes back to everything.
+        expect(field('grant-scope')?.value).toBe('everything');
+
+        choose('grant-role', 'owner');
+        await flushPromises();
+        expect(options('grant-scope')).toEqual(['Everything']);
+
+        choose('grant-role', 'access-admin');
+        await flushPromises();
+        choose('grant-scope', 'group:staff');
+        fill('grant-person', 'dana@example.test');
+        document
+            .querySelector('form[aria-label="Grant a role"]')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() =>
+            expect(text()).toContain(
+                'Dana Reyes may take Access admin for Staff.',
+            ),
+        );
+
+        expect(sent.find(({ method }) => method === 'POST')).toEqual({
+            method: 'POST',
+            url: '/api/admin/roles',
+            body: {
+                person: 'dana@example.test',
+                role: 'access-admin',
+                scope: 'group:staff',
+            },
+        });
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/admin/roles',
+            '/api/admin/context',
+            '/api/admin/roles',
+        ]);
+        expect(field('grant-person')?.value).toBe('');
+    });
+
+    test('a refusal shows by its field', async () => {
+        answering({
+            'GET /api/admin/roles': [200, roles()],
+            'POST /api/admin/roles': [
+                422,
+                {
+                    message: 'There is no group "staff" (scope).',
+                    errors: { scope: ['There is no group "staff" (scope).'] },
+                },
+            ],
+        });
+        await open('/admin/roles');
+
+        choose('grant-role', 'access-admin');
+        await flushPromises();
+        choose('grant-scope', 'group:staff');
+        fill('grant-person', 'dana@example.test');
+        document
+            .querySelector('form[aria-label="Grant a role"]')
+            ?.dispatchEvent(new Event('submit', { cancelable: true }));
+
+        await vi.waitFor(() =>
+            expect(
+                document.getElementById('grant-scope-error')?.textContent,
+            ).toContain('There is no group "staff" (scope).'),
+        );
+        expect(field('grant-scope')?.getAttribute('aria-invalid')).toBe('true');
+    });
+
+    test('each role is listed with what it covers and its end, and nobody is offered to change their own', async () => {
+        answering({
+            'GET /api/admin/roles': [
+                200,
+                roles({
+                    roles: [
+                        { ...danaRole, activeUntil: null },
+                        ...roles().roles.slice(1),
+                    ],
+                }),
+            ],
+        });
+        await open('/admin/roles');
+        const rows = [
+            ...document.querySelectorAll('[aria-label="Admin roles"] tbody tr'),
+        ].map((row) => row.textContent?.replace(/\s+/g, ' ').trim());
+
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toContain('Dana Reyes');
+        expect(rows[0]).toContain('Access admin');
+        expect(rows[0]).toContain('Staff');
+        expect(rows[0]).toContain('Not active');
+        expect(rows[0]).toContain('Revoke…');
+        expect(rows[0]).not.toContain('End now…');
+        expect(rows[1]).toContain('Sam Okafor');
+        expect(rows[1]).toContain('Everything');
+        expect(rows[1]).toContain('Active until');
+        expect(rows[1]).not.toContain('Revoke…');
+        expect(rows[1]).not.toContain('End now…');
+    });
+
+    test('“End now” and “Revoke” on someone’s role say what they do first, then send it and read the page again', async () => {
+        answering({
+            'GET /api/admin/roles': [200, roles()],
+            'POST /api/admin/roles/7/end': [
+                200,
+                {
+                    message:
+                        'Access admin for Staff is no longer active for Dana Reyes.',
+                },
+            ],
+            'DELETE /api/admin/roles/7': [
+                200,
+                {
+                    message:
+                        'Dana Reyes may no longer take Access admin for Staff.',
+                },
+            ],
+        });
+        await open('/admin/roles');
+        const dialog = async () => {
+            await vi.waitFor(() =>
+                expect(
+                    document.querySelector('[role="dialog"]'),
+                ).not.toBeNull(),
+            );
+
+            return document.querySelector('[role="dialog"]')!;
+        };
+        /** Dana's row's button, whose name ends with hers for a screen reader. */
+        const danas = (name: string) =>
+            [
+                ...document.querySelectorAll(
+                    '[aria-label="Admin roles"] tbody tr button',
+                ),
+            ].find((element) =>
+                element.textContent?.trim().startsWith(name),
+            ) as HTMLButtonElement | undefined;
+
+        danas('End now…')?.click();
+        const ending = await dialog();
+        expect(ending.textContent).toContain(
+            'End Access admin for Staff for Dana Reyes?',
+        );
+        expect(ending.textContent).toContain(
+            'What it lets them do in the console stops now. They may take it again, with a reason.',
+        );
+        expect(sent.filter(({ method }) => method !== 'GET')).toEqual([]);
+        button('End Access admin for Staff', ending)?.click();
+        await vi.waitFor(() =>
+            expect(text()).toContain(
+                'Access admin for Staff is no longer active for Dana Reyes.',
+            ),
+        );
+        expect(sentTo('POST')).toEqual(['/api/admin/roles/7/end']);
+        await vi.waitFor(() =>
+            expect(document.querySelector('[role="dialog"]')).toBeNull(),
+        );
+
+        danas('Revoke…')?.click();
+        const revoking = await dialog();
+        expect(revoking.textContent).toContain(
+            'Revoke Access admin for Staff from Dana Reyes?',
+        );
+        expect(revoking.textContent).toContain(
+            'They may no longer take it, and it ends now if it’s active.',
+        );
+        button('Revoke role', revoking)?.click();
+        await vi.waitFor(() =>
+            expect(text()).toContain(
+                'Dana Reyes may no longer take Access admin for Staff.',
+            ),
+        );
+
+        expect(sentTo('DELETE')).toEqual(['/api/admin/roles/7']);
+        expect(sentTo('GET')).toEqual([
+            '/api/session',
+            '/api/admin/roles',
+            '/api/admin/context',
+            '/api/admin/roles',
+            '/api/admin/roles',
+        ]);
     });
 });

@@ -170,6 +170,21 @@ class ConsoleGuardTest extends TestCase
             ]);
     }
 
+    public function test_an_owner_sees_every_page_admin_roles_too(): void
+    {
+        $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
+
+        $this->actingAs($owner)->withAssurance(Assurance::AAL2)->getJson(route('admin.context'))
+            ->assertJsonPath('adminNav', [
+                ['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]],
+                ['title' => 'Directory', 'items' => [['title' => 'People', 'href' => '/admin/people'], ['title' => 'Groups', 'href' => '/admin/groups']]],
+                ['title' => 'Apps', 'items' => [['title' => 'Apps', 'href' => '/admin/apps'], ['title' => 'Agents', 'href' => '/admin/agents']]],
+                ['title' => 'Access', 'items' => [['title' => 'Requests', 'href' => '/admin/requests'], ['title' => 'Minimum levels', 'href' => '/admin/minimum-levels'], ['title' => 'Lockouts', 'href' => '/admin/lockouts']]],
+                ['title' => 'Activity', 'items' => [['title' => 'Activity', 'href' => '/admin/activity']]],
+                ['title' => 'Settings', 'items' => [['title' => 'Signing keys', 'href' => '/admin/keys'], ['title' => 'Admin roles', 'href' => '/admin/roles']]],
+            ]);
+    }
+
     public function test_every_route_that_changes_something_is_in_the_ability_map(): void
     {
         $names = array_column($this->consoleRoutes(), 'name');

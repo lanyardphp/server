@@ -318,6 +318,23 @@ export type ActivationPage = {
     preselected: number;
 };
 
+/** One eligibility on Admin roles: whose it is, the role over what, and its end while it's active. */
+export type AdminRoleRow = AdminRoleTag & {
+    id: number;
+    personId: string;
+    person: string;
+    email: string | null;
+    /** Anyone's but the owner's own. */
+    canChange: boolean;
+};
+
+/** /admin/roles: everyone's admin roles, and the groups and apps a grant may cover. */
+export type RolesPage = {
+    roles: AdminRoleRow[];
+    groups: { name: string; displayName: string }[];
+    apps: { id: string; name: string }[];
+};
+
 /** One app in the console's lists. */
 export type ConsoleApp = {
     id: string;
