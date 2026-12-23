@@ -91,6 +91,7 @@ abstract class TestCase extends BaseTestCase
         ],
         'admin.lockouts' => ['people' => ['*' => ['id', 'name', 'email', 'locks' => ['*' => ['factor', 'everywhere', 'since']], 'canUnlock']]],
         'admin.minimums' => ['provider' => ['acr', 'variable'], 'apps' => ['*' => ['id', 'name', 'minAcr']], 'groups' => ['*' => ['id', 'displayName', 'minAcr']]],
+        'admin.reports' => ['tab', 'mfa', 'inactive', 'apps'],
         'admin.activity' => [
             'kind',
             'lines' => ['*' => ['id', 'at', 'key', 'text', 'wentWell']],
