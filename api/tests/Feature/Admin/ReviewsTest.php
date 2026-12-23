@@ -17,6 +17,7 @@ use Lanyard\Access\Models\GroupMember;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
+use Lanyard\Clients\Clients;
 use Lanyard\Models\Client;
 use Lanyard\Subjects\Subjects;
 use Tests\Feature\Oidc\OidcTestCase;
@@ -231,6 +232,37 @@ class ReviewsTest extends OidcTestCase
         $this->assertFalse(ClientAssignment::query()->where(['client_id' => $this->payroll->id, 'user_id' => $this->dana->id])->exists());
         $this->assertSame([[(string) $owner->id, (string) $this->dana->id, null, ['review_id' => $review]]], $this->rows('unassigned'));
         $this->assertSame($this->payroll->id, DB::table(self::TABLE)->where('action', 'unassigned')->value('client_id'));
+    }
+
+    public function test_an_apps_review_leaves_out_a_group_whose_assignment_to_the_app_expired(): void
+    {
+        $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
+        app(Assignments::class)->assignGroup($this->payroll, 'engineering', '+10 minutes', null);
+        $review = app(AccessReviews::class)->start($this->payroll, null)->id;
+
+        $this->as($owner)->getJson(route('admin.reviews.show', $review))->assertJsonPath('groups', [
+            ['id' => $this->engineering->id, 'name' => 'Engineering', 'reviewId' => null],
+            ['id' => $this->staff->id, 'name' => 'Staff', 'reviewId' => null],
+        ]);
+        $this->travel(11)->minutes();
+        $this->as($owner)->getJson(route('admin.reviews.show', $review))->assertJsonPath('groups', [['id' => $this->staff->id, 'name' => 'Staff', 'reviewId' => null]]);
+    }
+
+    public function test_a_retired_apps_review_is_never_started_again(): void
+    {
+        $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
+        $ledger = $this->makeClient('Ledger', 'https://ledger.test', access: ClientAccess::Assigned);
+        app(Assignments::class)->assignPerson($ledger, 'lee@example.com', null, null);
+        $review = app(AccessReviews::class)->start($ledger, null)->id;
+        app(Clients::class)->retire($ledger, null);
+
+        $this->as($owner)->postJson(route('admin.apps.reviews.store', $ledger->id))->assertNotFound();
+        $this->as($owner)->getJson(route('admin.reviews.show', $review))
+            ->assertOk()
+            ->assertJsonPath('items.0.person', 'Lee Chen')
+            ->assertJsonPath('canStart', false);
+        $this->as($owner)->getJson(route('admin.apps.show', $ledger->id))->assertOk()->assertJsonPath('canReview', false);
+        $this->assertSame([$review], DB::table('lanyard_access_reviews')->where('client_id', $ledger->id)->pluck('id')->map(fn (mixed $id) => (int) $id)->all());
     }
 
     public function test_after_the_deadline_the_unanswered_are_kept_and_review_again_starts_afresh_with_a_new_deadline(): void
