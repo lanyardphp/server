@@ -749,7 +749,7 @@ export type InactiveAccount = {
     id: string;
     name: string;
     email: string;
-    joinedAt: string;
+    joinedAt: string | null;
     /** Null: never seen. */
     lastSeenAt: string | null;
 };

@@ -2561,7 +2561,7 @@ describe('reports', () => {
                                 id: '5',
                                 name: 'Ali Haidari',
                                 email: 'ali@example.test',
-                                joinedAt: '2026-06-01T09:00:00+00:00',
+                                joinedAt: null,
                                 lastSeenAt: '2026-09-24T09:59:00+00:00',
                             },
                         ],
@@ -2594,6 +2594,7 @@ describe('reports', () => {
         expect(rows[0]![0]).toContain('bo@example.test');
         expect(rows[0]![1]).toBe(fullDate('2026-06-01T09:00:00+00:00'));
         expect(rows[0]![2]).toBe('Never');
+        expect(rows[1]![1]).toBe('');
         expect(rows[1]![2]).toBe(fullDate('2026-09-24T09:59:00+00:00'));
         expect(text()).not.toContain('are listed');
     });

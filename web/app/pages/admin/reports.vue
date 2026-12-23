@@ -123,7 +123,13 @@ const tabPath = (tab: ReportTab) =>
                                     {{ account.email }}
                                 </div>
                             </td>
-                            <td>{{ fullDate(account.joinedAt) }}</td>
+                            <td>
+                                {{
+                                    account.joinedAt
+                                        ? fullDate(account.joinedAt)
+                                        : ''
+                                }}
+                            </td>
                             <td>
                                 {{
                                     account.lastSeenAt
