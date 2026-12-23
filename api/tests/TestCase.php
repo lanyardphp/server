@@ -53,7 +53,7 @@ abstract class TestCase extends BaseTestCase
             'tab',
             'app' => ['id', 'name', 'host', 'kind', 'retired', 'retiredAt', 'minimumLevel', 'minimumRaised', 'access', 'signals', 'lastSignInAt', 'confidential', 'metadataDocument', 'redirectUris', 'postLogoutRedirectUris', 'backchannelLogoutUri', 'scopes', 'claims', 'sector', 'minAcr', 'initiateLoginUri', 'refreshTokens', 'firstParty', 'everyone', 'requestable', 'previousSecretUntil'],
             'levels', 'who' => ['groups', 'people'], 'groups', 'waiting', 'stream', 'deliveries', 'activity',
-            'can' => ['changeSettings', 'manageAccess', 'makeFirstParty', 'rotateSecret', 'retire'],
+            'can' => ['changeSettings', 'manageAccess', 'makeFirstParty', 'rotateSecret', 'retire'], 'canReview',
         ],
         'admin.keys' => ['keys' => ['*' => ['kid', 'state', 'retiredAt']], 'canManage'],
         'admin.roles' => [
@@ -80,7 +80,14 @@ abstract class TestCase extends BaseTestCase
             'group' => ['id', 'name', 'displayName', 'minAcr'],
             'members' => ['*' => ['id', 'name', 'email', 'until', 'canRemove']],
             'apps' => ['*' => ['app', 'appId', 'until']],
-            'canManage', 'canManageMembers', 'canChangeMinimum', 'levels',
+            'canManage', 'canManageMembers', 'canChangeMinimum', 'levels', 'canReview',
+        ],
+        'admin.reviews' => ['reviews' => ['*' => [...self::REVIEW, 'people', 'waiting']]],
+        'admin.reviews.show' => [
+            'review' => self::REVIEW,
+            'items' => ['*' => ['id', 'personId', 'person', 'email', 'lastSignInAt', 'lastSignInApp', 'decision', 'decidedBy', 'decidedAt', 'canDecide']],
+            'groups' => ['*' => ['id', 'name', 'reviewId']],
+            'canStart',
         ],
         'admin.lockouts' => ['people' => ['*' => ['id', 'name', 'email', 'locks' => ['*' => ['factor', 'everywhere', 'since']], 'canUnlock']]],
         'admin.minimums' => ['provider' => ['acr', 'variable'], 'apps' => ['*' => ['id', 'name', 'minAcr']], 'groups' => ['*' => ['id', 'displayName', 'minAcr']]],
@@ -97,6 +104,9 @@ abstract class TestCase extends BaseTestCase
 
     /** One app in the console's lists, as the Nuxt app reads it. */
     private const array APP_ROW = ['id', 'name', 'host', 'kind', 'retired', 'retiredAt', 'minimumLevel', 'minimumRaised', 'access', 'signals', 'lastSignInAt'];
+
+    /** An access review in the console, as the Nuxt app reads it. */
+    private const array REVIEW = ['id', 'kind', 'scopeId', 'name', 'startedAt', 'startedBy', 'deadline', 'ended'];
 
     /** What /api/session answers, every key of it the Nuxt app reads. */
     private const array SESSION = ['user', 'name', 'now', 'status', 'statusMessage', 'replaceRecoveryCodes', 'demoLocation'];

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Lanyard\Access\Events\AccessChanged;
+use Lanyard\Access\Events\AccessReviewChanged;
 use Lanyard\Access\Models\Group;
 use Lanyard\Admin\Ability;
 use Lanyard\Audit\AuditEvent;
@@ -58,6 +59,7 @@ final class ActivityController extends Controller
         AccessChanged::REQUESTED, AccessChanged::REQUEST_APPROVED, AccessChanged::REQUEST_DENIED,
         AccessChanged::CLIENT_MINIMUM_SET, AccessChanged::GROUP_MINIMUM_SET, AccessChanged::MINIMUM_APPLIED,
         AccessChanged::CLIENT_CLAIM_MAPPED, AccessChanged::CLAIM_GROUP_ADDED, AccessChanged::CLAIM_GROUP_REMOVED,
+        AccessReviewChanged::STARTED, AccessReviewChanged::DECIDED,
         PersonChanged::INVITED, PersonChanged::UNLOCKED, PersonChanged::OFFBOARDED, PersonChanged::ENABLED,
     ];
 
@@ -80,7 +82,7 @@ final class ActivityController extends Controller
     ];
 
     /** What a row's details add to its line, by key. */
-    private const array SHOWN = ['acr', 'min_acr', 'access', 'requestable', 'role', 'event_type', 'issuer', 'format', 'sessions', 'factors'];
+    private const array SHOWN = ['acr', 'min_acr', 'access', 'requestable', 'role', 'event_type', 'issuer', 'format', 'sessions', 'factors', 'decision'];
 
     /** The rows that end well: the only green line. */
     private const array WENT_WELL = [

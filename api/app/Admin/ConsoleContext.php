@@ -36,6 +36,7 @@ final readonly class ConsoleContext
         ],
         'Access' => [
             ['Requests', 'admin.requests', Ability::ReadConsole],
+            ['Reviews', 'admin.reviews', Ability::ReadConsole],
             ['Minimum levels', 'admin.minimums', Ability::ReadConsole],
             ['Lockouts', 'admin.lockouts', Ability::ReadConsole],
         ],

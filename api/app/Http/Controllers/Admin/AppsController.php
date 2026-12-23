@@ -161,6 +161,7 @@ final class AppsController extends Controller
                 'rotateSecret' => $app->confidential() && $may(Ability::ChangeAppSettings),
                 'retire' => $may(Ability::RetireApps),
             ],
+            'canReview' => $may(Ability::RunAccessReviews),
         ]);
     }
 

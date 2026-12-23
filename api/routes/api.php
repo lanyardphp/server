@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\GroupsController;
 use App\Http\Controllers\Admin\LockoutsController;
 use App\Http\Controllers\Admin\MinimumLevelsController;
 use App\Http\Controllers\Admin\PeopleController;
+use App\Http\Controllers\Admin\ReviewsController;
 use App\Http\Controllers\Admin\SigningKeysController;
 use App\Http\Controllers\AskForAccessController;
 use App\Http\Controllers\DashboardController;
@@ -81,7 +82,12 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::post('apps/{client}/requests/{accessRequest}/approve', [AccessRequestsController::class, 'approve'])->where('client', '.+')->name('requests.approve');
             Route::post('apps/{client}/requests/{accessRequest}/decline', [AccessRequestsController::class, 'decline'])->where('client', '.+')->name('requests.decline');
             Route::patch('apps/{client}/people/{person}/until', [AccessRequestsController::class, 'extendAssignment'])->where('client', '.+')->name('assignments.extend');
+            // An access review is started and decided under the group or app it's of.
+            Route::post('apps/{client}/reviews', [ReviewsController::class, 'startForApp'])->where('client', '.+')->name('apps.reviews.store');
+            Route::post('apps/{client}/reviews/{review}/items/{item}', [ReviewsController::class, 'decideForApp'])->where('client', '.+')->name('apps.reviews.decide');
             Route::get('requests', [AccessRequestsController::class, 'index'])->name('requests');
+            Route::get('reviews', [ReviewsController::class, 'index'])->name('reviews');
+            Route::get('reviews/{review}', [ReviewsController::class, 'show'])->name('reviews.show');
             Route::get('people', [PeopleController::class, 'index'])->name('people');
             Route::post('people/invite', [PeopleController::class, 'invite'])->name('people.invite');
             Route::get('people/{person}', [PeopleController::class, 'show'])->name('people.show');
@@ -103,6 +109,8 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::post('groups/{group}/members', [GroupsController::class, 'addMember'])->name('members.store');
             Route::delete('groups/{group}/members/{person}', [GroupsController::class, 'removeMember'])->name('members.destroy');
             Route::patch('groups/{group}/members/{person}/until', [AccessRequestsController::class, 'extendMembership'])->name('members.extend');
+            Route::post('groups/{group}/reviews', [ReviewsController::class, 'startForGroup'])->name('groups.reviews.store');
+            Route::post('groups/{group}/reviews/{review}/items/{item}', [ReviewsController::class, 'decideForGroup'])->name('groups.reviews.decide');
             Route::get('agents', [AppsController::class, 'agents'])->name('agents');
             Route::get('keys', [SigningKeysController::class, 'index'])->name('keys');
             Route::post('keys/rotate', [SigningKeysController::class, 'rotate'])->name('keys.rotate');
