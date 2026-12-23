@@ -159,6 +159,23 @@ class ReportsTest extends TestCase
         ]);
     }
 
+    public function test_inactive_accounts_lists_the_100_unseen_longest(): void
+    {
+        $this->travelTo(CarbonImmutable::parse(self::JOINED));
+        User::factory()->count(100)->sequence(fn ($sequence) => ['name' => sprintf('Zed %03d', $sequence->index)])->create();
+        $this->travelTo(CarbonImmutable::parse(self::NOW));
+
+        $inactive = $this->console()->getJson(route('admin.reports', ['tab' => 'inactive']))
+            ->assertJsonPath('inactive.people', 107)
+            ->assertJsonPath('inactive.active', 4)
+            ->json('inactive.accounts');
+
+        // Never seen, by name: Bo, Noor and the first 98 of them; Ali, seen once, and the last two are left out.
+        $this->assertCount(100, $inactive);
+        $this->assertSame(['Bo Lindqvist', 'Noor Aziz', 'Zed 000'], array_column(array_slice($inactive, 0, 3), 'name'));
+        $this->assertSame('Zed 097', $inactive[99]['name']);
+    }
+
     public function test_app_usage_lists_each_app_with_its_sign_ins_and_those_active_in_30_days(): void
     {
         $this->assertAppPage($this->console()->getJson(route('admin.reports', ['tab' => 'apps'])), 'admin.reports')->assertExactJson([
