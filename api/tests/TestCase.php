@@ -73,7 +73,7 @@ abstract class TestCase extends BaseTestCase
             'groups' => ['*' => ['name', 'until']],
             'assignments' => ['*' => ['app', 'appId', 'until']],
             'grants' => ['*' => ['app', 'appId', 'firstSignedInAt', 'lastSignedInAt']],
-            'sessions', 'factors' => ['*' => ['factor', 'name', 'createdAt', 'lastUsedAt']], 'log', 'canEndSessions', 'canOffboard',
+            'sessions', 'factors' => ['*' => ['factor', 'name', 'createdAt', 'lastUsedAt']], 'log', 'canEndSessions', 'canOffboard', 'canResetFactors',
         ],
         'admin.groups' => ['groups' => ['*' => ['id', 'name', 'displayName', 'members', 'apps', 'minAcr']], 'canManage'],
         'admin.groups.show' => [

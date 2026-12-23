@@ -61,6 +61,7 @@ final class ActivityController extends Controller
         AccessChanged::CLIENT_CLAIM_MAPPED, AccessChanged::CLAIM_GROUP_ADDED, AccessChanged::CLAIM_GROUP_REMOVED,
         AccessReviewChanged::STARTED, AccessReviewChanged::DECIDED,
         PersonChanged::INVITED, PersonChanged::UNLOCKED, PersonChanged::OFFBOARDED, PersonChanged::ENABLED,
+        PersonChanged::FACTORS_RESET,
     ];
 
     private const array LOGOUT = [RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED, PersonChanged::SESSIONS_ENDED];
@@ -74,6 +75,7 @@ final class ActivityController extends Controller
     private const array LABELS = [
         AccessChanged::REQUESTED => 'Access requested',
         AccessChanged::MINIMUM_APPLIED => 'Minimum applied now',
+        PersonChanged::FACTORS_RESET => 'Sign-in methods reset',
         AdminRoleChanged::BREAK_GLASS_ACTIVATED => 'Break-glass activated',
         RecordInAuditLog::REFRESH_TOKEN_REUSED => 'Refresh token used twice',
         RecordInAuditLog::LOGOUT_DELIVERED => 'Logout token delivered',
