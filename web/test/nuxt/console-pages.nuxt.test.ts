@@ -16,6 +16,7 @@ import type {
     RequestsPage,
     ReviewItem,
     ReviewPage,
+    ReviewsPage,
     RolesPage,
     Session,
 } from '~/types/api';
@@ -2347,5 +2348,105 @@ describe('access reviews', () => {
         );
         expect(sentTo('POST')).toEqual(['/api/admin/apps/payroll/reviews']);
         expect(text()).toContain('A review of Payroll is started.');
+    });
+
+    test('an app’s Access tab starts a review of the people given it, which opens once made', async () => {
+        answering({
+            'GET /api/admin/apps/payroll?tab=access': [
+                200,
+                { ...payroll, tab: 'access', canReview: true },
+            ],
+            'POST /api/admin/apps/payroll/reviews': [
+                201,
+                { id: 4, message: 'A review of Payroll is started.' },
+            ],
+            'GET /api/admin/reviews/4': [
+                200,
+                reviewed(
+                    { id: 4, kind: 'app', scopeId: 'payroll', name: 'Payroll' },
+                    [],
+                ),
+            ],
+        });
+        await open('/admin/apps/payroll?tab=access');
+
+        button('Start a review…')?.click();
+        const starting = await dialog();
+        expect(starting.textContent).toContain('Review Payroll?');
+        expect(sentTo('POST')).toEqual([]);
+        button('Start review', starting)?.click();
+
+        await vi.waitFor(() => expect(heading()).toBe('Review of Payroll'));
+        expect(sentTo('POST')).toEqual(['/api/admin/apps/payroll/reviews']);
+        expect(navigateTo).toHaveBeenCalledWith('/admin/reviews/4');
+        expect(useRouter().currentRoute.value.fullPath).toBe(
+            '/admin/reviews/4',
+        );
+    });
+
+    test.each([
+        ['overview', true],
+        ['access', false],
+    ] as const)(
+        'an app’s %s tab with canReview %s offers no review',
+        async (tab, canReview) => {
+            const route =
+                tab === 'access'
+                    ? '/admin/apps/payroll?tab=access'
+                    : '/admin/apps/payroll';
+            answering({
+                [`GET /api${route}`]: [200, { ...payroll, tab, canReview }],
+            });
+
+            await open(route);
+
+            expect(heading()).toBe('Payroll');
+            expect(button('Start a review…')).toBeUndefined();
+        },
+    );
+
+    test('the list says how many of a review’s people still wait, and of an ended one that the rest are kept', async () => {
+        const listed = (
+            id: number,
+            name: string,
+            ended: boolean,
+        ): ReviewsPage['reviews'][number] => ({
+            ...reviewed({ id, name, ended }, []).review,
+            people: 3,
+            waiting: 2,
+        });
+        answering({
+            'GET /api/admin/reviews': [
+                200,
+                {
+                    reviews: [
+                        listed(4, 'Staff', false),
+                        listed(3, 'Engineering', true),
+                    ],
+                } satisfies ReviewsPage,
+            ],
+        });
+        await open('/admin/reviews');
+        const cells = (name: string) =>
+            [
+                ...[
+                    ...document.querySelectorAll(
+                        '[aria-label="Reviews"] tbody tr',
+                    ),
+                ]
+                    .find((row) => row.textContent?.includes(name))!
+                    .querySelectorAll('td'),
+            ].map((cell) => cell.textContent?.trim());
+
+        expect(heading()).toBe('Reviews');
+        expect(cells('Staff')[3]).toBe('2 of 3');
+        expect(cells('Staff')[2]).not.toContain('Ended');
+        expect(cells('Engineering')[3]).toBe('None: the rest are kept');
+        expect(cells('Engineering')[2]).toContain('Ended');
+        expect(
+            [...document.querySelectorAll('[aria-label="Reviews"] a')].map(
+                (link) => link.getAttribute('href'),
+            ),
+        ).toEqual(['/admin/reviews/4', '/admin/reviews/3']);
     });
 });
