@@ -41,10 +41,9 @@ use Lanyard\People\Offboarding;
  * sessions, or every one (one over a group, its members'), and one over
  * everything unlocks them (LockoutsController), resets their sign-in
  * methods or offboards them with a reason, or lets someone offboarded sign
- * in again. "Invite person" makes
- * an invitation link as the invite command does, shown once; the audit log
- * records the invitation, not the address. Each change answers with what
- * the toast says.
+ * in again. "Invite person" makes an invitation link as the invite command
+ * does, shown once; the audit log records the invitation, not the address.
+ * Each change answers with what the toast says.
  *
  * @internal
  */
