@@ -6,8 +6,9 @@ definePageMeta({ layout: 'admin' });
 /**
  * One group in the console: its members with when each membership ends,
  * the apps it's assigned to and its minimum level. An access admin over
- * the group adds and removes members and sets its minimum level here; one
- * over everything, or an owner, renames or deletes it.
+ * the group adds and removes members, sets its minimum level and starts a
+ * review of its members here; one over everything, or an owner, renames or
+ * deletes it.
  */
 const { data: page, refused, reload } = await useConsolePage<GroupPage>();
 
@@ -27,18 +28,25 @@ useHead({ title: () => page.value?.group.displayName ?? 'Group' });
             <span aria-hidden="true"> / </span>{{ page.group.displayName }}
         </nav>
 
-        <div class="flex flex-col gap-1">
-            <h1 class="text-[34px] leading-[1.08]">
-                {{ page.group.displayName }}
-            </h1>
-            <div
-                class="flex flex-wrap items-center gap-2 text-sm text-muted-ink"
-            >
-                <span class="font-mono text-xs">{{ page.group.name }}</span>
-                <UBadge v-if="page.group.minAcr"
-                    >{{ page.group.minAcr }} floor</UBadge
+        <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="flex flex-col gap-1">
+                <h1 class="text-[34px] leading-[1.08]">
+                    {{ page.group.displayName }}
+                </h1>
+                <div
+                    class="flex flex-wrap items-center gap-2 text-sm text-muted-ink"
                 >
+                    <span class="font-mono text-xs">{{ page.group.name }}</span>
+                    <UBadge v-if="page.group.minAcr"
+                        >{{ page.group.minAcr }} floor</UBadge
+                    >
+                </div>
             </div>
+            <ReviewStart
+                v-if="page.canReview"
+                :of="{ kind: 'group', scopeId: page.group.id }"
+                :name="page.group.displayName"
+            />
         </div>
 
         <div

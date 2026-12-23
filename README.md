@@ -1,6 +1,6 @@
 # Lanyard server
 
-Lanyard's standalone identity provider: a Laravel API and a Nuxt app, whose sign-in is [Keyring](https://github.com/entity/keyring) (passwords, passkeys, security keys, two-factor, risk signals), with Lanyard's provider (`lanyard/lanyard`, `lanyard/keyring`) and directory (`lanyard/directory`) installed, and an admin console for apps, people, groups, access, activity, signing keys and admin roles. Apps sign in to it with any OpenID client, or with `lanyard/connect`.
+Lanyard's standalone identity provider: a Laravel API and a Nuxt app, whose sign-in is [Keyring](https://github.com/entity/keyring) (passwords, passkeys, security keys, two-factor, risk signals), with Lanyard's provider (`lanyard/lanyard`, `lanyard/keyring`) and directory (`lanyard/directory`) installed, and an admin console for apps, people, groups, access, access reviews, activity, signing keys and admin roles. Apps sign in to it with any OpenID client, or with `lanyard/connect`.
 
 Lanyard's packages, their docs and the test relying party live in the monorepo, [`lanyardphp/lanyard`](https://github.com/lanyardphp/lanyard). This repository is the server: the Laravel app in `api/` and the Nuxt app in `web/` that serves every page, with the browser suites, the conformance runs and the CI scripts around it. [`docs/environment.md`](docs/environment.md) lists the variables it reads.
 
