@@ -24,13 +24,16 @@
 # break-glass for the guide's first admin; APP_KEY rotated with the old key
 # in APP_PREVIOUS_KEYS, after which lanyard:sweep still finds the sessions
 # from before, so the tokens the spec's app holds stay live; LANYARD_SECRETS
-# rotated; a signing key revoked, which leaves the JWKS. Last, the backup,
-# from before all of that, restored as the guide's restore of an older
-# backup says: the revoked key is back until it is revoked again, a person
-# is shut out again, neither the app, the worker nor the scheduler runs
-# until everyone is signed out, and after that no access or refresh token
-# of anyone's is live. Every block of operations.md is one this or
-# bin/ci/bare-metal-check runs.
+# rotated; a signing key revoked, which leaves the JWKS; then what a leak of
+# the database with .env needs, after which nobody has an authenticator app,
+# recovery codes or a live token and everyone is asked for a new password.
+# Last, the backup, from before all of that, restored as the guide's restore
+# of an older backup says: the revoked key is back until it is revoked
+# again, the guide's first admin may take a role and has sign-in methods
+# again until they're taken away again, a person is shut out again, neither
+# the app, the worker nor the scheduler runs until everyone is signed out,
+# and after that no access or refresh token of anyone's is live. Every block
+# of operations.md is one this or bin/ci/bare-metal-check runs.
 #
 # compose.dev.yaml runs this checkout through nuxt dev: /ready, the Nuxt app's
 # document, /api/session and Vite's client for hot reload. Its PHP runs as
@@ -128,11 +131,11 @@ unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR 
 [[ -z $unnamed ]] || fail "install-docker.md has commands nothing runs: $unnamed"
 # bin/ci/bare-metal-check runs the rest.
 names=$(sed -n '/^<!-- check: bare-metal-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operations" | sort | tr '\n' ' ')
-[[ $names == 'docker-admin-grant docker-admin-list docker-break-glass docker-env-apply docker-factors-reset docker-keys-revoke docker-keys-rotate docker-restore docker-restore-revoke-key docker-restore-shut-out docker-restore-start ' ]] || fail "operations.md's blocks for Docker are $names, not the ones this runs"
+[[ $names == 'docker-admin-grant docker-admin-list docker-break-glass docker-env-apply docker-factors-reset docker-keys-leaked docker-keys-revoke docker-keys-rotate docker-restore docker-restore-reset-factors docker-restore-revoke-key docker-restore-revoke-role docker-restore-shut-out docker-restore-start ' ]] || fail "operations.md's blocks for Docker are $names, not the ones this runs"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
 [[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
 # Nothing serves the restored database before everyone is signed out.
-restore=$(for block in docker-restore docker-restore-revoke-key docker-restore-shut-out docker-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
+restore=$(for block in docker-restore docker-restore-revoke-key docker-restore-revoke-role docker-restore-reset-factors docker-restore-shut-out docker-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
 first=$(grep -m1 -E 'keyring:sign-out --all --force|docker compose (up|start|restart)' <<<"$restore" || true)
 [[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore with Docker starts the app before signing everyone out: $first"
 docker build --quiet --build-context monorepo="$(bin/ci/monorepo-path)" --tag "$image" . >/dev/null
@@ -234,6 +237,15 @@ run_operations docker-keys-revoke "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:
 [[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after lanyard:keys:revoke"
 echo "a revoked key, $kid, leaves the JWKS"
 
+methods=$(query "select count(*) from keyring_authenticators where factor in ('totp', 'recovery')")
+(( methods > 0 )) || fail "nobody has an authenticator app or recovery codes to take away after a leak"
+run_operations docker-keys-leaked >/dev/null
+[[ $(query "select count(*) from keyring_authenticators where factor in ('totp', 'recovery')") == 0 ]] || fail "after operations.md's commands for a leak, someone still has an authenticator app or recovery codes"
+[[ $(live_tokens) == 0 ]] || fail "after operations.md's commands for a leak, $(live_tokens) access or refresh tokens are live"
+unheld=$(query "select count(*) from users where not exists (select 1 from keyring_password_holds where authenticatable_id::text = users.id::text and lifted_at is null)")
+[[ $unheld == 0 ]] || fail "after operations.md's commands for a leak, $unheld people aren't asked for a new password"
+echo "after operations.md's commands for a leak, the $methods authenticator apps and sets of recovery codes are gone, no token is live and everyone is asked for a new password"
+
 # LANYARD_SECRETS still has the dump's secret, and APP_PREVIOUS_KEYS its
 # key, as the restore wants first.
 run_operations docker-restore "s/lanyard-[0-9-]*\.dump/$dump/"
@@ -241,6 +253,12 @@ run_operations docker-restore "s/lanyard-[0-9-]*\.dump/$dump/"
 run_operations docker-restore-revoke-key "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $kid/" >/dev/null
 [[ $(query "select count(*) from lanyard_signing_keys where kid = '$kid'") == 0 ]] || fail "the revoked key, $kid, is still there after revoking it again"
 person=$(query "select id from users where email = 'you@example.com'")
+(( $(query "select count(*) from lanyard_admin_roles where user_id = '$person'") > 0 )) || fail "restoring $dump didn't bring back user $person's owner role"
+run_operations docker-restore-revoke-role >/dev/null
+[[ $(query "select count(*) from lanyard_admin_roles where user_id = '$person'") == 0 ]] || fail "user $person may still take an admin role after it was taken away again"
+(( $(query "select count(*) from keyring_authenticators where authenticatable_id = '$person'") > 0 )) || fail "restoring $dump didn't bring back user $person's sign-in methods"
+run_operations docker-restore-reset-factors >/dev/null
+[[ $(query "select count(*) from keyring_authenticators where authenticatable_id = '$person'") == 0 ]] || fail "user $person still has sign-in methods after resetting them again"
 run_operations docker-restore-shut-out "s/where id in ([0-9, ]*)/where id in ($person)/" >/dev/null
 [[ $(query "select count(*) from users where id = $person and disabled_at is not null") == 1 ]] || fail "shutting out user $person again left them able to sign in"
 running=$(docker compose ps --status running --services | awk '/^(app|worker|scheduler)$/ { printf " %s", $0 }')
@@ -251,7 +269,7 @@ run_operations docker-restore-start
 wait_for "$url/ready" "$install/ca.crt"
 [[ $(live_tokens) == 0 ]] || fail "after restoring $dump and signing everyone out, $(live_tokens) access or refresh tokens are live"
 [[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS has $kid again after restoring $dump"
-echo "with $dump restored as operations.md says, $kid is revoked again, user $person is shut out again, and none of the $restored live tokens it brought back is live"
+echo "with $dump restored as operations.md says, $kid is revoked again, user $person's role and sign-in methods are taken away again and they're shut out again, and none of the $restored live tokens it brought back is live"
 docker compose down --volumes --timeout 5
 
 echo '==> compose.dev.yaml'

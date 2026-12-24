@@ -24,8 +24,11 @@
 # - then docs/operations.md's blocks for a server of its own, on 0.0.2:
 #   break-glass for someone whose address is checked, APP_KEY and
 #   LANYARD_SECRETS rotated, each answering /ready after, a signing key
-#   revoked, which leaves the JWKS, and a backup restored as the restore of
-#   an older backup says. PostgreSQL's tools are stand-ins that refuse while
+#   revoked, which leaves the JWKS, what a leak of the database with .env
+#   needs, after which nobody has an authenticator app or recovery codes and
+#   everyone is asked for a new password, and a backup restored as the
+#   restore of an older backup says, which takes their owner role away
+#   again. PostgreSQL's tools are stand-ins that refuse while
 #   one of Lanyard's units runs, and its blocks sign everyone out before
 #   they start one, so the restore proves its order and its commands
 #   (bin/ci/compose-smoke restores a real dump the same way, with
@@ -76,13 +79,13 @@ fail() {
 
 # bin/ci/compose-smoke runs the rest.
 names=$(sed -n '/^<!-- check: docker-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operations" | sort | tr '\n' ' ')
-[[ $names == 'bare-metal-admin-grant bare-metal-admin-list bare-metal-break-glass bare-metal-env-apply bare-metal-factors-reset bare-metal-keys-revoke bare-metal-keys-rotate bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-shut-out bare-metal-restore-start ' ]] || fail "operations.md's blocks for a server of its own are $names, not the ones this runs"
+[[ $names == 'bare-metal-admin-grant bare-metal-admin-list bare-metal-break-glass bare-metal-env-apply bare-metal-factors-reset bare-metal-keys-leaked bare-metal-keys-revoke bare-metal-keys-rotate bare-metal-restore bare-metal-restore-reset-factors bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-shut-out bare-metal-restore-start ' ]] || fail "operations.md's blocks for a server of its own are $names, not the ones this runs"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
 [[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
 # Nothing serves the restored database before everyone is signed out (the
 # stand-ins for PostgreSQL's tools refuse while a unit runs, so nothing
 # starts before them).
-restore=$(for block in bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-shut-out bare-metal-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
+restore=$(for block in bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-reset-factors bare-metal-restore-shut-out bare-metal-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
 first=$(grep -m1 -E 'keyring:sign-out --all --force|systemctl (start|restart|enable)' <<<"$restore" || true)
 [[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore on a server of its own starts Lanyard before signing everyone out: $first"
 # upgrading.md's Docker blocks pull a published image, which nothing here has.
@@ -163,6 +166,12 @@ release_policy() { # <version>
 jwks_kids() {
     curl -fsS "$url/oauth/jwks" |
         php -r 'echo implode(" ", array_column(json_decode(stream_get_contents(STDIN), true)["keys"], "kid"));'
+}
+
+# What PHP prints for <code>, run in the app by tinker (PsySH writes its
+# config under XDG_CONFIG_HOME, which the image sets to /config).
+tinker() { # <code>
+    docker exec --workdir /srv/lanyard/current/api --env XDG_CONFIG_HOME=/tmp "$container" runuser -u lanyard -- php artisan tinker --execute "$1"
 }
 
 # A value in /srv/lanyard/shared/.env.
@@ -399,8 +408,17 @@ run_operations bare-metal-keys-revoke "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lany
 [[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after lanyard:keys:revoke"
 echo "a revoked key, $kid, leaves the JWKS"
 
+# An authenticator app for you@example.com, which the leak's commands take away.
+made=$(tinker 'Keyring\Models\Authenticator::query()->create(["authenticatable_type" => (new App\Models\User)->getMorphClass(), "authenticatable_id" => App\Models\User::query()->where("email", "you@example.com")->sole()->getKey(), "factor" => "totp", "name" => "Authenticator app", "secret" => "JBSWY3DPEHPK3PXP", "confirmed_at" => now()]); echo Keyring\Models\Authenticator::query()->where("factor", "totp")->count();')
+[[ $made == 1 ]] || fail "making you@example.com an authenticator app left $made"
+run_operations bare-metal-keys-leaked >/dev/null
+left=$(tinker 'echo Keyring\Models\Authenticator::query()->whereIn("factor", ["totp", "recovery"])->count(), " ", App\Models\User::query()->count() - Keyring\Models\PasswordHold::query()->whereNull("lifted_at")->count();')
+[[ $left == '0 0' ]] || fail "after operations.md's commands for a leak, the authenticator apps and recovery codes left and the people not asked for a new password are $left"
+echo "after operations.md's commands for a leak nobody has an authenticator app or recovery codes, and everyone is asked for a new password"
+
 # operations.md's restore, with the backup and <kid> as a reader would edit
-# them in, and what it gave PostgreSQL's tools.
+# them in, and what it gave PostgreSQL's tools. you@example.com may take
+# owner, as someone whose role was revoked since the backup may again.
 sql=$(sql_of bare-metal-restore-shut-out)
 [[ -n $sql && $sql == "$(sql_of docker-restore-shut-out)" ]] || fail "operations.md shuts people out again with other SQL on a server of its own than with Docker, where bin/ci/compose-smoke runs it: $sql"
 restore_backup() { # <kid>
@@ -408,6 +426,10 @@ restore_backup() { # <kid>
     docker exec "$container" rm -f /tmp/postgres.log
     run_operations bare-metal-restore "s@/srv/lanyard/backups/lanyard-[0-9-]*\\.dump@${backups[0]}@"
     run_operations bare-metal-restore-revoke-key "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $1/" >/dev/null
+    [[ $(run_operations bare-metal-admin-list 's/lanyard:admin list$/lanyard:admin list you@example.com/') != *'Nobody may take an admin role.'* ]] || fail "you@example.com may take no admin role for the restore to take away again"
+    run_operations bare-metal-restore-revoke-role >/dev/null
+    run_operations bare-metal-restore-reset-factors >/dev/null
+    [[ $(run_operations bare-metal-admin-list 's/lanyard:admin list$/lanyard:admin list you@example.com/') == *'Nobody may take an admin role.'* ]] || fail "you@example.com may still take an admin role after the restore took it away again"
     run_operations bare-metal-restore-shut-out >/dev/null
     run_operations bare-metal-restore-start
     wait_for_ready
@@ -422,11 +444,12 @@ restore_backup() { # <kid>
 kids=$(jwks_kids)
 kid=${kids%% *}
 restore_backup "$kid"
-echo "the restore stops Lanyard's units before PostgreSQL's tools run, gives pg_restore the backup and psql the SQL compose-smoke runs, revokes $kid again and answers /ready once started"
+echo "the restore stops Lanyard's units before PostgreSQL's tools run, gives pg_restore the backup and psql the SQL compose-smoke runs, revokes $kid again, takes you@example.com's owner role away again and answers /ready once started"
 
 echo '==> upgrading.md, back to 0.0.1'
 kids=$(jwks_kids)
 kid=${kids%% *}
+run_operations bare-metal-admin-grant >/dev/null
 docker exec "$container" mv /srv/lanyard/0.0.1-moved /srv/lanyard/releases/0.0.1
 run_edited "$upgrade" rollback 's@releases/1\.2\.3 @releases/0.0.1 @'
 # shellcheck disable=SC2016 # the container's variables, not the shell's
