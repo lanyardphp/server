@@ -36,6 +36,13 @@ export const SECOND = {
     totpSecret: 'KRUGKIDROVUWG2ZAMJZG653OEBTG66BA',
 };
 
+/** Staff's third member (DatabaseSeeder::THIRD_TOTP_SECRET). */
+export const THIRD = {
+    email: 'third@keyring.test',
+    password: 'password',
+    totpSecret: 'JRQW46LBOJSCA5DINFZGIIDQMVZHG33O',
+};
+
 /** The seeded two-factor account (DatabaseSeeder). */
 export const ALICE = {
     email: '2fa@keyring.test',

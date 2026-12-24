@@ -36,6 +36,9 @@ class DatabaseSeeder extends Seeder
     /** The SSO demo's second person, invited to a team by the first. */
     public const SECOND_TOTP_SECRET = 'KRUGKIDROVUWG2ZAMJZG653OEBTG66BA';
 
+    /** Staff's third member, whom the console's end-to-end spec removes from it. */
+    public const THIRD_TOTP_SECRET = 'JRQW46LBOJSCA5DINFZGIIDQMVZHG33O';
+
     /**
      * Every standard profile claim (OIDC Core 5.1) for the two-factor
      * account, and the conformance suite's accounts (ConformanceSeeder): the
@@ -109,12 +112,20 @@ class DatabaseSeeder extends Seeder
 
         Authenticator::factory()->totp(self::SECOND_TOTP_SECRET)->default()->for($invitee, 'authenticatable')->create($established);
 
+        $third = User::factory()->create([
+            'name' => 'Third User',
+            'email' => 'third@keyring.test',
+        ]);
+
+        Authenticator::factory()->totp(self::THIRD_TOTP_SECRET)->default()->for($third, 'authenticatable')->create($established);
+
         // Who may use which demo app: bin/sso-demo lets Staff use app A and
-        // Engineering app B, so Second User may use app A and not app B.
+        // Engineering app B, so Second User and Third User may use app A and
+        // not app B.
         $groups->create('staff', 'Staff', actorId: null);
         $groups->create('engineering', 'Engineering', actorId: null);
 
-        foreach (['2fa@keyring.test', 'second@keyring.test', 'demo@keyring.test'] as $email) {
+        foreach (['2fa@keyring.test', 'second@keyring.test', 'demo@keyring.test', 'third@keyring.test'] as $email) {
             $members->add('staff', $email, expires: null, actorId: null);
         }
 
@@ -126,6 +137,7 @@ class DatabaseSeeder extends Seeder
             ['demo@keyring.test', 'password', 'none yet: signing in asks for one to be added'],
             ['2fa@keyring.test', 'password', 'TOTP secret '.self::TOTP_SECRET.', recovery codes '.implode(' ', self::RECOVERY_CODES)],
             ['second@keyring.test', 'password', 'TOTP secret '.self::SECOND_TOTP_SECRET],
+            ['third@keyring.test', 'password', 'TOTP secret '.self::THIRD_TOTP_SECRET],
         ]);
     }
 }
