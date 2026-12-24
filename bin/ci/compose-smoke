@@ -20,6 +20,18 @@
 # reader's alone, even from a shell whose umask lets anyone read what it
 # makes. Every block of the guide is one it, or the spec, runs.
 #
+# Then docs/operations.md's blocks for Docker, as written, on that install:
+# break-glass for the guide's first admin; APP_KEY rotated with the old key
+# in APP_PREVIOUS_KEYS, after which lanyard:sweep still finds the sessions
+# from before, so the tokens the spec's app holds stay live; LANYARD_SECRETS
+# rotated; a signing key revoked, which leaves the JWKS. Last, the backup,
+# from before all of that, restored as the guide's restore of an older
+# backup says: the revoked key is back until it is revoked again, a person
+# is shut out again, neither the app, the worker nor the scheduler runs
+# until everyone is signed out, and after that no access or refresh token
+# of anyone's is live. Every block of operations.md is one this or
+# bin/ci/bare-metal-check runs.
+#
 # compose.dev.yaml runs this checkout through nuxt dev: /ready, the Nuxt app's
 # document, /api/session and Vite's client for hot reload. Its PHP runs as
 # the owner of api/, with UID and GID exported as README says: on Linux a
@@ -30,6 +42,7 @@ cd "$(dirname "$0")/../.."
 version=0.0.0-smoke
 image=ghcr.io/lanyardphp/server:$version
 guide=docs/install-docker.md
+operations=docs/operations.md
 required=(LANYARD_VERSION APP_KEY APP_URL LANYARD_SECRETS SERVER_NAME DB_PASSWORD)
 # Compose takes the shell's variables over .env's.
 unset "${required[@]}" HTTP_PORT HTTPS_PORT COMPOSE_FILE COMPOSE_PROJECT_NAME
@@ -73,13 +86,34 @@ wait_for() { # <url> <ca>
     done
 }
 
-# A block of the guide, as written, in the install's folder; <sed> edits it
+# A block of <file>, as written, in the install's folder; <sed> edits it
 # as a reader would (their file names).
-run_guide() { # <block> [<sed>]
+run_block() { # <file> <block> [<sed>]
     local block
-    block=$(bin/ci/guide-block "$guide" "$1" | sed "${2:-}")
-    echo "==> install-docker.md: $1" >&2
+    block=$(bin/ci/guide-block "$1" "$2" | sed "${3:-}")
+    echo "==> $(basename "$1"): $2" >&2
     (cd "$install" && bash -euo pipefail -c "$block")
+}
+
+run_guide() { # <block> [<sed>]
+    run_block "$guide" "$@"
+}
+
+run_operations() { # <block> [<sed>]
+    run_block "$operations" "$@"
+}
+
+# What the database answers to <sql>.
+query() { # <sql>
+    # shellcheck disable=SC2016 # the container's variables, not the shell's
+    docker compose exec -T db sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --tuples-only --no-align --set=ON_ERROR_STOP=1' <<<"$1"
+}
+
+# How many access and refresh tokens of people still work: neither revoked
+# nor expired.
+live_tokens() {
+    query "select (select count(*) from lanyard_access_tokens where user_id is not null and not revoked and expires_at > now() at time zone 'utc')
+        + (select count(*) from lanyard_refresh_tokens where user_id is not null and not revoked and expires_at > now() at time zone 'utc')"
 }
 
 jwks_kids() {
@@ -92,6 +126,15 @@ names=$(sed -n 's/^<!-- check: \(.*\) -->$/\1/p' "$guide" | sort | tr '\n' ' ')
 [[ $names == 'admin-invite admin-role backup download env logs restore start ' ]] || fail "install-docker.md's blocks are $names, not the ones this and the spec run"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$guide")
 [[ -z $unnamed ]] || fail "install-docker.md has commands nothing runs: $unnamed"
+# bin/ci/bare-metal-check runs the rest.
+names=$(sed -n '/^<!-- check: bare-metal-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operations" | sort | tr '\n' ' ')
+[[ $names == 'docker-admin-grant docker-admin-list docker-break-glass docker-env-apply docker-factors-reset docker-keys-revoke docker-keys-rotate docker-restore docker-restore-revoke-key docker-restore-shut-out docker-restore-start ' ]] || fail "operations.md's blocks for Docker are $names, not the ones this runs"
+unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
+[[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
+# Nothing serves the restored database before everyone is signed out.
+restore=$(for block in docker-restore docker-restore-revoke-key docker-restore-shut-out docker-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
+first=$(grep -m1 -E 'keyring:sign-out --all --force|docker compose (up|start|restart)' <<<"$restore" || true)
+[[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore with Docker starts the app before signing everyone out: $first"
 docker build --quiet --build-context monorepo="$(bin/ci/monorepo-path)" --tag "$image" . >/dev/null
 
 # The guide's download, swapped for the files a release holds.
@@ -161,6 +204,54 @@ run_guide restore "s/lanyard-[0-9-]*\.dump/$dump/"
 wait_for "$url/ready" "$install/ca.crt"
 [[ $(jwks_kids) == "$kids" ]] || fail "the JWKS's keys changed when the backup was restored: $kids, then $(jwks_kids)"
 echo "with $dump restored the JWKS has the same keys"
+
+echo '==> operations.md, with Docker'
+run_operations docker-admin-list >/dev/null
+run_operations docker-admin-grant >/dev/null
+run_operations docker-factors-reset >/dev/null
+[[ $(run_operations docker-break-glass) == *'is an owner until'* ]] || fail "lanyard:break-glass made nobody an owner"
+echo "break-glass makes the guide's first admin an owner"
+
+tokens=$(live_tokens)
+(( tokens > 0 )) || fail "the spec's app holds no live access or refresh token"
+set_env APP_PREVIOUS_KEYS "$(sed -n 's/^APP_KEY=//p' "$install/.env")"
+set_env APP_KEY "base64:$(openssl rand -base64 32)"
+run_operations docker-env-apply
+wait_for "$url/ready" "$install/ca.crt"
+docker compose exec -T app php api/artisan lanyard:sweep >/dev/null
+[[ $(live_tokens) == "$tokens" ]] || fail "with APP_KEY rotated, lanyard:sweep ended the sessions from before: $tokens live tokens, then $(live_tokens)"
+echo "with APP_KEY rotated and the old key in APP_PREVIOUS_KEYS, the sessions from before keep their $tokens tokens live"
+
+set_env LANYARD_SECRETS "2:$(openssl rand -base64 32),$(sed -n 's/^LANYARD_SECRETS=//p' "$install/.env")"
+run_operations docker-env-apply
+wait_for "$url/ready" "$install/ca.crt"
+run_operations docker-keys-rotate >/dev/null
+[[ $(jwks_kids) == "$kids" ]] || fail "the JWKS's keys changed with a new LANYARD_SECRETS in front, within the hour: $kids, then $(jwks_kids)"
+echo "with a new LANYARD_SECRETS in front the app answers, and the keys stay as they were within the hour"
+
+kid=${kids%% *}
+run_operations docker-keys-revoke "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $kid/" >/dev/null
+[[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after lanyard:keys:revoke"
+echo "a revoked key, $kid, leaves the JWKS"
+
+# LANYARD_SECRETS still has the dump's secret, and APP_PREVIOUS_KEYS its
+# key, as the restore wants first.
+run_operations docker-restore "s/lanyard-[0-9-]*\.dump/$dump/"
+[[ $(query "select count(*) from lanyard_signing_keys where kid = '$kid'") == 1 ]] || fail "restoring $dump didn't bring back the revoked key, $kid"
+run_operations docker-restore-revoke-key "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $kid/" >/dev/null
+[[ $(query "select count(*) from lanyard_signing_keys where kid = '$kid'") == 0 ]] || fail "the revoked key, $kid, is still there after revoking it again"
+person=$(query "select id from users where email = 'you@example.com'")
+run_operations docker-restore-shut-out "s/where id in ([0-9, ]*)/where id in ($person)/" >/dev/null
+[[ $(query "select count(*) from users where id = $person and disabled_at is not null") == 1 ]] || fail "shutting out user $person again left them able to sign in"
+running=$(docker compose ps --status running --services | awk '/^(app|worker|scheduler)$/ { printf " %s", $0 }')
+[[ -z $running ]] || fail "with $dump restored and nobody signed out yet, the restore leaves$running running"
+restored=$(live_tokens)
+(( restored > 0 )) || fail "$dump brought back no live access or refresh token"
+run_operations docker-restore-start
+wait_for "$url/ready" "$install/ca.crt"
+[[ $(live_tokens) == 0 ]] || fail "after restoring $dump and signing everyone out, $(live_tokens) access or refresh tokens are live"
+[[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS has $kid again after restoring $dump"
+echo "with $dump restored as operations.md says, $kid is revoked again, user $person is shut out again, and none of the $restored live tokens it brought back is live"
 docker compose down --volumes --timeout 5
 
 echo '==> compose.dev.yaml'

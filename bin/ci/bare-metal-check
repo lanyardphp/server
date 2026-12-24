@@ -20,20 +20,33 @@
 #   worker and the scheduler run in the new release, /ready still answers
 #   once the old release's folder is gone, other accounts are still shut out,
 #   and in a browser the start page renders with nothing refused
-#   (tests/e2e/release-upgrade.spec.ts).
+#   (tests/e2e/release-upgrade.spec.ts);
+# - then docs/operations.md's blocks for a server of its own, on 0.0.2:
+#   break-glass for someone whose address is checked, APP_KEY and
+#   LANYARD_SECRETS rotated, each answering /ready after, a signing key
+#   revoked, which leaves the JWKS, and a backup restored as the restore of
+#   an older backup says. PostgreSQL's tools are stand-ins that refuse while
+#   one of Lanyard's units runs, and its blocks sign everyone out before
+#   they start one, so the restore proves its order and its commands
+#   (bin/ci/compose-smoke restores a real dump the same way, with
+#   the same SQL to shut someone out again), and it answers /ready once
+#   started again. Every block of operations.md is one this or
+#   bin/ci/compose-smoke runs.
 # The blocks it runs are the ones named in the comment above them
 # (bin/ci/guide-block), with a stand-in for systemctl that runs the guide's
 # units as systemd would, starting a unit with Restart=always again when it
 # stops. The downloads are swapped for the built tarballs, and .env is filled
 # in as a reader would, for SQLite and the file cache, since PostgreSQL and
 # Valkey, and the steps that set them up, aren't here; the backup's pg_dump
-# is a stand-in, run as postgres, that writes a few bytes.
+# is a stand-in, run as postgres, that writes a few bytes, and so are the
+# restore's dropdb, createdb, pg_restore and psql.
 # Not part of bin/ci/all. Removes its images, container and folders.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 install=docs/install-bare-metal.md
 upgrade=docs/upgrading.md
+operations=docs/operations.md
 container=lanyard-bare-metal-check
 work=$(mktemp -d)
 
@@ -55,12 +68,36 @@ fail() {
     exit 1
 }
 
+# bin/ci/compose-smoke runs the rest.
+names=$(sed -n '/^<!-- check: docker-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operations" | sort | tr '\n' ' ')
+[[ $names == 'bare-metal-admin-grant bare-metal-admin-list bare-metal-break-glass bare-metal-env-apply bare-metal-factors-reset bare-metal-keys-revoke bare-metal-keys-rotate bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-shut-out bare-metal-restore-start ' ]] || fail "operations.md's blocks for a server of its own are $names, not the ones this runs"
+unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
+[[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
+# Nothing serves the restored database before everyone is signed out (the
+# stand-ins for PostgreSQL's tools refuse while a unit runs, so nothing
+# starts before them).
+restore=$(for block in bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-shut-out bare-metal-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
+first=$(grep -m1 -E 'keyring:sign-out --all --force|systemctl (start|restart|enable)' <<<"$restore" || true)
+[[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore on a server of its own starts Lanyard before signing everyone out: $first"
+
 # A guide's block, run as written by root in the container, in the folder the
 # tarballs were downloaded to or in <folder>, with $version set as the guide
 # sets it.
 run() { # <guide> <block> <version> [<folder>]
     echo "==> $(basename "$1"): $2 ($3)" >&2
     docker exec --workdir "${4:-/root}" --env version="$3" "$container" bash -euo pipefail -c "$(bin/ci/guide-block "$1" "$2")"
+}
+
+# A block of operations.md, run as written by root in the container; <sed>
+# edits it as a reader would (their key, their dump).
+run_operations() { # <block> [<sed>]
+    echo "==> operations.md: $1" >&2
+    docker exec --workdir /root "$container" bash -euo pipefail -c "$(bin/ci/guide-block "$operations" "$1" | sed "${2:-}")"
+}
+
+# The SQL a block of operations.md pipes to psql.
+sql_of() { # <block>
+    bin/ci/guide-block "$operations" "$1" | sed -n 's/^echo "\(.*\)" | .*/\1/p'
 }
 
 # A unit file the guide says to save, with the site's address in place of the
@@ -100,6 +137,16 @@ wait_for_folder() { # <unit> <folder>
 release_policy() { # <version>
     tar -xzOf "$work/$1/lanyard-server-$1.tar.gz" "lanyard-server-$1/web/.output/csp.json" |
         php -r 'echo json_decode(stream_get_contents(STDIN), true)["headers"]["Content-Security-Policy"];'
+}
+
+jwks_kids() {
+    curl -fsS "$url/oauth/jwks" |
+        php -r 'echo implode(" ", array_column(json_decode(stream_get_contents(STDIN), true)["keys"], "kid"));'
+}
+
+# A value in /srv/lanyard/shared/.env.
+env_value() { # <name>
+    docker exec "$container" sed -n "s/^$1=//p" /srv/lanyard/shared/.env
 }
 
 served_policy() {
@@ -221,6 +268,25 @@ docker exec "$container" useradd --system postgres
 printf '#!/bin/sh\nprintf PGDMP\n' >"$work/pg_dump"
 chmod 755 "$work/pg_dump"
 docker cp --quiet "$work/pg_dump" "$container:/usr/local/bin/pg_dump"
+cat >"$work/pg-tool" <<'EOF'
+#!/bin/sh
+# dropdb, createdb, pg_restore and psql for a server without PostgreSQL:
+# each refuses while one of Lanyard's units runs (the stand-in for systemctl
+# keeps its pid in /run/<unit>.pid), then writes how it was called and what
+# came on its stdin to /tmp/postgres.log.
+for unit in lanyard lanyard-worker lanyard-scheduler; do
+    pid=$(cat "/run/$unit.pid" 2>/dev/null) || continue
+    if [ -d "/proc/$pid" ]; then
+        echo "$(basename "$0"): $unit is running" >&2
+        exit 1
+    fi
+done
+printf '%s %s: %s\n' "$(basename "$0")" "$*" "$(cat)" >>/tmp/postgres.log
+EOF
+chmod 755 "$work/pg-tool"
+for tool in dropdb createdb pg_restore psql; do
+    docker cp --quiet "$work/pg-tool" "$container:/usr/local/bin/$tool"
+done
 
 echo '==> install-bare-metal.md, 0.0.1'
 run "$install" unpack 0.0.1
@@ -279,3 +345,49 @@ wait_for_ready
 others_shut_out
 echo "/ carries 0.0.2's policy, the worker and the scheduler run in it, /ready answers 200 without 0.0.1's folder, and other accounts still reach neither the cached config, the backup nor the admin API"
 RELEASE_UPGRADE_URL=$url npx playwright test -c playwright.release.config.ts
+
+echo '==> operations.md, on a server of its own'
+# Someone whose address is checked, as the first admin's is by then (PsySH
+# writes its config under XDG_CONFIG_HOME, which the image sets to /config).
+made=$(docker exec --workdir /srv/lanyard/current/api --env XDG_CONFIG_HOME=/tmp "$container" runuser -u lanyard -- php artisan tinker --execute \
+    "App\\Models\\User::forceCreate(['name' => 'You', 'email' => 'you@example.com', 'password' => Hash::make(Str::random(40)), 'email_verified_at' => now()]);" 2>&1) ||
+    fail "making you@example.com failed: $made"
+run_operations bare-metal-admin-list >/dev/null
+run_operations bare-metal-admin-grant >/dev/null
+run_operations bare-metal-factors-reset >/dev/null
+[[ $(run_operations bare-metal-break-glass) == *'is an owner until'* ]] || fail "lanyard:break-glass made nobody an owner"
+echo "break-glass makes you@example.com an owner"
+
+kids=$(jwks_kids)
+set_env APP_PREVIOUS_KEYS "$(env_value APP_KEY)"
+set_env APP_KEY "base64:$(openssl rand -base64 32)"
+run_operations bare-metal-env-apply
+wait_for_ready
+set_env LANYARD_SECRETS "2:$(openssl rand -base64 32),$(env_value LANYARD_SECRETS)"
+run_operations bare-metal-env-apply
+wait_for_ready
+run_operations bare-metal-keys-rotate >/dev/null
+[[ $(jwks_kids) == "$kids" ]] || fail "the JWKS's keys changed with a new LANYARD_SECRETS in front, within the hour: $kids, then $(jwks_kids)"
+echo "with APP_KEY rotated and a new LANYARD_SECRETS in front /ready answers 200, and the keys stay as they were within the hour"
+
+kid=${kids%% *}
+run_operations bare-metal-keys-revoke "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $kid/" >/dev/null
+[[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after lanyard:keys:revoke"
+echo "a revoked key, $kid, leaves the JWKS"
+
+# The stand-ins restore nothing, so the key revoked again is one still here.
+kids=$(jwks_kids)
+kid=${kids%% *}
+run_operations bare-metal-restore "s@/srv/lanyard/backups/lanyard-[0-9-]*\\.dump@${backups[0]}@"
+run_operations bare-metal-restore-revoke-key "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $kid/" >/dev/null
+run_operations bare-metal-restore-shut-out >/dev/null
+run_operations bare-metal-restore-start
+wait_for_ready
+[[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after the restore revoked it again"
+sql=$(sql_of bare-metal-restore-shut-out)
+[[ -n $sql && $sql == "$(sql_of docker-restore-shut-out)" ]] || fail "operations.md shuts people out again with other SQL on a server of its own than with Docker, where bin/ci/compose-smoke runs it: $sql"
+called=$(docker exec "$container" cat /tmp/postgres.log)
+[[ $(cut -d' ' -f1 <<<"$called" | tr '\n' ' ') == 'dropdb createdb pg_restore psql ' ]] || fail "the restore ran PostgreSQL's tools as $called"
+grep -qx 'pg_restore .*: PGDMP' <<<"$called" || fail "pg_restore wasn't given the backup: $called"
+grep -qxF "psql --dbname=lanyard --set=ON_ERROR_STOP=1: $sql" <<<"$called" || fail "psql wasn't given operations.md's SQL: $called"
+echo "the restore stops Lanyard's units before PostgreSQL's tools run, gives pg_restore the backup and psql the SQL compose-smoke runs, revokes $kid again and answers /ready once started"

@@ -45,6 +45,7 @@ The values a production server runs with. The root `.env.example` has most of th
 | `APP_URL` | the site's `https://` address, which is also the issuer apps see |
 | `APP_KEY` | required: `base64:` and 32 random bytes |
 | `LANYARD_SECRETS` | required, as above |
+| `APP_PREVIOUS_KEYS` | unset, until `APP_KEY` is rotated: then the old key, which stays until nothing made under it is needed ([operations.md](operations.md#rotating-app_key)) |
 | `DB_CONNECTION`, `DB_*` | `pgsql`, PostgreSQL 18 |
 | `CACHE_STORE`, `REDIS_HOST` | `redis`, on Valkey (or Redis) with no `maxmemory` and an append-only file: Keyring keeps its rate limits and risk locks in the cache. Nothing clears it on a deploy (no `cache:clear` or `optimize:clear`) |
 | `SESSION_DRIVER`, `QUEUE_CONNECTION` | `database` |
