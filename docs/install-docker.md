@@ -99,6 +99,8 @@ docker compose exec -T db sh -c 'pg_restore --username="$POSTGRES_USER" --dbname
 docker compose up -d --wait
 ```
 
+That brings back everything as it was when the dump was taken, keys and tokens revoked since among them. To restore an older backup, follow [operations.md](operations.md#restoring-an-older-backup) instead: it revokes those keys again and signs everyone out before anyone can sign in.
+
 ## Logs
 
 Every service logs to its container's output:
@@ -115,7 +117,7 @@ docker compose logs --tail=100 app worker scheduler
 - After changing `.env`, `docker compose up -d` makes the services again with the new values.
 - Never run `php artisan cache:clear` or `optimize:clear`: the cache holds Keyring's rate limits, its risk locks and the mark of the browsers people told it to forget, and emptying it restarts the limits, lifts the locks and makes forgotten browsers count as known again.
 - `compose.yaml` runs Valkey with no memory cap, and nothing is evicted: entries leave as they expire. On a host that caps its memory (`maxmemory`), sign-ins answer 500 once it's full, until entries expire.
-- To rotate `LANYARD_SECRETS`, put a new entry in front (`2:<new>,1:<old>`), run `docker compose up -d`, then `docker compose exec app php api/artisan lanyard:keys:rotate --unless-too-soon` (within an hour of the last rotation it changes nothing and says when to run it again), and remove the old entry once nothing made with it is still in use ([host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md#rotating-lanyard_secrets) says how long that is).
+- [operations.md](operations.md) rotates the signing keys, `LANYARD_SECRETS` and `APP_KEY`, and revokes a key that may have leaked.
 
 ## Behind a load balancer
 

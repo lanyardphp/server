@@ -8,7 +8,7 @@ Lanyard is before 1.0: a minor version may break things.
 
 ## Installing
 
-Each release is an image and a tarball. [Install it with Docker](docs/install-docker.md), with Compose running PostgreSQL and Valkey beside it, or [on a server of your own](docs/install-bare-metal.md), with PHP and FrankenPHP or nginx but no Composer or Node. [Upgrading](docs/upgrading.md) moves either to a new release. [`docs/public-api.md`](docs/public-api.md) lists what an install, its apps and the links people were sent can count on through 1.x: the variables, the paths, the image, `compose.yaml`'s services and volumes, the release's layout and that of a server of its own.
+Each release is an image and a tarball. [Install it with Docker](docs/install-docker.md), with Compose running PostgreSQL and Valkey beside it, or [on a server of your own](docs/install-bare-metal.md), with PHP and FrankenPHP or nginx but no Composer or Node. [Upgrading](docs/upgrading.md) moves either to a new release, and [operations](docs/operations.md) covers getting back in when no owner can, the signing keys, rotating the secrets and restoring a backup. [`docs/public-api.md`](docs/public-api.md) lists what an install, its apps and the links people were sent can count on through 1.x: the variables, the paths, the image, `compose.yaml`'s services and volumes, the release's layout and that of a server of its own.
 
 ## Development
 

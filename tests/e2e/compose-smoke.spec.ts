@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { totp } from './helpers';
 
@@ -290,4 +290,95 @@ test("the first admin, made with install-docker.md's commands as written", async
         .fill('First sign in to the console');
     await activation.getByRole('button', { name: 'Activate' }).click();
     await expect(page.getByText(/^Owner · until \d\d:\d\d$/)).toBeVisible();
+});
+
+/**
+ * An app's sign in, as the app makes it: authorization code with PKCE, then
+ * the code redeemed with the app's secret. bin/ci/compose-smoke then restores
+ * a backup that holds these tokens, as docs/operations.md says, and checks
+ * that none of them is live afterwards.
+ */
+test('an app signs someone in and is given an access token and a refresh token', async ({
+    page,
+    request,
+    baseURL,
+}) => {
+    const app = {
+        id: randomUUID(),
+        secret: randomBytes(32).toString('hex'),
+        redirectUri: 'https://app.example.test/callback',
+    };
+    artisan(
+        'lanyard:client',
+        'Smoke app',
+        `--id=${app.id}`,
+        `--secret=${app.secret}`,
+        `--redirect-uri=${app.redirectUri}`,
+        '--access=everyone',
+        '--refresh-tokens',
+        '--no-interaction',
+    );
+
+    const email = `person-${randomUUID()}@example.com`;
+    const password = randomUUID();
+    const sentBefore = addressCheckLinks(baseURL!);
+    const invitation = artisan('invite', email).match(/^https:\S+/m)?.[0];
+    expect(invitation).toBeDefined();
+    await page.goto(invitation!);
+    await page.getByLabel('Name').fill('Someone');
+    await page.getByLabel('Work email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Confirm password').fill(password);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(
+        page.getByText(
+            "Thanks for registering. We've emailed that address with what to do next.",
+        ),
+    ).toBeVisible();
+    await page.goto(await addressCheckLink(baseURL!, sentBefore));
+    await signIn(page, email, password);
+    await expect(
+        page.getByText('Add a second factor to carry on'),
+    ).toBeVisible();
+    await addAuthenticatorApp(page, password);
+
+    const discovery = await (
+        await request.get('/.well-known/openid-configuration')
+    ).json();
+    const verifier = randomBytes(32).toString('base64url');
+    // In the browser's session; the redirect is read, not followed.
+    const authorized = await page.request.get(
+        `${discovery.authorization_endpoint}?${new URLSearchParams({
+            response_type: 'code',
+            client_id: app.id,
+            redirect_uri: app.redirectUri,
+            scope: 'openid',
+            state: 'smoke-state',
+            code_challenge: createHash('sha256')
+                .update(verifier)
+                .digest('base64url'),
+            code_challenge_method: 'S256',
+        })}`,
+        { maxRedirects: 0 },
+    );
+    expect(authorized.status()).toBe(302);
+    const callback = new URL(authorized.headers().location);
+    expect(`${callback.origin}${callback.pathname}`).toBe(app.redirectUri);
+    expect(callback.searchParams.get('state')).toBe('smoke-state');
+
+    const tokens = await request.post(discovery.token_endpoint, {
+        form: {
+            grant_type: 'authorization_code',
+            code: callback.searchParams.get('code')!,
+            redirect_uri: app.redirectUri,
+            client_id: app.id,
+            client_secret: app.secret,
+            code_verifier: verifier,
+        },
+    });
+    expect(tokens.status()).toBe(200);
+    expect(await tokens.json()).toMatchObject({
+        access_token: expect.any(String),
+        refresh_token: expect.any(String),
+    });
 });
