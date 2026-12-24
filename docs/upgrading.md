@@ -1,6 +1,6 @@
 # Upgrading
 
-Read the release's notes and [CHANGELOG.md](../CHANGELOG.md) first: before 1.0, a minor release may break things. Then back up the database and `.env` as your install guide says ([Docker](install-docker.md#backups), [your own server](install-bare-metal.md#backups)), so a rollback has something to go back to.
+Read the release's notes and [CHANGELOG.md](../CHANGELOG.md) first. From 1.0.0 a minor or patch release keeps what [public-api.md](public-api.md) lists, so the install, its apps and the links people were sent go on working, and only a major release changes it. Moving to 1.0.0 itself from a checkout of `main` is [its own section](#to-100-from-main-or-the-010-line). Then back up the database and `.env` as your install guide says ([Docker](install-docker.md#backups), [your own server](install-bare-metal.md#backups)), so a rollback has something to go back to.
 
 A rollback restores that backup, which brings back whatever was revoked or taken away after it: a key revoked since signs again, sessions ended since work again, and someone offboarded since can sign in again. So it restores it as [operations.md](operations.md#restoring-an-older-backup) restores an older backup, doing those again before anyone can sign in. Just before rolling back, export the audit log (an owner, in the console: Activity, then Export JSON Lines): the backup has none of its rows since, and they say what to do again. If a secret came out of `.env` since the backup, put it back first, as that restore's first part says.
 
@@ -83,3 +83,11 @@ runuser -u lanyard -- php artisan optimize
 ```
 
 Then restore the backup, since the new release's migrations may have changed the tables: follow [the restore in operations.md](operations.md#restoring-an-older-backup) from where it stops the services (they're stopped already). It revokes again, shuts out again and signs everyone out before it starts them in the old release.
+
+## To 1.0.0, from `main` or the 0.1.0 line
+
+1.0.0 is the first release. Nothing was published before it, so this is for an install running a checkout of `main`, or of the 0.1.0 line `main` carried from 2026-11-24, the starter kit (`lanyard/starter-kit`): a Laravel app at the root of its folder, with React and Inertia. [CHANGELOG.md](../CHANGELOG.md) lists what changed since. A release runs another way: the Laravel app is in `api/`, the Nuxt app's build serves every page, and the web server sends the Content-Security-Policy. So install 1.0.0 as [install-docker.md](install-docker.md) or [install-bare-metal.md](install-bare-metal.md) says, and bring the old install's data across:
+
+- **The secrets.** Put the old `.env`'s `APP_KEY` and `LANYARD_SECRETS` in the new one: they open what the database encrypts ([operations.md](operations.md#rotating-lanyard_secrets) says what each covers). Fill in the rest as the guide says. `CSP_ENFORCE`, `CSP_REPORT_URI` and `VITE_APP_NAME` are no longer read; [environment.md](environment.md) lists what is.
+- **The database**, on PostgreSQL, which a release runs on. Its tables carry over: 1.0.0's migrations only add to the 0.1.0 line's (Keyring 0.8.2's three, `users.disabled_at`, and Lanyard's audit log, admin roles, retired apps and access reviews), and the install runs them on every start with Docker, and in its "Set up the database" on your own server. On your own server, name the old database in `.env` (`DB_HOST` and the rest) in place of making a new one. With Docker, once the install has started, restore a dump of the old database (`pg_dump --format=custom`) into the `db` service as the guide's [Backups](install-docker.md#backups) section restores one.
+- **The first owner.** The 0.1.0 line had no console, so nobody there holds an admin role: make one as the guide's first admin is made (`lanyard:admin grant`, then the activation page).

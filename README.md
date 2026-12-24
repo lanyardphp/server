@@ -1,10 +1,10 @@
 # Lanyard server
 
-Lanyard's standalone identity provider: a Laravel API and a Nuxt app, whose sign-in is [Keyring](https://github.com/entity/keyring) (passwords, passkeys, security keys, two-factor, risk signals), with Lanyard's provider (`lanyard/lanyard`, `lanyard/keyring`) and directory (`lanyard/directory`) installed, and an admin console for apps, people, groups, access, access reviews, activity, reports, signing keys and admin roles. Apps sign in to it with any OpenID client, or with `lanyard/connect`.
+Lanyard's standalone identity provider: a Laravel API and a Nuxt app, whose sign-in is [Keyring](https://github.com/keyringauth/keyring) (passwords, passkeys, security keys, two-factor, risk signals), with Lanyard's provider (`lanyard/lanyard`, `lanyard/keyring`) and directory (`lanyard/directory`) installed, and an admin console for apps, people, groups, access, access reviews, activity, reports, signing keys and admin roles. Apps sign in to it with any OpenID client, or with `lanyard/connect`.
 
 Lanyard's packages, their docs and the test relying party live in the monorepo, [`lanyardphp/lanyard`](https://github.com/lanyardphp/lanyard). This repository is the server: the Laravel app in `api/` and the Nuxt app in `web/` that serves every page, with the browser suites, the conformance runs and the CI scripts around it. [`docs/environment.md`](docs/environment.md) lists the variables it reads.
 
-Lanyard is before 1.0: a minor version may break things.
+From 1.0.0 a minor or patch release keeps what [`docs/public-api.md`](docs/public-api.md) lists, and only a major release changes it; [the changelog](CHANGELOG.md) and [upgrading](docs/upgrading.md) say what each release asks of an install.
 
 ## Installing
 
@@ -48,11 +48,64 @@ Each `vX.Y.Z` tag is a release (`.github/workflows/release.yml`). The image goes
 bin/release/build 1.2.3 ../release   # the image ghcr.io/lanyardphp/server:1.2.3, and the assets in ../release
 ```
 
-To cut a release:
+A release comes after the monorepo's at the same version, once its tag `v<version>` is on GitHub ([its RELEASING.md](https://github.com/lanyardphp/lanyard/blob/main/RELEASING.md)). Nothing here pushes to `main` or pushes a tag from a checkout: the release reaches `main` as a pull request, and the tag is made on GitHub. The blocks run in one Bash shell, one after the other, and only the version changes from one release to the next:
 
-1. Point `.github/monorepo-ref` at the monorepo's tag for it, and move `CHANGELOG.md`'s Unreleased under the new version.
-2. Push the tag `vX.Y.Z`. The workflow checks the release, then publishes the image and the GitHub Release.
-3. The first time, make the `server` package public on GHCR (in its package settings, "Change visibility"), so Docker pulls it for the install guide's commands without signing in. The release's assets are public once the repository is.
+1. In a fresh folder, clone this repository, with the monorepo beside it at the release's tag, where `bin/ci/monorepo-path` and the path repository find it:
+
+   ```bash
+   version=1.0.0                 # the monorepo's release
+   release_day=$(date -u +%F)    # the day it's released, in UTC
+   mkdir "server-$version" && cd "server-$version"
+   gh repo clone lanyardphp/lanyard lanyard-dev -- --branch "v$version"
+   gh repo clone lanyardphp/server server
+   cd server
+   ```
+
+2. Make the release commit on `release/<version>`: `.github/monorepo-ref` names the monorepo's tag, and `CHANGELOG.md`'s `## Unreleased` becomes the release's heading, dated. Every check runs on it, then it goes to GitHub as a pull request, whose CI checks the monorepo out at that tag:
+
+   ```bash
+   git switch -c "release/$version"
+   echo "v$version" >.github/monorepo-ref
+   perl -pi -e "s/^## Unreleased\$/## $version ($release_day)/" CHANGELOG.md
+   git diff                      # the tag and the heading, nothing else
+   git commit -qam "chore: release $version"
+   npm ci
+   (cd api && composer install && npm ci)
+   (cd web && npm ci && npm run build)
+   (cd ../lanyard-dev/tests/relying-party && composer install)
+   bin/ci/all                    # every check, on the release commit
+   bin/ci/release-check          # the image and the tarball, built and started
+   git push -u origin "release/$version"
+   gh pr create -R lanyardphp/server --base main --head "release/$version" --fill
+   ```
+
+3. Merge it once its checks pass, while `main` is still where the branch was cut. When `main` has moved, merge it into the branch, run the checks again, push, and run this again:
+
+   ```bash
+   gh pr checks "release/$version" -R lanyardphp/server --watch &&
+       git fetch origin && git merge-base --is-ancestor origin/main HEAD &&
+       gh pr merge "release/$version" -R lanyardphp/server --merge
+   ```
+
+4. Tag the release's merge commit (an empty `sha` while the pull request hasn't merged, which GitHub refuses). The tag starts the release workflow, which checks the release, then publishes the image and the GitHub Release; follow it under Actions:
+
+   ```bash
+   sha=$(gh pr view "release/$version" -R lanyardphp/server --json state,mergeCommit --jq 'select(.state == "MERGED") | .mergeCommit.oid')
+   gh api repos/lanyardphp/server/git/refs -f ref="refs/tags/v$version" -f sha="$sha"
+   ```
+
+5. The first time, make the `server` package public on GHCR (in its package settings, "Change visibility"), so Docker pulls it for the install guide's commands without signing in. The release's assets are public once the repository is.
+
+6. Once the release is out, point `.github/monorepo-ref` back to `main` in a pull request, so CI tests what comes next against the monorepo's `main`, not the tag:
+
+   ```bash
+   git fetch origin
+   git switch --no-track -c ci/monorepo-main origin/main
+   echo main >.github/monorepo-ref
+   git commit -qam "ci: test against the monorepo's main again"
+   git push -u origin ci/monorepo-main
+   gh pr create -R lanyardphp/server --base main --head ci/monorepo-main --fill
+   ```
 
 A change to the packages is a pull request on the monorepo. When one changes a package's `composer.json` requirements, run `composer update 'lanyard/*'` in `api/` and commit the lock with the app change that goes with it; `.github/monorepo-ref` names the monorepo branch CI checks out beside this repo.
 
@@ -86,7 +139,7 @@ Seeded by `api/database/seeders/DatabaseSeeder.php`, and shown on the welcome pa
 
 ## Docs
 
-In the monorepo: [installing](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md), [how it works](https://github.com/lanyardphp/lanyard/blob/main/docs/how-it-works.md), [the threat model](https://github.com/lanyardphp/lanyard/blob/main/docs/threat-model.md), [host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md) and [dependency injection in the packages](https://github.com/lanyardphp/lanyard/blob/main/docs/dependency-injection.md).
+In the monorepo: [installing](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md), [how it works](https://github.com/lanyardphp/lanyard/blob/main/docs/how-it-works.md), [the threat model](https://github.com/lanyardphp/lanyard/blob/main/docs/threat-model.md), [host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md), [connecting apps](https://github.com/lanyardphp/lanyard/blob/main/docs/connecting-apps.md) (a Laravel app, any other OpenID client, an MCP client), [picking an adapter](https://github.com/lanyardphp/lanyard/blob/main/docs/adapters.md), [the public API that 1.x keeps](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) and [dependency injection in the packages](https://github.com/lanyardphp/lanyard/blob/main/docs/dependency-injection.md).
 
 ## Licence
 

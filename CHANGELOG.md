@@ -1,8 +1,16 @@
 # Changelog
 
-Lanyard's identity provider, released together with Lanyard's packages, at their version. The packages' changes are in [the monorepo's changelog](https://github.com/lanyardphp/lanyard/blob/main/CHANGELOG.md).
+Lanyard's identity provider, released together with Lanyard's packages, at their version. The packages' changes are in [the monorepo's changelog](https://github.com/lanyardphp/lanyard/blob/main/CHANGELOG.md). From 1.0.0 the versions are semantic: a patch version fixes, a minor version adds, and only a major version removes or changes what [`docs/public-api.md`](docs/public-api.md) lists. Security fixes go into the newest minor version ([SECURITY.md](SECURITY.md)), and [`docs/upgrading.md`](docs/upgrading.md) says how to move an install to a new release.
 
 ## Unreleased
+
+The first release. Nothing was published before it, but `main` carried a 0.1.0 line from 2026-11-24, the starter kit: the first list is what the server offers, and the list after it what changed since that line, which [`docs/upgrading.md`](docs/upgrading.md#to-100-from-main-or-the-010-line) says how to take.
+
+- A standalone identity provider: a Laravel API in `api/` and a Nuxt app in `web/` that serves every page, signing in with Keyring 0.8.2 (passwords, passkeys, security keys, two-factor, risk signals), with `lanyard/lanyard`, `lanyard/keyring` and `lanyard/directory` installed, and `php artisan invite` for the first account.
+- An admin console at `/admin`: apps and agents, people, groups and who may use what, access requests and reviews, minimum levels, sessions, lockouts and offboarding, activity, reports, signing keys and admin roles, each role taken for a while with a reason.
+- A release for each version: an image on GHCR, `compose.yaml` running it with PostgreSQL and Valkey, and a tarball for a server without Docker, with guides to install, upgrade and run it, and [`docs/public-api.md`](docs/public-api.md), what 1.x keeps.
+
+Since the 0.1.0 line:
 
 - The starter kit (`lanyard/starter-kit`, installed with `composer create-project`) is retired. The Laravel app moved into `api/`, and the variables it reads are listed in `docs/environment.md`.
 - FrankenPHP serves the server with `docker/Caddyfile`: Laravel on the paths `docker/caddy/laravel-paths` lists, the Nuxt app in `web/` on every other, with the build's script hashes in its `Content-Security-Policy`. Files on the local disk are no longer served at `/storage/{path}`.
@@ -64,9 +72,6 @@ Lanyard's identity provider, released together with Lanyard's packages, at their
 - Guides in `docs/` for installing a release and moving to the next. `install-docker.md`: the release's `compose.yaml` and `env.example`, the secrets, the first admin, backups and restoring them, logs, and a load balancer. `install-bare-metal.md`: the tarball under `/srv/lanyard`, each release beside the last with a `current` link, systemd services for FrankenPHP, the queue worker and the scheduler, nginx with PHP-FPM, and a source install. `upgrading.md`: a new image, or a new tarball with FrankenPHP (or nginx) reloaded straight after the switch, since each build's pages carry new script hashes, and rolling back. `docs/environment.md` lists the production values. `bin/ci/compose-smoke` now runs the Docker guide's commands as written, and the new `bin/ci/bare-metal-check` runs the other two guides' commands on two releases in a plain FrankenPHP container. `bin/ci/lint` checks that the bare-metal guide names every PHP extension the dependencies require.
 - A release leaves out the test clock (`php artisan test-clock` and the three classes behind it), which only the browser suites use in a checkout, and `bin/release/build` refuses a tarball that holds it. The image and the tarball hold `LICENSE`.
 - The demo seeds a third account, `third@keyring.test` (Third User), with an authenticator app and in Staff. A browser spec goes through the console from end to end, every change made in it: an owner activates their role, registers an app, reviews Staff, lets someone take access admin, raises app A's minimum level, offboards someone and rotates the signing keys, each in Activity. It runs after the other SSO and console specs.
-
-## 0.1.0 (2026-11-24)
-
-The first release.
-
-- A standalone identity provider: a Laravel app (React and Inertia) signing in with Keyring (passwords, passkeys, security keys, two-factor), with `lanyard/lanyard`, `lanyard/keyring` and `lanyard/directory` installed, and `php artisan invite` for the first account.
+- The test of unlocking someone in the console locks a real authenticator app first: five wrong codes, which lock it for a minute, so the right one is refused too; once unlocked, the next code signs them in inside that minute.
+- `league/commonmark` 2.11.1, `spomky-labs/pki-framework` 1.6.5 and `phpseclib/phpseclib` 4.0.5 (installed for the tests alone) in `api/composer.lock`, each the first release past its advisories (GHSA-3jp3-hwvj-8g9p, GHSA-p4fv-3wh4-fgcj and thirteen in phpseclib), so `composer audit` reports none.
+- The root `.env.example` shows, commented out, how to let in agents known by a client metadata document (`LANYARD_CLIENT_METADATA_DOCUMENTS`, `LANYARD_CLIENT_METADATA_DOCUMENT_HOSTS`), which are off by default.
