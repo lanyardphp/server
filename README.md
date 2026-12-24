@@ -77,6 +77,7 @@ Seeded by `api/database/seeders/DatabaseSeeder.php`, and shown on the welcome pa
 | ------------------------------------------------ | ---------- | ---------------------------------------------------------------- |
 | `2fa@keyring.test` (Two-Factor User)             | `password` | `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP` (QR code on the welcome page) |
 | `second@keyring.test` (Second User), the invitee | `password` | `KRUGKIDROVUWG2ZAMJZG653OEBTG66BA`                               |
+| `third@keyring.test` (Third User), in Staff      | `password` | `JRQW46LBOJSCA5DINFZGIIDQMVZHG33O`                               |
 | `demo@keyring.test`                              | `password` | none: signing in asks for one first                              |
 
 ## Testing

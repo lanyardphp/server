@@ -17,5 +17,20 @@ export default defineConfig({
     // A host someone ran `valet secure` for has a certificate from Valet's
     // own CA, which this browser may not trust.
     use: { trace: 'retain-on-failure', ignoreHTTPSErrors: true },
-    projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+    projects: [
+        {
+            name: 'chromium',
+            testIgnore: 'console-done.spec.ts',
+            use: { ...devices['Desktop Chrome'] },
+        },
+        // The console from end to end changes what the seed set up and
+        // undoes nothing, so it runs after every other spec, and each run
+        // starts from a fresh seed.
+        {
+            name: 'console-done',
+            testMatch: 'console-done.spec.ts',
+            dependencies: ['chromium'],
+            use: { ...devices['Desktop Chrome'] },
+        },
+    ],
 });

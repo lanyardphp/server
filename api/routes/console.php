@@ -17,10 +17,10 @@ Artisan::command('example:reset', function () {
 
     // Deleting a user removes their Keyring data too (sign-in methods,
     // devices, sessions, pending email changes).
-    User::query()->whereIn('email', ['demo@keyring.test', '2fa@keyring.test', 'second@keyring.test'])->get()->each->delete();
+    User::query()->whereIn('email', ['demo@keyring.test', '2fa@keyring.test', 'second@keyring.test', 'third@keyring.test'])->get()->each->delete();
 
     $this->call('db:seed', ['--class' => DatabaseSeeder::class]);
-})->purpose('Put the two demo accounts back the way they started');
+})->purpose('Put the demo accounts back the way they started');
 
 Artisan::command('example:links {--base= : Where the app is reached, if not APP_URL} {--hours=24 : How long the links work}', function () {
     abort_unless(app()->isLocal(), 1, 'The links only work with APP_ENV=local.');
