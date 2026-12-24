@@ -74,6 +74,11 @@
 #
 # The checker misses a name used only in a nullable type (?Response): 4.24.0
 # reports Symfony's Response as a return type, not as ?Response.
+#
+# Last, docs/public-api.md: bin/ci/public-api writes it again from the files
+# that define the server's public surface, and lint fails when it isn't
+# tracked or differs from what is committed, so a change to any of it shows
+# in review.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -290,3 +295,10 @@ check_test_requirements() { # <the app's directory, its dev requirements install
 
 check_requirements api/composer.json
 check_test_requirements api
+
+printf 'docs/public-api.md is what bin/ci/public-api writes\n'
+bin/ci/public-api
+if ! git ls-files --error-unmatch docs/public-api.md >/dev/null 2>&1 || ! git diff --exit-code -- docs/public-api.md; then
+    echo "docs/public-api.md isn't what bin/ci/public-api writes from the server as it is: commit what it wrote (and say in CHANGELOG.md and docs/upgrading.md how an install moves off anything it no longer lists)" >&2
+    exit 1
+fi

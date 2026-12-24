@@ -29,7 +29,6 @@ use Lanyard\Assurance\Minimums;
 use Lanyard\Audit\AuditEvent;
 use Lanyard\Audit\AuditFilter;
 use Lanyard\Audit\AuditLog;
-use Lanyard\Audit\RecordInAuditLog;
 use Lanyard\Clients\ClientKind;
 use Lanyard\Clients\ClientRegistrations;
 use Lanyard\Clients\Clients;
@@ -452,11 +451,11 @@ final class AppsController extends Controller
     /** @return list<array{at: string, delivered: bool}> the newest logout tokens sent to the app, each delivered or not */
     private function deliveries(AuditLog $audit, Client $app): array
     {
-        $events = $audit->page(new AuditFilter([RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED], clientId: $app->id), limit: 6)['events'];
+        $events = $audit->page(new AuditFilter([AuditLog::LOGOUT_DELIVERED, AuditLog::LOGOUT_FAILED], clientId: $app->id), limit: 6)['events'];
 
         return array_map(fn (AuditEvent $event) => [
             'at' => $event->occurredAt->format(DATE_ATOM),
-            'delivered' => $event->action === RecordInAuditLog::LOGOUT_DELIVERED,
+            'delivered' => $event->action === AuditLog::LOGOUT_DELIVERED,
         ], $events);
     }
 
