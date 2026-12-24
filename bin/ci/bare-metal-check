@@ -26,8 +26,9 @@
 #   LANYARD_SECRETS rotated, each answering /ready after, a signing key
 #   revoked, which leaves the JWKS, and a backup restored as the restore of
 #   an older backup says. PostgreSQL's tools are stand-ins that refuse while
-#   one of Lanyard's units runs, so the restore proves its order and its
-#   commands (bin/ci/compose-smoke restores a real dump the same way, with
+#   one of Lanyard's units runs, and its blocks sign everyone out before
+#   they start one, so the restore proves its order and its commands
+#   (bin/ci/compose-smoke restores a real dump the same way, with
 #   the same SQL to shut someone out again), and it answers /ready once
 #   started again. Every block of operations.md is one this or
 #   bin/ci/compose-smoke runs.
@@ -72,6 +73,12 @@ names=$(sed -n '/^<!-- check: docker-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operat
 [[ $names == 'bare-metal-admin-grant bare-metal-admin-list bare-metal-break-glass bare-metal-env-apply bare-metal-factors-reset bare-metal-keys-revoke bare-metal-keys-rotate bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-shut-out bare-metal-restore-start ' ]] || fail "operations.md's blocks for a server of its own are $names, not the ones this runs"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
 [[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
+# Nothing serves the restored database before everyone is signed out (the
+# stand-ins for PostgreSQL's tools refuse while a unit runs, so nothing
+# starts before them).
+restore=$(for block in bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-shut-out bare-metal-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
+first=$(grep -m1 -E 'keyring:sign-out --all --force|systemctl (start|restart|enable)' <<<"$restore" || true)
+[[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore on a server of its own starts Lanyard before signing everyone out: $first"
 
 # A guide's block, run as written by root in the container, in the folder the
 # tarballs were downloaded to or in <folder>, with $version set as the guide

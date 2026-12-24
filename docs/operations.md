@@ -73,7 +73,7 @@ Start the app again on the new values. With Docker:
 docker compose up -d --wait
 ```
 
-On your own server, cache the settings again and restart the three services:
+On your own server, cache the settings again and restart the three services (with nginx, PHP-FPM in place of `lanyard`):
 
 <!-- check: bare-metal-env-apply -->
 ```sh
@@ -142,11 +142,12 @@ A dump brings everything back as it was when it was taken. A signing key revoked
 
 Restore it in this order, before anyone can sign in again:
 
-1. Stop the app, the worker and the scheduler, put the dump back (its name in place of the one below) and bring its tables up to date.
-2. Revoke again each key the export shows revoked since the dump (a `signing_key_revoked` row, its `kid` in `details`), one command each.
-3. Shut out again each person the export shows offboarded since the dump (a `person_offboarded` row, by its `user_id`), their IDs in place of the ones below.
-4. Sign everyone out, then start it all. Every session ends, and with each one every access and refresh token issued in it; the worker then sends the apps their logout tokens.
-5. As an owner in the console, do again the rest of what the export has since the dump, in its order, those that took something away first: offboard again each person shut out above (People), which takes away their groups, apps, consents and admin roles again, remove each member and each assignment again, turn each setting off again, and reset again the sign-in methods of each person with a `factors_reset` row. [Host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md#backing-up-and-restoring) goes through each kind of row. Ask the apps to fetch the JWKS again if a key was revoked again, and ask everyone who changed a password or an email address since the dump to change it again, and to make new recovery codes if they used one.
+1. Give the app the secrets the dump was made under. If it's older than a rotation of `LANYARD_SECRETS` whose old secret has come out of `.env` since, put that secret back behind the current one; if it's older than a rotation of `APP_KEY` whose old key has come out, put that key back in `APP_PREVIOUS_KEYS`. Then start the app on the new `.env` (After changing .env, above). Without its secret, the dump's signing keys, IdP sessions, refresh tokens and streams' authorization headers can't be read; without its key, its authenticator apps and recovery codes stop working. Afterwards each comes out again as its rotation says (for `LANYARD_SECRETS`, from rotating the signing keys on).
+2. Stop the app, the worker and the scheduler, put the dump back (its name in place of the one below) and bring its tables up to date.
+3. Revoke again each key the export shows revoked since the dump (a `signing_key_revoked` row, its `kid` in `details`), one command each.
+4. Shut out again each person the export shows offboarded since the dump (a `person_offboarded` row, by its `user_id`), their IDs in place of the ones below.
+5. Sign everyone out, then start it all. Every session ends, and with each one every access and refresh token issued in it; the worker then sends the apps their logout tokens.
+6. As an owner in the console, do again the rest of what the export has since the dump, in its order, those that took something away first: offboard again each person shut out above (People), which takes away their groups, apps, consents and admin roles again, remove each member and each assignment again, turn each setting off again, and reset again the sign-in methods of each person with a `factors_reset` row. [Host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md#backing-up-and-restoring) goes through each kind of row. Ask the apps to fetch the JWKS again if a key was revoked again, and ask everyone who changed a password or an email address since the dump to change it again, and to make new recovery codes if they used one.
 
 ### With Docker
 
@@ -175,6 +176,8 @@ docker compose up -d --wait
 ```
 
 ### On your own server
+
+With nginx, stop PHP-FPM in place of `lanyard`, and start it again last: while it runs it serves the restored database.
 
 <!-- check: bare-metal-restore -->
 ```sh
