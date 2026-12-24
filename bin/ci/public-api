@@ -1,0 +1,309 @@
+#!/usr/bin/env bash
+# Writes docs/public-api.md: what an install of the server, the apps that sign
+# in through it and the links people were sent count on through 1.x, read
+# from the files that define each part. bin/ci/lint runs it and fails when the
+# committed file differs, so a change to any of it shows up in review.
+#   - the environment variables: docs/environment.md's table (which lint holds
+#     to what api/config/ reads), compose.yaml's (docker compose config
+#     --variables) and docker/Caddyfile's;
+#   - Laravel's routes outside /api (php artisan route:list, the app booted as
+#     production runs it, with nothing from api/.env or a cache), the routes
+#     under /api behind the pages marked emailedLink, and the Nuxt app's pages
+#     (web/app/pages);
+#   - the image: its tags (release.yml) and what the Dockerfile's last stage
+#     puts where, runs and runs as;
+#   - compose.yaml's services, ports, volumes and network, with Docker's names
+#     for them, given a placeholder for each value it requires;
+#   - the release's assets and the tarball's layout (bin/release/build and
+#     bin/release/files);
+#   - the layout docs/install-bare-metal.md sets up.
+# The JSON under /api is the Nuxt app's own, and Lanyard's packages have their
+# own list, the monorepo's docs/public-api.md.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# compose.yaml in a folder of its own beside an empty .env, and every variable
+# it reads unset in the shell, so only the file speaks; each required one
+# gets {NAME} as its value.
+cp compose.yaml "$work/compose.yaml"
+: >"$work/.env"
+compose=(docker compose --project-directory "$work" --file "$work/compose.yaml")
+"${compose[@]}" config --variables --format json >"$work/variables.json"
+settings=()
+while IFS= read -r setting; do
+    settings+=("$setting")
+done < <(
+    # shellcheck disable=SC2016 # PHP's variables, not the shell's
+    php -r '$variables = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($variables as $name => $variable) { echo "-u\n{$name}\n"; }
+        foreach ($variables as $name => $variable) { if ($variable["Required"]) { echo "{$name}={{$name}}\n"; } }' "$work/variables.json"
+)
+env "${settings[@]}" "${compose[@]}" config --format json >"$work/compose.json"
+
+bin/release/files tarball >"$work/tarball"
+
+cat >"$work/public-api.php" <<'PHP'
+<?php
+
+namespace PublicApi;
+
+use ErrorException;
+use FilesystemIterator;
+use Illuminate\Contracts\Console\Kernel;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use Throwable;
+
+// A warning stops the script, unless it was silenced with @ (as Dotenv's
+// safeLoad() reads a missing file).
+set_error_handler(fn (int $severity, string $message, string $file, int $line) => (error_reporting() & $severity) === 0 ? false : throw new ErrorException($message, 0, $severity, $file, $line));
+set_exception_handler(stop(...));
+
+/** An uncaught exception goes to stderr and stops the script, as Laravel's handler, once booted, wouldn't: it writes to stdout and exits 0. */
+function stop(Throwable $exception): never
+{
+    fwrite(STDERR, $exception.PHP_EOL);
+    exit(1);
+}
+
+/** The app as production runs it: these and nothing from api/.env or a cache. */
+const ENV = [
+    'APP_ENV' => 'production',
+    'APP_KEY' => 'base64:cHVibGljLWFwaS1saXN0LW9ubHktYXBwLWtleS0zMmI=',
+    'APP_URL' => 'https://id.example.com',
+    'LANYARD_SECRETS' => '1:cHVibGljLWFwaS1saXN0LW9ubHktc2VjcmV0LW5vdC1mb3ItdXNl',
+    'DB_CONNECTION' => 'sqlite',
+    'DB_DATABASE' => ':memory:',
+    'CACHE_STORE' => 'array',
+    'SESSION_DRIVER' => 'array',
+    'QUEUE_CONNECTION' => 'sync',
+    'MAIL_MAILER' => 'array',
+    'LOG_CHANNEL' => 'stderr',
+];
+
+[, $work] = $argv;
+$read = fn (string $file): string => file_get_contents($file);
+$code = fn (array $values): string => implode(', ', array_map(fn (string $value) => "`{$value}`", $values));
+
+/** @return list<array<string, mixed>> every route, as route:list --json gives them */
+function routes(string $work): array
+{
+    foreach ([...ENV, 'APP_CONFIG_CACHE' => "{$work}/config.php", 'APP_ROUTES_CACHE' => "{$work}/routes.php", 'APP_EVENTS_CACHE' => "{$work}/events.php"] as $name => $value) {
+        putenv("{$name}={$value}");
+        $_ENV[$name] = $_SERVER[$name] = $value;
+    }
+    require 'api/vendor/autoload.php';
+    $app = require 'api/bootstrap/app.php';
+    $app->loadEnvironmentFrom('.env.none');
+    $kernel = $app->make(Kernel::class);
+    try {
+        $status = $kernel->call('route:list', ['--json' => true]);
+    } finally {
+        set_exception_handler(stop(...));
+    }
+    if ($status !== 0) {
+        throw new RuntimeException('php artisan route:list failed: '.$kernel->output());
+    }
+
+    return json_decode($kernel->output(), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/** @return array<string, bool> each page's path, and whether it's marked emailedLink */
+function pages(): array
+{
+    $pages = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator('web/app/pages', FilesystemIterator::SKIP_DOTS)) as $file) {
+        $name = substr($file->getPathname(), strlen('web/app/pages/'), -strlen('.vue'));
+        // The catch-all is the not-found page, at no path of its own.
+        if (str_contains($name, '[...')) {
+            continue;
+        }
+        $path = '/'.preg_replace(['~(^|/)index$~', '~\[\[(\w+)\]\]~', '~\[(\w+)\]~'], ['', '{$1?}', '{$1}'], $name);
+        $pages[$path] = preg_match('/definePageMeta\(\{[^}]*\bemailedLink: true/', file_get_contents($file->getPathname())) === 1;
+    }
+    ksort($pages);
+
+    return $pages;
+}
+
+/** @return array{tags: list<string>, paths: list<string>, entrypoint: string, command: string, user: string} */
+function image(string $workflow, string $dockerfile): array
+{
+    preg_match_all('/--tag "([^"]+)"/', $workflow, $tags);
+    $tags = array_map(fn (string $tag) => strtr($tag, ['$VERSION' => 'X.Y.Z', '$MINOR' => 'X.Y']), $tags[1]);
+    if ($tags === [] || array_filter($tags, fn (string $tag) => str_contains($tag, '$')) !== []) {
+        throw new RuntimeException('release.yml: no --tag, or one with a variable other than $VERSION and $MINOR');
+    }
+
+    $stages = [];
+    foreach (explode("\n", preg_replace('/\\\\\n\s*/', ' ', $dockerfile)) as $line) {
+        if (preg_match('/^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i', $line, $from)) {
+            $stages[] = ['from' => $from[1], 'name' => $from[2] ?? null, 'lines' => []];
+        } elseif (preg_match('/^([A-Z]+)\s+(.*)$/', $line, $instruction) && $stages !== []) {
+            $stages[array_key_last($stages)]['lines'][] = [$instruction[1], trim($instruction[2])];
+        }
+    }
+    // The last stage, after the stages it's built on.
+    $chain = [end($stages)];
+    while (($base = array_find($stages, fn (array $stage) => $stage['name'] === $chain[0]['from'])) !== null) {
+        array_unshift($chain, $base);
+    }
+    // The FrankenPHP image's working directory, unless a stage sets another.
+    $image = ['workdir' => '/app', 'paths' => [], 'ENTRYPOINT' => '', 'CMD' => '', 'USER' => 'root'];
+    foreach ($chain as $stage) {
+        foreach ($stage['lines'] as [$instruction, $arguments]) {
+            match ($instruction) {
+                'WORKDIR' => $image['workdir'] = $arguments,
+                'COPY', 'ADD' => $image['paths'][] = absolute(preg_replace('~^.*\s~', '', $arguments), $image['workdir']),
+                'ENTRYPOINT', 'CMD' => $image[$instruction] = implode(' ', json_decode($arguments, flags: JSON_THROW_ON_ERROR)),
+                'USER' => $image['USER'] = $arguments,
+                default => null,
+            };
+        }
+    }
+
+    return ['tags' => $tags, 'paths' => $image['paths'], 'entrypoint' => $image['ENTRYPOINT'], 'command' => $image['CMD'], 'user' => $image['USER']];
+}
+
+function absolute(string $path, string $workdir): string
+{
+    return str_starts_with($path, '/') ? $path : rtrim($workdir, '/').'/'.$path;
+}
+
+$routes = routes($work);
+$pages = pages();
+$out = [
+    '# The server\'s public surface that 1.x keeps',
+    '',
+    '<!-- Written by bin/ci/public-api; bin/ci/lint fails when it is not current. -->',
+    '',
+    'This is what an install of the server, the apps that sign in through it and the links people were sent count on through 1.x, read from the files that define each part. The JSON under `/api` is the Nuxt app\'s own and may change in any release, apart from the emailed links below, and so may the pages\' markup and wording, the server\'s own tables and its config files, which an install sets through the variables below. Lanyard\'s packages, with their routes, commands and tables, keep a list of their own: the monorepo\'s [docs/public-api.md](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md).',
+    '',
+    'In a path, `{name}` is a part that varies and `{name?}` one that may be left out; `X.Y.Z` is a release\'s version and `X.Y` its minor version. Any change to what is listed fails `bin/ci/lint` until this file is written again, so it shows in review.',
+    '',
+    '## Environment variables',
+    '',
+    '### The app\'s',
+    '',
+    'As [environment.md](environment.md) lists them, which `bin/ci/lint` holds to what `api/config/` reads beside Laravel\'s own.',
+    '',
+    '| Variable | Unset |',
+    '|---|---|',
+];
+$on = false;
+$app = [];
+foreach (explode("\n", $read('docs/environment.md')) as $line) {
+    if (str_starts_with($line, '#')) {
+        $on = preg_match('/^#+ Environment variables$/', $line) === 1;
+    } elseif ($on && preg_match('/^\| `([A-Z][A-Z0-9_]*)` \| .* \| (.*) \|$/', $line, $row)) {
+        $app[$row[1]] = $row[2];
+    }
+}
+if ($app === []) {
+    throw new RuntimeException('docs/environment.md: no rows under its "Environment variables" heading');
+}
+ksort($app);
+foreach ($app as $name => $unset) {
+    $out[] = "| `{$name}` | {$unset} |";
+}
+
+$out = [...$out, '', '### compose.yaml\'s', '', '| Variable | Unset |', '|---|---|'];
+$variables = json_decode($read("{$work}/variables.json"), true, flags: JSON_THROW_ON_ERROR);
+ksort($variables);
+foreach ($variables as $name => $variable) {
+    $out[] = "| `{$name}` | ".($variable['Required'] ? 'required' : ($variable['DefaultValue'] === '' ? 'empty' : "`{$variable['DefaultValue']}`")).' |';
+}
+
+$out = [...$out, '', '### docker/Caddyfile\'s', '', '| Variable | Unset |', '|---|---|'];
+preg_match_all('/\{\$([A-Z][A-Z0-9_]*)(?::([^}]*))?\}/', $read('docker/Caddyfile'), $caddy, PREG_SET_ORDER);
+$caddy = array_column($caddy, 2, 1) + array_fill_keys(array_column($caddy, 1), '');
+ksort($caddy);
+foreach ($caddy as $name => $default) {
+    $out[] = "| `{$name}` | ".($default === '' ? 'empty' : "`{$default}`").' |';
+}
+
+$out = [...$out, '', '## Paths', '', '### Laravel\'s', '', 'Every route outside `/api`, as the app runs in production.', '', '| Method | Path | Name |', '|---|---|---|'];
+$laravel = array_filter($routes, fn (array $route) => $route['uri'] !== 'api' && ! str_starts_with($route['uri'], 'api/'));
+usort($laravel, fn (array $a, array $b) => [$a['uri'], $a['method']] <=> [$b['uri'], $b['method']]);
+foreach ($laravel as $route) {
+    $out[] = '| '.str_replace('|', ', ', $route['method']).' | `/'.ltrim($route['uri'], '/').'` | '.($route['name'] === null ? '' : "`{$route['name']}`").' |';
+}
+
+$out = [...$out, '', '### Emailed links', '', 'An emailed link is `/api` and the path of the page it opens: Laravel sends a browser that loads one on to that page, its query as it was. These are the routes under `/api` behind the pages marked `emailedLink`, which say so when a link has expired or been used; [invitations](#laravels) are Laravel\'s alone.', '', '| Path | Name | Opens |', '|---|---|---|'];
+foreach (array_keys(array_filter($pages)) as $page) {
+    $pattern = '~^api'.preg_replace('~\\\\\{\w+\\\\\}~', '[^/]+', preg_quote($page, '~')).'$~';
+    $behind = array_filter($routes, fn (array $route) => str_contains($route['method'], 'GET') && preg_match($pattern, $route['uri']) === 1);
+    if ($behind === []) {
+        throw new RuntimeException("web/app/pages: {$page} is marked emailedLink, but no GET route under /api matches it");
+    }
+    usort($behind, fn (array $a, array $b) => $a['uri'] <=> $b['uri']);
+    foreach ($behind as $route) {
+        $out[] = "| `/{$route['uri']}` | `{$route['name']}` | `{$page}` |";
+    }
+}
+
+$out = [...$out, '', '### Pages', '', 'The Nuxt app\'s, from `web/app/pages`, the not-found page aside.', ''];
+foreach (array_keys($pages) as $page) {
+    $out[] = "- `{$page}`";
+}
+
+$image = image($read('.github/workflows/release.yml'), $read('Dockerfile'));
+$out = [
+    ...$out, '', '## The image', '',
+    "- Tags: {$code($image['tags'])}, from `.github/workflows/release.yml`",
+    "- Holds {$code($image['paths'])}",
+    "- Runs `{$image['entrypoint']}` with `{$image['command']}` unless given another command, as `{$image['user']}`",
+];
+
+$compose = json_decode($read("{$work}/compose.json"), true, flags: JSON_THROW_ON_ERROR);
+$out = [...$out, '', '## compose.yaml', '', "The project `{$compose['name']}`, its required values given as `{NAME}`. An image other than the server's is named without its tag, which a release may move.", '', '| Service | Image | Ports | Volumes |', '|---|---|---|---|'];
+ksort($compose['services']);
+foreach ($compose['services'] as $name => $service) {
+    $shown = str_starts_with($service['image'], 'ghcr.io/lanyardphp/server:') ? $service['image'] : preg_replace('/[:@].*$/', '', $service['image']);
+    $ports = array_map(fn (array $port) => "{$port['published']}:{$port['target']}/{$port['protocol']}", $service['ports'] ?? []);
+    $mounts = array_map(fn (array $volume) => "{$volume['source']}:{$volume['target']}", $service['volumes'] ?? []);
+    $out[] = "| `{$name}` | `{$shown}` | {$code($ports)} | {$code($mounts)} |";
+}
+$out = [...$out, '', '| Volume or network | Docker\'s name |', '|---|---|'];
+foreach (['volumes', 'networks'] as $kind) {
+    ksort($compose[$kind]);
+    foreach ($compose[$kind] as $name => $definition) {
+        $out[] = "| `{$name}` | `{$definition['name']}` |";
+    }
+}
+
+$build = $read('bin/release/build');
+if (! preg_match('/^top=(\S+)$/m', $build, $top) || ! preg_match('/sha256sum (.+?) >SHA256SUMS/', $build, $sums)) {
+    throw new RuntimeException('bin/release/build: no top= folder, or no sha256sum line writing SHA256SUMS');
+}
+$top = str_replace('$version', 'X.Y.Z', $top[1]);
+$assets = [...array_map(fn (string $asset) => str_replace('$top', $top, trim($asset, '"')), explode(' ', $sums[1])), 'SHA256SUMS'];
+$out = [...$out, '', '## The release', '', "Its assets are {$code($assets)}. The tarball holds `{$top}/`, and in it:", ''];
+$tarball = file("{$work}/tarball", FILE_IGNORE_NEW_LINES);
+sort($tarball);
+foreach ($tarball as $path) {
+    $out[] = "- `{$path}`";
+}
+
+$guide = strtr($read('docs/install-bare-metal.md'), ['$version' => '{version}', '$(date +%F)' => '{date}']);
+preg_match('/^useradd .* (\S+)$/m', $guide, $user);
+preg_match_all('/^Environment=([A-Z_]+)=/m', $guide, $unit);
+$unit = array_unique($unit[1]);
+sort($unit);
+preg_match_all('~/(?:srv|var/lib|run|etc/systemd/system)/lanyard[^\s"`):*]*~', $guide, $paths);
+$paths = array_unique(array_map(fn (string $path) => rtrim($path, '.,'), $paths[0]));
+sort($paths);
+$out = [...$out, '', '## On a server of its own', '', "As [install-bare-metal.md](install-bare-metal.md) sets it up: Lanyard runs as `{$user[1]}`, its FrankenPHP service sets {$code($unit)}, and it keeps these paths:", ''];
+foreach ($paths as $path) {
+    $out[] = "- `{$path}`";
+}
+
+echo implode("\n", $out), "\n";
+PHP
+
+php -d display_errors=stderr "$work/public-api.php" "$work" >"$work/public-api.md"
+mv "$work/public-api.md" docs/public-api.md

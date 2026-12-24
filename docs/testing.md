@@ -7,7 +7,7 @@ Each CI job is one script in `bin/ci/` (`.github/workflows/ci.yml` and `conforma
 
 ```bash
 bin/ci/all                            # the full local CI run, every job below: lint and the frontend check side by side, then the PHP suite on its three databases at the same time, then the browser suites, then the two conformance plans at the same time; non-zero if any failed
-bin/ci/lint                           # the tests and modules the monorepo's packages/keyring/WHAT-KEYRING-ADDS.md names, the env table in docs/environment.md, .dockerignore against bin/release/files, then Pint, PHPStan and composer-require-checker
+bin/ci/lint                           # the tests and modules the monorepo's packages/keyring/WHAT-KEYRING-ADDS.md names, the env table in docs/environment.md, .dockerignore against bin/release/files, then Pint, PHPStan and composer-require-checker, and last docs/public-api.md against what bin/ci/public-api writes (it reads compose.yaml with docker compose config)
 bin/ci/frontend                       # the frontend: npm run types:check (tsc) and npm run check (vp check: Oxfmt and Oxlint) for the specs here and the emails' build in api/, then in web/ nuxi prepare, npm run types:check (nuxi typecheck), npm run check, npm test (Vitest) and npm run build (nuxi generate and the headers with the build's script and style hashes)
 bin/ci/php-tests sqlite|pgsql|mysql   # this app's PHPUnit suite, in parallel (php artisan test --parallel); PostgreSQL and MySQL in a Docker container of the run's own, on a free local port
 bin/ci/touched < paths                # the suite a pull request runs for the changed paths on stdin, one per line
