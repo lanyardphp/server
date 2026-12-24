@@ -329,6 +329,8 @@ class FactorResetTest extends OidcTestCase
     public function test_after_the_hashes_leaked_the_shell_has_everyone_choose_a_new_password_with_a_reason_once_asked(): void
     {
         $keyring = app(KeyringManager::class);
+        // Dana has a password and no other sign-in method.
+        $dana = User::factory()->create(['name' => 'Dana Reyes', 'email' => 'dana@example.com']);
 
         $this->artisan('passwords:require-change', ['--force' => true])
             ->expectsOutputToContain('Give a reason (--reason).')
@@ -339,11 +341,13 @@ class FactorResetTest extends OidcTestCase
         $this->assertFalse($keyring->requiresPasswordChange($this->user));
 
         $this->artisan('passwords:require-change', ['--reason' => 'A dump of the database leaked', '--force' => true])
-            ->expectsOutputToContain('Asked 2 people for a new password at their next sign in')
+            ->expectsOutputToContain('Asked 3 people for a new password at their next sign in')
             ->assertSuccessful();
 
         $this->assertTrue($keyring->requiresPasswordChange($this->user));
         $this->assertTrue($keyring->requiresPasswordChange($this->owner));
+        $this->assertSame([], $this->factorsOf($dana));
+        $this->assertTrue($keyring->requiresPasswordChange($dana));
         $this->assertSame('A dump of the database leaked', DB::table('keyring_password_holds')->where('authenticatable_id', $this->user->id)->value('reason'));
         $this->assertSame(['email-code', 'passkey', 'recovery', 'totp'], $this->factorsOf($this->user));
     }
