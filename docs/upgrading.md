@@ -71,7 +71,7 @@ systemctl restart lanyard-scheduler
 
 Keep the release before for a rollback, and remove older ones from `/srv/lanyard/releases` when you like.
 
-To roll back, stop the services (with nginx, PHP-FPM in place of `lanyard`), switch `current` back the same way and cache the old release's settings (its version in place of the one below):
+To roll back, stop the services, switch `current` back the same way and cache the old release's settings (its version in place of the one below). With nginx, stop PHP-FPM in place of `lanyard`, and reload nginx after the switch, so it reads the old release's hashes:
 
 <!-- check: rollback -->
 ```sh
