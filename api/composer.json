@@ -27,6 +27,7 @@
     },
     "require-dev": {
         "ext-openssl": "*",
+        "ext-tokenizer": "*",
         "brianium/paratest": "^7.29.0",
         "defuse/php-encryption": "^2.4",
         "fakerphp/faker": "^1.24",

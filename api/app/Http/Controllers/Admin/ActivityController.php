@@ -19,7 +19,6 @@ use Lanyard\Audit\AuditEvent;
 use Lanyard\Audit\AuditFilter;
 use Lanyard\Audit\AuditLog;
 use Lanyard\Audit\ExportFormat;
-use Lanyard\Audit\RecordInAuditLog;
 use Lanyard\Events\AdminRoleChanged;
 use Lanyard\Events\PersonChanged;
 use Lanyard\Events\ProviderChanged;
@@ -64,10 +63,10 @@ final class ActivityController extends Controller
         PersonChanged::FACTORS_RESET,
     ];
 
-    private const array LOGOUT = [RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::LOGOUT_FAILED, PersonChanged::SESSIONS_ENDED];
+    private const array LOGOUT = [AuditLog::LOGOUT_DELIVERED, AuditLog::LOGOUT_FAILED, PersonChanged::SESSIONS_ENDED];
 
     private const array SIGNALS = [
-        RecordInAuditLog::SIGNAL_RECEIVED, ProviderChanged::STREAM_SET, ProviderChanged::STREAM_REMOVED,
+        AuditLog::SIGNAL_RECEIVED, ProviderChanged::STREAM_SET, ProviderChanged::STREAM_REMOVED,
         ProviderChanged::SIGNAL_SENDER_SAVED, ProviderChanged::SIGNAL_SENDER_REMOVED,
     ];
 
@@ -77,9 +76,9 @@ final class ActivityController extends Controller
         AccessChanged::MINIMUM_APPLIED => 'Minimum applied now',
         PersonChanged::FACTORS_RESET => 'Sign-in methods reset',
         AdminRoleChanged::BREAK_GLASS_ACTIVATED => 'Break-glass activated',
-        RecordInAuditLog::REFRESH_TOKEN_REUSED => 'Refresh token used twice',
-        RecordInAuditLog::LOGOUT_DELIVERED => 'Logout token delivered',
-        RecordInAuditLog::LOGOUT_FAILED => 'Logout token not delivered',
+        AuditLog::REFRESH_TOKEN_REUSED => 'Refresh token used twice',
+        AuditLog::LOGOUT_DELIVERED => 'Logout token delivered',
+        AuditLog::LOGOUT_FAILED => 'Logout token not delivered',
         AuditLog::EXPORTED => 'Activity exported',
     ];
 
@@ -88,8 +87,8 @@ final class ActivityController extends Controller
 
     /** The rows that end well: the only green line. */
     private const array WENT_WELL = [
-        RecordInAuditLog::SIGNED_IN, RecordInAuditLog::LOGOUT_DELIVERED, RecordInAuditLog::SIGNAL_RECEIVED,
-        RecordInAuditLog::CONSENT_GIVEN, AccessChanged::REQUEST_APPROVED,
+        AuditLog::SIGNED_IN, AuditLog::LOGOUT_DELIVERED, AuditLog::SIGNAL_RECEIVED,
+        AuditLog::CONSENT_GIVEN, AccessChanged::REQUEST_APPROVED,
     ];
 
     public function __construct(private readonly ConsoleAuthorizer $authorizer) {}
@@ -145,7 +144,7 @@ final class ActivityController extends Controller
     private static function filter(string $kind): AuditFilter
     {
         return match ($kind) {
-            'sign-ins' => new AuditFilter([RecordInAuditLog::SIGNED_IN]),
+            'sign-ins' => new AuditFilter([AuditLog::SIGNED_IN]),
             'access' => new AuditFilter(self::ACCESS),
             'logout' => new AuditFilter(self::LOGOUT),
             'signals' => new AuditFilter(self::SIGNALS),
@@ -211,14 +210,14 @@ final class ActivityController extends Controller
     private static function key(string $action): string
     {
         return match (true) {
-            $action === RecordInAuditLog::SIGNED_IN => 'sign-in',
+            $action === AuditLog::SIGNED_IN => 'sign-in',
             in_array($action, self::ACCESS, true) => 'access',
             in_array($action, self::LOGOUT, true) => 'logout',
             in_array($action, self::SIGNALS, true) => 'signal',
             str_starts_with($action, 'client_') => 'app',
             str_starts_with($action, 'signing_key_') => 'key',
             str_starts_with($action, 'admin_role_'), $action === AdminRoleChanged::BREAK_GLASS_ACTIVATED => 'admin',
-            $action === RecordInAuditLog::REFRESH_TOKEN_REUSED => 'token',
+            $action === AuditLog::REFRESH_TOKEN_REUSED => 'token',
             default => Str::before($action, '_'),
         };
     }
