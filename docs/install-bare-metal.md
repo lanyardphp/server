@@ -206,7 +206,7 @@ mkdir -p /srv/lanyard/backups
 (umask 077; runuser -u postgres -- pg_dump --format=custom lanyard >"/srv/lanyard/backups/lanyard-$(date +%F).dump")
 ```
 
-A dump is no use without `/srv/lanyard/shared/.env`, whose `APP_KEY` and `LANYARD_SECRETS` open what it encrypts, so back it up as well, kept apart from the dumps. Valkey holds rate limits and risk locks, which start again if they're lost. A rollback restores a dump as [upgrading.md](upgrading.md#on-your-own-server) says; to restore one by itself, an older one included, follow [operations.md](operations.md#restoring-an-older-backup), which stops the services first and signs everyone out before they start again. It also rotates the signing keys, `LANYARD_SECRETS` and `APP_KEY`.
+A dump is no use without `/srv/lanyard/shared/.env`, whose `APP_KEY` and `LANYARD_SECRETS` open what it encrypts, so back it up as well, kept apart from the dumps. Valkey holds rate limits and risk locks, which start again if they're lost. To restore one, a rollback's included ([upgrading.md](upgrading.md#on-your-own-server)), follow [operations.md](operations.md#restoring-an-older-backup), which stops the services first and signs everyone out before they start again. It also rotates the signing keys, `LANYARD_SECRETS` and `APP_KEY`.
 
 ## From source
 
