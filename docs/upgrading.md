@@ -2,6 +2,8 @@
 
 Read the release's notes and [CHANGELOG.md](../CHANGELOG.md) first: before 1.0, a minor release may break things. Then back up the database and `.env` as your install guide says ([Docker](install-docker.md#backups), [your own server](install-bare-metal.md#backups)), so a rollback has something to go back to.
 
+A rollback restores that backup, which brings back whatever was revoked or taken away after it: a key revoked since signs again, sessions ended since work again, and someone offboarded since can sign in again. So it restores it as [operations.md](operations.md#restoring-an-older-backup) restores an older backup, doing those again before anyone can sign in. Just before rolling back, export the audit log (an owner, in the console: Activity, then Export JSON Lines): the backup has none of its rows since, and they say what to do again. If a secret came out of `.env` since the backup, put it back first, as that restore's first part says.
+
 ## With Docker
 
 In the install's folder, download the new release's `compose.yaml` and `env.example`, check them, and compare the example with your `.env`:
@@ -24,7 +26,7 @@ docker compose up -d --wait
 
 The `migrate` service brings the database up to date before the app, the worker and the scheduler start again on the new image.
 
-To roll back, download the old release's `compose.yaml` again, set `LANYARD_VERSION` back, and restore the backup as [install-docker.md](install-docker.md#backups) says: its last command starts the old release.
+To roll back, download the old release's `compose.yaml` again and set `LANYARD_VERSION` back, then follow [the restore in operations.md](operations.md#restoring-an-older-backup) from where it stops the app: it puts the backup back, revokes again, shuts out again and signs everyone out before its last command starts the old release.
 
 ## On your own server
 
@@ -69,17 +71,15 @@ systemctl restart lanyard-scheduler
 
 Keep the release before for a rollback, and remove older ones from `/srv/lanyard/releases` when you like.
 
-To roll back, switch `current` back the same way, reload, and restore the backup (its name in place of the one below), since the new release's migrations may have changed the tables:
+To roll back, stop the services (with nginx, PHP-FPM in place of `lanyard`), switch `current` back the same way and cache the old release's settings (its version in place of the one below):
 
+<!-- check: rollback -->
 ```sh
-systemctl stop lanyard-worker lanyard-scheduler
+systemctl stop lanyard lanyard-worker lanyard-scheduler
 ln -sfn releases/1.2.3 /srv/lanyard/current.next
 mv -T /srv/lanyard/current.next /srv/lanyard/current
-systemctl reload lanyard
-runuser -u postgres -- dropdb --force lanyard
-runuser -u postgres -- createdb --owner=lanyard lanyard
-runuser -u postgres -- pg_restore --dbname=lanyard </srv/lanyard/backups/lanyard-2026-12-19.dump
 cd /srv/lanyard/current/api
 runuser -u lanyard -- php artisan optimize
-systemctl start lanyard-worker lanyard-scheduler
 ```
+
+Then restore the backup, since the new release's migrations may have changed the tables: follow [the restore in operations.md](operations.md#restoring-an-older-backup) from where it stops the services (they're stopped already). It revokes again, shuts out again and signs everyone out before it starts them in the old release.

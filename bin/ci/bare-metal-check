@@ -24,14 +24,18 @@
 # - then docs/operations.md's blocks for a server of its own, on 0.0.2:
 #   break-glass for someone whose address is checked, APP_KEY and
 #   LANYARD_SECRETS rotated, each answering /ready after, a signing key
-#   revoked, which leaves the JWKS, and a backup restored as the restore of
-#   an older backup says. PostgreSQL's tools are stand-ins that refuse while
-#   one of Lanyard's units runs, and its blocks sign everyone out before
-#   they start one, so the restore proves its order and its commands
-#   (bin/ci/compose-smoke restores a real dump the same way, with
-#   the same SQL to shut someone out again), and it answers /ready once
-#   started again. Every block of operations.md is one this or
-#   bin/ci/compose-smoke runs.
+#   revoked, which leaves the JWKS;
+# - last, upgrading.md's rollback to 0.0.1, which stops Lanyard's units and
+#   switches current back, and its backup restored as operations.md's
+#   restore of an older backup says. PostgreSQL's tools are stand-ins that
+#   refuse while one of Lanyard's units runs, and neither the rollback nor
+#   the restore starts one before everyone is signed out, so they prove
+#   their order and their commands (bin/ci/compose-smoke restores a real
+#   dump the same way, with the same SQL to shut someone out again). Once
+#   started again it answers /ready, / carries 0.0.1's policy, and the
+#   worker and the scheduler run in 0.0.1. Every block of operations.md is
+#   one this or bin/ci/compose-smoke runs, and so is every block of
+#   upgrading.md for a server of its own but its download.
 # The blocks it runs are the ones named in the comment above them
 # (bin/ci/guide-block), with a stand-in for systemctl that runs the guide's
 # units as systemd would, starting a unit with Restart=always again when it
@@ -79,6 +83,17 @@ unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR 
 restore=$(for block in bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-shut-out bare-metal-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
 first=$(grep -m1 -E 'keyring:sign-out --all --force|systemctl (start|restart|enable)' <<<"$restore" || true)
 [[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore on a server of its own starts Lanyard before signing everyone out: $first"
+# upgrading.md's Docker blocks pull a published image, which nothing here has.
+names=$(sed -n 's/^<!-- check: \(.*\) -->$/\1/p' "$upgrade" | sort | tr '\n' ' ')
+[[ $names == 'download rollback switch unpack ' ]] || fail "upgrading.md's blocks are $names, not the ones this runs"
+unnamed=$(awk '/^## On your own server$/ { mine = 1 } mine && /^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$upgrade")
+[[ -z $unnamed ]] || fail "upgrading.md has commands for a server of its own that nothing runs: $unnamed"
+# Nor does a rollback, which goes on with that restore, reload or start
+# anything before everyone is signed out.
+rollback=$(bin/ci/guide-block "$upgrade" rollback)
+first=$(grep -m1 -E 'keyring:sign-out --all --force|systemctl (start|restart|reload|enable)' <<<"$rollback
+$restore" || true)
+[[ $first == *'keyring:sign-out --all --force'* ]] || fail "upgrading.md's rollback starts Lanyard before its restore signs everyone out: $first"
 
 # A guide's block, run as written by root in the container, in the folder the
 # tarballs were downloaded to or in <folder>, with $version set as the guide
@@ -88,11 +103,15 @@ run() { # <guide> <block> <version> [<folder>]
     docker exec --workdir "${4:-/root}" --env version="$3" "$container" bash -euo pipefail -c "$(bin/ci/guide-block "$1" "$2")"
 }
 
-# A block of operations.md, run as written by root in the container; <sed>
-# edits it as a reader would (their key, their dump).
+# A block of <guide>, run as written by root in the container; <sed> edits it
+# as a reader would (their key, their dump, their release).
+run_edited() { # <guide> <block> [<sed>]
+    echo "==> $(basename "$1"): $2" >&2
+    docker exec --workdir /root "$container" bash -euo pipefail -c "$(bin/ci/guide-block "$1" "$2" | sed "${3:-}")"
+}
+
 run_operations() { # <block> [<sed>]
-    echo "==> operations.md: $1" >&2
-    docker exec --workdir /root "$container" bash -euo pipefail -c "$(bin/ci/guide-block "$operations" "$1" | sed "${2:-}")"
+    run_edited "$operations" "$@"
 }
 
 # The SQL a block of operations.md pipes to psql.
@@ -198,7 +217,8 @@ cat >"$work/systemctl" <<'EOF'
 # units in /etc/systemd/system as systemd would, as their User, in their
 # WorkingDirectory, with their Environment lines and nothing else of root's,
 # and their RuntimeDirectory made in /run, theirs, with its mode. A unit with
-# Restart=always starts again when it stops (at once, not after RestartSec).
+# Restart=always starts again when it stops (at once, not after RestartSec),
+# and stopping one that isn't running does nothing.
 set -euo pipefail
 action=$1
 shift
@@ -244,7 +264,9 @@ keep_running() { # <unit>
 
 stop() { # <unit>
     local pid
+    [[ -e /run/$1.keeper.pid ]] || return 0
     kill "$(cat "/run/$1.keeper.pid")"
+    rm "/run/$1.keeper.pid"
     pid=$(cat "/run/$1.pid")
     kill "$pid"
     while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
@@ -378,11 +400,22 @@ echo "a revoked key, $kid, leaves the JWKS"
 # The stand-ins restore nothing, so the key revoked again is one still here.
 kids=$(jwks_kids)
 kid=${kids%% *}
+docker exec "$container" mv /srv/lanyard/0.0.1-moved /srv/lanyard/releases/0.0.1
+run_edited "$upgrade" rollback 's@releases/1\.2\.3 @releases/0.0.1 @'
+# shellcheck disable=SC2016 # the container's variables, not the shell's
+running=$(docker exec "$container" sh -c 'for unit; do kill -0 "$(cat "/run/$unit.pid")" 2>/dev/null && printf " %s" "$unit"; done; true' sh lanyard lanyard-worker lanyard-scheduler)
+[[ -z $running ]] || fail "upgrading.md's rollback leaves$running running on the new release's tables"
+cached=$(docker exec --workdir /srv/lanyard/current/api "$container" runuser -u lanyard -- php -r 'echo (require "bootstrap/cache/config.php")["app"]["key"];')
+[[ $cached == "$(env_value APP_KEY)" ]] || fail "after upgrading.md's rollback, 0.0.1 runs on the settings it cached before .env changed"
 run_operations bare-metal-restore "s@/srv/lanyard/backups/lanyard-[0-9-]*\\.dump@${backups[0]}@"
 run_operations bare-metal-restore-revoke-key "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $kid/" >/dev/null
 run_operations bare-metal-restore-shut-out >/dev/null
 run_operations bare-metal-restore-start
 wait_for_ready
+[[ $(served_policy) == "$(release_policy 0.0.1)" ]] || fail "/ doesn't carry 0.0.1's policy after the rollback: $(served_policy)"
+for unit in lanyard-worker lanyard-scheduler; do
+    wait_for_folder "$unit" /srv/lanyard/releases/0.0.1/api
+done
 [[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after the restore revoked it again"
 sql=$(sql_of bare-metal-restore-shut-out)
 [[ -n $sql && $sql == "$(sql_of docker-restore-shut-out)" ]] || fail "operations.md shuts people out again with other SQL on a server of its own than with Docker, where bin/ci/compose-smoke runs it: $sql"
@@ -390,4 +423,4 @@ called=$(docker exec "$container" cat /tmp/postgres.log)
 [[ $(cut -d' ' -f1 <<<"$called" | tr '\n' ' ') == 'dropdb createdb pg_restore psql ' ]] || fail "the restore ran PostgreSQL's tools as $called"
 grep -qx 'pg_restore .*: PGDMP' <<<"$called" || fail "pg_restore wasn't given the backup: $called"
 grep -qxF "psql --dbname=lanyard --set=ON_ERROR_STOP=1: $sql" <<<"$called" || fail "psql wasn't given operations.md's SQL: $called"
-echo "the restore stops Lanyard's units before PostgreSQL's tools run, gives pg_restore the backup and psql the SQL compose-smoke runs, revokes $kid again and answers /ready once started"
+echo "the rollback and the restore stop Lanyard's units before PostgreSQL's tools run, give pg_restore the backup and psql the SQL compose-smoke runs, revoke $kid again and start 0.0.1, which answers /ready"

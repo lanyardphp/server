@@ -89,7 +89,7 @@ Everything Lanyard keeps is in PostgreSQL: accounts, apps, sessions, the audit l
 
 A dump is no use without `.env`, whose `APP_KEY` and `LANYARD_SECRETS` open what it encrypts, so back up `.env` as well, kept apart from the dumps. The cache's volume holds rate limits and risk locks, which start again if it's lost, and Caddy's volume holds its certificates, which it gets again.
 
-To restore a dump, as a rollback does ([upgrading.md](upgrading.md)), stop what uses the database, make it again from the dump (its name in place of the one below) and start everything:
+To restore a dump, stop what uses the database, make it again from the dump (its name in place of the one below) and start everything:
 
 <!-- check: restore -->
 ```sh
@@ -99,7 +99,7 @@ docker compose exec -T db sh -c 'pg_restore --username="$POSTGRES_USER" --dbname
 docker compose up -d --wait
 ```
 
-That brings back everything as it was when the dump was taken, keys and tokens revoked since among them. To restore an older backup, follow [operations.md](operations.md#restoring-an-older-backup) instead: it revokes those keys again and signs everyone out before anyone can sign in.
+That brings back everything as it was when the dump was taken, keys and tokens revoked since among them. To restore an older backup, a rollback's included ([upgrading.md](upgrading.md#with-docker)), follow [operations.md](operations.md#restoring-an-older-backup) instead: it revokes those keys again and signs everyone out before anyone can sign in.
 
 ## Logs
 
