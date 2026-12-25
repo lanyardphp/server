@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes docs/public-api.md: what an install of the server, the apps that sign
-# in through it and the links people were sent count on through 1.x, read
-# from the files that define each part. bin/ci/lint runs it and fails when the
+# in through it and the links people were sent count on in 0.x, read from the
+# files that define each part. bin/ci/lint runs it and fails when the
 # committed file differs, so a change to any of it shows up in review.
 #   - the environment variables: docs/environment.md's table (which lint holds
 #     to what api/config/ reads), compose.yaml's (docker compose config
@@ -177,11 +177,11 @@ function absolute(string $path, string $workdir): string
 $routes = routes($work);
 $pages = pages();
 $out = [
-    '# The server\'s public surface that 1.x keeps',
+    '# The server\'s public surface in 0.x',
     '',
     '<!-- Written by bin/ci/public-api; bin/ci/lint fails when it is not current. -->',
     '',
-    'This is what an install of the server, the apps that sign in through it and the links people were sent count on through 1.x, read from the files that define each part. The JSON under `/api` is the Nuxt app\'s own and may change in any release, apart from the emailed links below, and so may the pages\' markup and wording, the server\'s own tables and its config files, which an install sets through the variables below. Lanyard\'s packages, with their routes, commands and tables, keep a list of their own: the monorepo\'s [docs/public-api.md](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md).',
+    'This is what an install of the server, the apps that sign in through it and the links people were sent count on in 0.x, read from the files that define each part, and what may still change before 1.0.0: a patch release keeps all of it, while a minor release may remove or change a part of it, saying so in [upgrading.md](upgrading.md). The JSON under `/api` is the Nuxt app\'s own and may change in any release, apart from the emailed links below, and so may the pages\' markup and wording, the server\'s own tables and its config files, which an install sets through the variables below. Lanyard\'s packages, with their routes, commands and tables, keep a list of their own: the monorepo\'s [docs/public-api.md](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md).',
     '',
     'In a path, `{name}` is a part that varies and `{name?}` one that may be left out; `X.Y.Z` is a release\'s version and `X.Y` its minor version. Any change to what is listed fails `bin/ci/lint` until this file is written again, so it shows in review.',
     '',

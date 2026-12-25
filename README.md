@@ -4,11 +4,11 @@ Lanyard's standalone identity provider: a Laravel API and a Nuxt app, whose sign
 
 Lanyard's packages, their docs and the test relying party live in the monorepo, [`lanyardphp/lanyard`](https://github.com/lanyardphp/lanyard). This repository is the server: the Laravel app in `api/` and the Nuxt app in `web/` that serves every page, with the browser suites, the conformance runs and the CI scripts around it. [`docs/environment.md`](docs/environment.md) lists the variables it reads.
 
-From 1.0.0 a minor or patch release keeps what [`docs/public-api.md`](docs/public-api.md) lists, and only a major release changes it; [the changelog](CHANGELOG.md) and [upgrading](docs/upgrading.md) say what each release asks of an install.
+In 0.x a patch release keeps what [`docs/public-api.md`](docs/public-api.md) lists, while a minor release may still change it before 1.0.0; [the changelog](CHANGELOG.md) and [upgrading](docs/upgrading.md) say what each release asks of an install.
 
 ## Installing
 
-Each release is an image and a tarball. [Install it with Docker](docs/install-docker.md), with Compose running PostgreSQL and Valkey beside it, or [on a server of your own](docs/install-bare-metal.md), with PHP and FrankenPHP or nginx but no Composer or Node. [Upgrading](docs/upgrading.md) moves either to a new release, and [operations](docs/operations.md) covers getting back in when no owner can, the signing keys, rotating the secrets and restoring a backup. [`docs/public-api.md`](docs/public-api.md) lists what an install, its apps and the links people were sent can count on through 1.x: the variables, the paths, the image, `compose.yaml`'s services and volumes, the release's layout and that of a server of its own.
+Each release is an image and a tarball. [Install it with Docker](docs/install-docker.md), with Compose running PostgreSQL and Valkey beside it, or [on a server of your own](docs/install-bare-metal.md), with PHP and FrankenPHP or nginx but no Composer or Node. [Upgrading](docs/upgrading.md) moves either to a new release, and [operations](docs/operations.md) covers getting back in when no owner can, the signing keys, rotating the secrets and restoring a backup. [`docs/public-api.md`](docs/public-api.md) lists what an install, its apps and the links people were sent can count on, which a patch release keeps: the variables, the paths, the image, `compose.yaml`'s services and volumes, the release's layout and that of a server of its own.
 
 ## Development
 
@@ -53,7 +53,7 @@ A release comes after the monorepo's at the same version, once its tag `v<versio
 1. In a fresh folder, clone this repository, with the monorepo beside it at the release's tag, where `bin/ci/monorepo-path` and the path repository find it:
 
    ```bash
-   version=1.0.0                 # the monorepo's release
+   version=0.2.0                 # the monorepo's release
    release_day=$(date -u +%F)    # the day it's released, in UTC
    mkdir "server-$version" && cd "server-$version"
    gh repo clone lanyardphp/lanyard lanyard-dev -- --branch "v$version"
@@ -139,7 +139,7 @@ Seeded by `api/database/seeders/DatabaseSeeder.php`, and shown on the welcome pa
 
 ## Docs
 
-In the monorepo: [installing](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md), [how it works](https://github.com/lanyardphp/lanyard/blob/main/docs/how-it-works.md), [the threat model](https://github.com/lanyardphp/lanyard/blob/main/docs/threat-model.md), [host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md), [connecting apps](https://github.com/lanyardphp/lanyard/blob/main/docs/connecting-apps.md) (a Laravel app, any other OpenID client, an MCP client), [picking an adapter](https://github.com/lanyardphp/lanyard/blob/main/docs/adapters.md), [the public API that 1.x keeps](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) and [dependency injection in the packages](https://github.com/lanyardphp/lanyard/blob/main/docs/dependency-injection.md).
+In the monorepo: [installing](https://github.com/lanyardphp/lanyard/blob/main/docs/install.md), [how it works](https://github.com/lanyardphp/lanyard/blob/main/docs/how-it-works.md), [the threat model](https://github.com/lanyardphp/lanyard/blob/main/docs/threat-model.md), [host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md), [connecting apps](https://github.com/lanyardphp/lanyard/blob/main/docs/connecting-apps.md) (a Laravel app, any other OpenID client, an MCP client), [picking an adapter](https://github.com/lanyardphp/lanyard/blob/main/docs/adapters.md), [the public API](https://github.com/lanyardphp/lanyard/blob/main/docs/public-api.md) and [dependency injection in the packages](https://github.com/lanyardphp/lanyard/blob/main/docs/dependency-injection.md).
 
 ## Licence
 

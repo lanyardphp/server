@@ -10,7 +10,7 @@ use ReflectionClass;
 /**
  * Lanyard marks the classes it may change in any release @internal, so the
  * app keeps to the rest: what Lanyard's public API list (the monorepo's
- * docs/public-api.md) keeps through 1.x.
+ * docs/public-api.md) offers.
  */
 class LanyardInternalsTest extends TestCase
 {
