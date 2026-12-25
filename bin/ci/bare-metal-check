@@ -30,7 +30,9 @@
 #   only a password too, is asked for a new password, and a backup restored
 #   as the restore of an older
 #   backup says, which takes the first one's owner role and sign-in methods
-#   away again. PostgreSQL's tools are stand-ins that
+#   away again, and answers the leak again: nobody has an authenticator app
+#   or recovery codes and everyone is asked for a new password once more.
+#   PostgreSQL's tools are stand-ins that
 #   refuse while one of Lanyard's units runs, and its blocks sign everyone
 #   out before they start one, so the restore proves its order and its
 #   commands (bin/ci/compose-smoke restores a real dump the same way, with
@@ -81,11 +83,11 @@ fail() {
 
 # bin/ci/compose-smoke runs the rest.
 names=$(sed -n '/^<!-- check: docker-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operations" | sort | tr '\n' ' ')
-[[ $names == 'bare-metal-admin-grant bare-metal-admin-list bare-metal-break-glass bare-metal-env-apply bare-metal-factors-reset bare-metal-keys-leaked bare-metal-keys-revoke bare-metal-keys-rotate bare-metal-restore bare-metal-restore-reset-factors bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-shut-out bare-metal-restore-start ' ]] || fail "operations.md's blocks for a server of its own are $names, not the ones this runs"
+[[ $names == 'bare-metal-admin-grant bare-metal-admin-list bare-metal-break-glass bare-metal-env-apply bare-metal-factors-reset bare-metal-keys-leaked bare-metal-keys-revoke bare-metal-keys-rotate bare-metal-restore bare-metal-restore-leaked bare-metal-restore-reset-factors bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-shut-out bare-metal-restore-start ' ]] || fail "operations.md's blocks for a server of its own are $names, not the ones this runs"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
 [[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
 # The restore's blocks, in the order this runs them, which is the page's.
-restore_blocks=(bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-reset-factors bare-metal-restore-shut-out bare-metal-restore-start)
+restore_blocks=(bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-reset-factors bare-metal-restore-leaked bare-metal-restore-shut-out bare-metal-restore-start)
 order=$(sed -n 's/^<!-- check: \(bare-metal-restore.*\) -->$/\1/p' "$operations" | tr '\n' ' ')
 [[ $order == "${restore_blocks[*]} " ]] || fail "operations.md's restore on a server of its own has its blocks in the order $order, not in the order this runs them: ${restore_blocks[*]}"
 # Nothing serves the restored database before everyone is signed out (the
@@ -445,7 +447,7 @@ echo "after operations.md's commands for a leak nobody has an authenticator app,
 sql=$(sql_of bare-metal-restore-shut-out)
 [[ -n $sql && $sql == "$(sql_of docker-restore-shut-out)" ]] || fail "operations.md shuts people out again with other SQL on a server of its own than with Docker, where bin/ci/compose-smoke runs it: $sql"
 restore_backup() { # <kid>
-    local called methods
+    local called methods left unheld
     docker exec "$container" rm -f /tmp/postgres.log
     run_operations bare-metal-restore "s@/srv/lanyard/backups/lanyard-[0-9-]*\\.dump@${backups[0]}@"
     run_operations bare-metal-restore-revoke-key "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:keys:revoke $1/" >/dev/null
@@ -458,6 +460,16 @@ restore_backup() { # <kid>
     [[ $(run_operations bare-metal-admin-list 's/lanyard:admin list$/lanyard:admin list you@example.com/') == *'Nobody may take an admin role.'* ]] || fail "you@example.com may still take an admin role after the restore took it away again"
     methods=$(tinker 'echo Keyring\Models\Authenticator::query()->whereMorphedTo("authenticatable", App\Models\User::query()->where("email", "you@example.com")->sole())->count();')
     [[ $methods == 0 ]] || fail "you@example.com still has $methods sign-in methods after the restore reset them again"
+    # And what a backup from before the leak brings back: pat@example.com's
+    # authenticator app and recovery codes, beside a passkey, and nobody held
+    # for a new password.
+    # shellcheck disable=SC2016 # PHP's variables, not the shell's
+    left=$(tinker '$pat = App\Models\User::query()->where("email", "pat@example.com")->sole(); foreach ([["factor" => "totp", "name" => "Authenticator app", "secret" => "JBSWY3DPEHPK3PXP"], ["factor" => "passkey", "name" => "Passkey", "credential_id" => Str::random(43), "public_key" => "{}", "meta" => ["user_verified" => true]], ["factor" => "recovery", "name" => "Recovery codes", "secret" => app(Keyring\Factors\RecoveryCodes::class)->generate()["secret"]]] as $method) { Keyring\Models\Authenticator::query()->create([...$method, "authenticatable_type" => $pat->getMorphClass(), "authenticatable_id" => $pat->getKey(), "confirmed_at" => now()]); } Keyring\Models\PasswordHold::query()->delete(); echo Keyring\Models\Authenticator::query()->whereIn("factor", ["totp", "recovery"])->count(), " ", App\Models\User::query()->count() - Keyring\Models\PasswordHold::query()->whereNull("lifted_at")->count();')
+    read -r methods unheld <<<"$left"
+    (( methods > 0 && unheld > 0 )) || fail "giving pat@example.com an authenticator app and recovery codes and lifting every hold, as a backup from before the leak brings back, left $left"
+    run_operations bare-metal-restore-leaked >/dev/null
+    left=$(tinker 'echo Keyring\Models\Authenticator::query()->whereIn("factor", ["totp", "recovery"])->count(), " ", App\Models\User::query()->count() - Keyring\Models\PasswordHold::query()->whereNull("lifted_at")->count();')
+    [[ $left == '0 0' ]] || fail "after the restore answered the leak again, the authenticator apps and recovery codes left and the people not asked for a new password are $left"
     run_operations bare-metal-restore-shut-out >/dev/null
     run_operations bare-metal-restore-start
     wait_for_ready
@@ -472,7 +484,7 @@ restore_backup() { # <kid>
 kids=$(jwks_kids)
 kid=${kids%% *}
 restore_backup "$kid"
-echo "the restore stops Lanyard's units before PostgreSQL's tools run, gives pg_restore the backup and psql the SQL compose-smoke runs, revokes $kid again, takes you@example.com's owner role and sign-in methods away again and answers /ready once started"
+echo "the restore stops Lanyard's units before PostgreSQL's tools run, gives pg_restore the backup and psql the SQL compose-smoke runs, revokes $kid again, takes you@example.com's owner role and sign-in methods away again, answers the leak again and answers /ready once started"
 
 echo '==> upgrading.md, back to 0.0.1'
 kids=$(jwks_kids)

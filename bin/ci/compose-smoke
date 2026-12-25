@@ -31,7 +31,9 @@
 # Last, the backup, from before all of that, restored as the guide's restore
 # of an older backup says: the revoked key is back until it is revoked
 # again, the guide's first admin may take a role and has sign-in methods
-# again until they're taken away again, a person is shut out again, neither
+# again until they're taken away again, the authenticator apps and recovery
+# codes the leak took are back and nobody is asked for a new password until
+# the leak is answered again, a person is shut out again, neither
 # the app, the worker nor the scheduler runs until everyone is signed out,
 # and after that no access or refresh token of anyone's is live. Every block
 # of operations.md is one this or bin/ci/bare-metal-check runs.
@@ -126,6 +128,22 @@ live_sessions() {
     query "select count(*) from keyring_sessions where revoked_at is null and expires_at > extract(epoch from now())"
 }
 
+# Gives a passkey to each person with recovery codes, and prints how many it
+# gave: the codes stay with the passkey when the authenticator app goes, so
+# only taking recovery codes takes them.
+passkeys_beside_recovery_codes() {
+    query "with added as (
+        insert into keyring_authenticators (id, authenticatable_type, authenticatable_id, factor, name, credential_id, public_key, meta, confirmed_at, created_at, updated_at)
+        select upper(substr(md5(random()::text), 1, 26)), authenticatable_type, authenticatable_id, 'passkey', 'Passkey', md5(random()::text), '{}', '{\"user_verified\": true}', now() at time zone 'utc', now() at time zone 'utc', now() at time zone 'utc'
+        from keyring_authenticators where factor = 'recovery' returning 1)
+        select count(*) from added"
+}
+
+# How many people aren't held for a new password.
+unheld() {
+    query "select count(*) from users where not exists (select 1 from keyring_password_holds where authenticatable_id::text = users.id::text and lifted_at is null)"
+}
+
 jwks_kids() {
     curl -fsS --cacert "$install/ca.crt" "$url/oauth/jwks" |
         php -r 'echo implode(" ", array_column(json_decode(stream_get_contents(STDIN), true)["keys"], "kid"));'
@@ -138,11 +156,11 @@ unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR 
 [[ -z $unnamed ]] || fail "install-docker.md has commands nothing runs: $unnamed"
 # bin/ci/bare-metal-check runs the rest.
 names=$(sed -n '/^<!-- check: bare-metal-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operations" | sort | tr '\n' ' ')
-[[ $names == 'docker-admin-grant docker-admin-list docker-break-glass docker-env-apply docker-factors-reset docker-keys-leaked docker-keys-revoke docker-keys-rotate docker-restore docker-restore-reset-factors docker-restore-revoke-key docker-restore-revoke-role docker-restore-shut-out docker-restore-start ' ]] || fail "operations.md's blocks for Docker are $names, not the ones this runs"
+[[ $names == 'docker-admin-grant docker-admin-list docker-break-glass docker-env-apply docker-factors-reset docker-keys-leaked docker-keys-revoke docker-keys-rotate docker-restore docker-restore-leaked docker-restore-reset-factors docker-restore-revoke-key docker-restore-revoke-role docker-restore-shut-out docker-restore-start ' ]] || fail "operations.md's blocks for Docker are $names, not the ones this runs"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
 [[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
 # The restore's blocks, in the order this runs them, which is the page's.
-restore_blocks=(docker-restore docker-restore-revoke-key docker-restore-revoke-role docker-restore-reset-factors docker-restore-shut-out docker-restore-start)
+restore_blocks=(docker-restore docker-restore-revoke-key docker-restore-revoke-role docker-restore-reset-factors docker-restore-leaked docker-restore-shut-out docker-restore-start)
 order=$(sed -n 's/^<!-- check: \(docker-restore.*\) -->$/\1/p' "$operations" | tr '\n' ' ')
 [[ $order == "${restore_blocks[*]} " ]] || fail "operations.md's restore with Docker has its blocks in the order $order, not in the order this runs them: ${restore_blocks[*]}"
 # Nothing serves the restored database before everyone is signed out.
@@ -248,13 +266,7 @@ run_operations docker-keys-revoke "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:
 [[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after lanyard:keys:revoke"
 echo "a revoked key, $kid, leaves the JWKS"
 
-# A passkey beside each set of recovery codes: the codes stay with the
-# passkey when the app goes, so only taking recovery codes takes them.
-passkeys=$(query "with added as (
-    insert into keyring_authenticators (id, authenticatable_type, authenticatable_id, factor, name, credential_id, public_key, meta, confirmed_at, created_at, updated_at)
-    select upper(substr(md5(random()::text), 1, 26)), authenticatable_type, authenticatable_id, 'passkey', 'Passkey', md5(random()::text), '{}', '{\"user_verified\": true}', now() at time zone 'utc', now() at time zone 'utc', now() at time zone 'utc'
-    from keyring_authenticators where factor = 'recovery' returning 1)
-    select count(*) from added")
+passkeys=$(passkeys_beside_recovery_codes)
 (( passkeys > 0 )) || fail "nobody has recovery codes to give a passkey beside them"
 methods=$(query "select count(*) from keyring_authenticators where factor in ('totp', 'recovery')")
 (( methods > 0 )) || fail "nobody has an authenticator app or recovery codes to take away after a leak"
@@ -272,7 +284,7 @@ run_operations docker-keys-leaked >/dev/null
 [[ $(live_sessions) == 0 ]] || fail "after operations.md's commands for a leak, $(live_sessions) sessions are live, pat@example.com's among them"
 [[ $(query "select count(*) from keyring_authenticators where factor in ('totp', 'recovery')") == 0 ]] || fail "after operations.md's commands for a leak, someone still has an authenticator app or recovery codes"
 [[ $(live_tokens) == 0 ]] || fail "after operations.md's commands for a leak, $(live_tokens) access or refresh tokens are live"
-unheld=$(query "select count(*) from users where not exists (select 1 from keyring_password_holds where authenticatable_id::text = users.id::text and lifted_at is null)")
+unheld=$(unheld)
 [[ $unheld == 0 ]] || fail "after operations.md's commands for a leak, $unheld people aren't asked for a new password"
 echo "after operations.md's commands for a leak, the $methods authenticator apps and sets of recovery codes are gone, none of the $sessions sessions and no token is live, and everyone, pat@example.com with only a password too, is asked for a new password"
 
@@ -289,6 +301,18 @@ run_operations docker-restore-revoke-role >/dev/null
 (( $(query "select count(*) from keyring_authenticators where authenticatable_id = '$person'") > 0 )) || fail "restoring $dump didn't bring back user $person's sign-in methods"
 run_operations docker-restore-reset-factors >/dev/null
 [[ $(query "select count(*) from keyring_authenticators where authenticatable_id = '$person'") == 0 ]] || fail "user $person still has sign-in methods after resetting them again"
+# The dump is from before the leak: the authenticator apps and recovery codes
+# it took are back, beside a passkey here too, and nobody is held for a new
+# password. They move from whoever the spec's app holds tokens of to user
+# $person, so the leak's reset, which signs out those it takes a method from,
+# leaves those tokens for the sign-out to end.
+holders="select user_id from lanyard_access_tokens where user_id is not null and not revoked and expires_at > now() at time zone 'utc'"
+(( $(query "with moved as (update keyring_authenticators set authenticatable_id = '$person' where factor in ('totp', 'recovery') and authenticatable_id::text in ($holders) returning 1) select count(*) from moved") > 0 )) || fail "restoring $dump brought back no authenticator app or recovery codes of anyone the spec's app holds tokens of"
+(( $(passkeys_beside_recovery_codes) > 0 )) || fail "restoring $dump brought back no recovery codes to give a passkey beside them"
+(( $(unheld) > 0 )) || fail "with $dump restored everyone is still asked for a new password, though nobody was when it was made"
+run_operations docker-restore-leaked >/dev/null
+[[ $(query "select count(*) from keyring_authenticators where factor in ('totp', 'recovery')") == 0 ]] || fail "after the restore answered the leak again, someone still has an authenticator app or recovery codes"
+[[ $(unheld) == 0 ]] || fail "after the restore answered the leak again, $(unheld) people aren't asked for a new password"
 run_operations docker-restore-shut-out "s/where id in ([0-9, ]*)/where id in ($person)/" >/dev/null
 [[ $(query "select count(*) from users where id = $person and disabled_at is not null") == 1 ]] || fail "shutting out user $person again left them able to sign in"
 running=$(docker compose ps --status running --services | awk '/^(app|worker|scheduler)$/ { printf " %s", $0 }')
@@ -299,7 +323,7 @@ run_operations docker-restore-start
 wait_for "$url/ready" "$install/ca.crt"
 [[ $(live_tokens) == 0 ]] || fail "after restoring $dump and signing everyone out, $(live_tokens) access or refresh tokens are live"
 [[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS has $kid again after restoring $dump"
-echo "with $dump restored as operations.md says, $kid is revoked again, user $person's role and sign-in methods are taken away again and they're shut out again, and none of the $restored live tokens it brought back is live"
+echo "with $dump restored as operations.md says, $kid is revoked again, user $person's role and sign-in methods are taken away again and they're shut out again, the leak is answered again, and none of the $restored live tokens it brought back is live"
 docker compose down --volumes --timeout 5
 
 echo '==> compose.dev.yaml'

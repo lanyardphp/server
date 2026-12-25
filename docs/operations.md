@@ -168,10 +168,11 @@ Restore it in this order, before anyone can sign in again:
 1. Give the app the secrets the dump was made under. If it's older than a rotation of `LANYARD_SECRETS` whose old secret has come out of `.env` since, put that secret back behind the current one; if it's older than a rotation of `APP_KEY` whose old key has come out, put that key back in `APP_PREVIOUS_KEYS`. Then start the app on the new `.env` (After changing .env, above). Without its secret, the dump's signing keys, IdP sessions, refresh tokens and streams' authorization headers can't be read; without its key, its authenticator apps and recovery codes stop working. Afterwards each comes out again as its rotation says (for `LANYARD_SECRETS`, from rotating the signing keys on).
 2. Stop the app, the worker and the scheduler, put the dump back (its name in place of the one below) and bring its tables up to date.
 3. Revoke again each key the export shows revoked since the dump (a `signing_key_revoked` row, its `kid` in `details`), one command each.
-4. Take away again each admin role the export shows revoked since the dump (an `admin_role_revoked` row) or ended early (an `admin_role_ended` row whose `details` say `early`), one command each: the person by the address they sign in with (in `users`, by the row's `user_id`), the role in `details`, and `--group=` with the group's name (in `lanyard_groups`, by the row's `group_id`) or `--client=` with the row's `client_id`, the app's client ID, when it has one. Revoking ends an activation too, so grant the role again in the console afterwards to anyone who should stay eligible. Then reset again the sign-in methods of each person with a `factors_reset` row, with its reason: the methods it removed are back, and the devices it stopped trusting are trusted again. This takes every method but the password, also where the row's `details` list only some kinds, as one written by `factors:reset-everyone` does (`totp` and `recovery` after a leak): their passkeys and security keys go too, and they add a second factor when they next sign in, which errs on the safe side. When the export has such a row for everyone, `factors:reset-everyone` with those kinds and its reason does it in one command and leaves the passkeys and security keys.
-5. Shut out again each person the export shows offboarded since the dump (a `person_offboarded` row, by its `user_id`), their IDs in place of the ones below.
-6. Sign everyone out, then start it all. Every session ends, and with each one every access and refresh token issued in it; the worker then sends the apps their logout tokens.
-7. As an owner in the console, do again the rest of what the export has since the dump, in its order, those that took something away first: offboard again each person shut out above (People), which takes away their groups, apps, consents and admin roles again, remove each member and each assignment again, and turn each setting off again. Admin roles and sign-in methods were taken away again above, before anyone could sign in. [Host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md#backing-up-and-restoring) goes through each kind of row. Ask the apps to fetch the JWKS again if a key was revoked again, and ask everyone who changed a password or an email address since the dump to change it again, and to make new recovery codes if they used one.
+4. Take away again each admin role the export shows revoked since the dump (an `admin_role_revoked` row) or ended early (an `admin_role_ended` row whose `details` say `early`), one command each: the person by the address they sign in with (in `users`, by the row's `user_id`), the role in `details`, and `--group=` with the group's name (in `lanyard_groups`, by the row's `group_id`) or `--client=` with the row's `client_id`, the app's client ID, when it has one. Revoking ends an activation too, so grant the role again in the console afterwards to anyone who should stay eligible. Then reset again the sign-in methods of each person with a `factors_reset` row, with its reason: the methods it removed are back, and the devices it stopped trusting are trusted again. This takes every method but the password, also where the row's `details` list only some kinds. Leave out the rows the answer to a leak wrote with `factors:reset-everyone`, though, one for each person who had a kind it took, with no admin and the leak's reason: reset one at a time, those people would lose their passkeys and security keys too and keep only a password that leaked. The leak is answered again next.
+5. If a leak was answered since the dump, answer it again. The dump brings back the authenticator apps and recovery codes taken then and every password's leaked hash, and drops the holds that had everyone choose a new password, which leave no row in the export. So take again from everyone the kinds the leak's `factors_reset` rows list (`totp` and `recovery` after a leak with `.env`), with `factors:reset-everyone` and their reason, and have everyone choose a new password again with `passwords:require-change`, also after a leak without `.env`, which left no row at all. The keys it revoked were revoked again above. After a leak with `.env`, once it has all started, end the answer as it ended then (Revoking a key that may have leaked, above): the leaked secret and key, which the restore needed back, come out again, and each app with a security event stream makes it again.
+6. Shut out again each person the export shows offboarded since the dump (a `person_offboarded` row, by its `user_id`), their IDs in place of the ones below.
+7. Sign everyone out, then start it all. Every session ends, and with each one every access and refresh token issued in it; the worker then sends the apps their logout tokens.
+8. As an owner in the console, do again the rest of what the export has since the dump, in its order, those that took something away first: offboard again each person shut out above (People), which takes away their groups, apps, consents and admin roles again, remove each member and each assignment again, and turn each setting off again. Admin roles and sign-in methods were taken away again above, before anyone could sign in. [Host operations](https://github.com/lanyardphp/lanyard/blob/main/docs/host-operations.md#backing-up-and-restoring) goes through each kind of row. Ask the apps to fetch the JWKS again if a key was revoked again, and ask everyone who changed a password or an email address since the dump to change it again, and to make new recovery codes if they used one.
 
 ### With Docker
 
@@ -196,6 +197,12 @@ docker compose run --rm --no-deps app php api/artisan lanyard:admin revoke you@e
 <!-- check: docker-restore-reset-factors -->
 ```sh
 docker compose run --rm --no-deps app php api/artisan factors:reset you@example.com --reason="Lost their phone, checked on a call"
+```
+
+<!-- check: docker-restore-leaked -->
+```sh
+docker compose run --rm --no-deps app php api/artisan factors:reset-everyone totp recovery --reason="The database leaked with .env" --force
+docker compose run --rm --no-deps app php api/artisan passwords:require-change --reason="The database leaked with .env" --force
 ```
 
 <!-- check: docker-restore-shut-out -->
@@ -239,6 +246,13 @@ runuser -u lanyard -- php artisan lanyard:admin revoke you@example.com owner
 ```sh
 cd /srv/lanyard/current/api
 runuser -u lanyard -- php artisan factors:reset you@example.com --reason="Lost their phone, checked on a call"
+```
+
+<!-- check: bare-metal-restore-leaked -->
+```sh
+cd /srv/lanyard/current/api
+runuser -u lanyard -- php artisan factors:reset-everyone totp recovery --reason="The database leaked with .env" --force
+runuser -u lanyard -- php artisan passwords:require-change --reason="The database leaked with .env" --force
 ```
 
 <!-- check: bare-metal-restore-shut-out -->
