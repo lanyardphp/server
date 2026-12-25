@@ -51,7 +51,7 @@ final class ConsoleController extends Controller
         $durations = $this->durations();
 
         return response()->json([
-            'roles' => array_map($this->choice(...), $this->roles->of(self::adminId($request))),
+            'roles' => $this->choices($this->roles->of(self::adminId($request))),
             'durations' => $durations,
             'preselected' => in_array(self::PRESELECTED, $durations, true) ? self::PRESELECTED : max($durations),
         ]);
@@ -99,15 +99,22 @@ final class ConsoleController extends Controller
     /** @return array{id: int, role: string, label: string, scope: string|null, activeUntil: string|null} */
     private function choice(AdminRole $role): array
     {
-        $tag = $this->context->tag($role);
+        return $this->choices([$role])[0];
+    }
 
-        return [
+    /**
+     * @param  list<AdminRole>  $roles
+     * @return list<array{id: int, role: string, label: string, scope: string|null, activeUntil: string|null}>
+     */
+    private function choices(array $roles): array
+    {
+        return array_map(fn (AdminRole $role, array $tag) => [
             'id' => $role->id,
             'role' => $tag['role'],
             'label' => $tag['scope'] === null ? $tag['role'] : "{$tag['role']} for {$tag['scope']}",
             'scope' => $tag['scope'],
             'activeUntil' => $tag['activeUntil'],
-        ];
+        ], $roles, $this->context->tags($roles));
     }
 
     /** The admin's own role by its ID as stored ("012" isn't 12), or a 404. */

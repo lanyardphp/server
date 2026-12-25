@@ -82,6 +82,29 @@ class AdminRolesTest extends OidcTestCase
         ]);
     }
 
+    public function test_the_list_reads_the_groups_and_apps_as_often_however_many_roles_it_has(): void
+    {
+        $roles = app(AdminRoles::class);
+        $queries = function (): int {
+            DB::flushQueryLog();
+            $this->console()->getJson(route('admin.roles'))->assertOk();
+
+            return count(DB::getQueryLog());
+        };
+        $roles->grant((string) $this->dana->id, Role::AccessAdmin, RoleScope::group($this->staff->id), null);
+        $roles->grant((string) $this->dana->id, Role::AppAdmin, RoleScope::client($this->payroll->id), null);
+        DB::enableQueryLog();
+        $queries();
+        $few = $queries();
+
+        foreach (['ops', 'sales', 'support'] as $name) {
+            $roles->grant((string) $this->dana->id, Role::AccessAdmin, RoleScope::group(app(Groups::class)->create($name, ucfirst($name), null)->id), null);
+            $roles->grant((string) $this->dana->id, Role::AppAdmin, RoleScope::client($this->makeClient(ucfirst($name), "https://{$name}.test")->id), null);
+        }
+
+        $this->assertSame($few, $queries());
+    }
+
     public function test_granting_makes_them_eligible_over_what_was_chosen_with_one_row_each_by_the_owner(): void
     {
         $grants = [

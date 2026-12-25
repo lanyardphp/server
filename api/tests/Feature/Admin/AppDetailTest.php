@@ -76,6 +76,18 @@ class AppDetailTest extends OidcTestCase
             ->assertJsonPath('activity.1', ['at' => '2026-11-27T10:00:00+00:00', 'action' => 'App minimum set', 'actor' => $this->owner->name]);
     }
 
+    public function test_only_an_owner_reads_who_may_take_an_admin_role_over_the_app_on_its_activity_tab(): void
+    {
+        $admin = $this->activeAdmin(Role::AppAdmin, RoleScope::client($this->payroll->id));
+        app(Clients::class)->setMinimumAcr($this->payroll, 'aal2', (string) $this->owner->id);
+        $activity = fn (User $viewer) => array_column($this->actingAs($viewer)->withAssurance(Assurance::AAL2)
+            ->getJson(route('admin.apps.show', ['client' => $this->payroll->id, 'tab' => 'activity']))->assertOk()->json('activity'), 'action');
+
+        $this->assertSame(['App minimum set', 'Admin role activated', 'Admin role granted', 'App registered'], $activity($this->owner));
+        $this->flushSession();
+        $this->assertSame(['App minimum set', 'App registered'], $activity($admin));
+    }
+
     public function test_an_app_nobody_registered_is_not_found(): void
     {
         $this->console()->getJson(route('admin.apps.show', 'no-such-app'))->assertNotFound();

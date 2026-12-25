@@ -14,6 +14,7 @@ use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
 use Lanyard\Audit\AuditLog;
+use Lanyard\Events\AdminRoleChanged;
 use Lanyard\Models\Client;
 use Lanyard\Models\SignalSender;
 use Lanyard\Models\Stream;
@@ -131,6 +132,38 @@ class ActivityTest extends OidcTestCase
         $this->assertSame(['Signed in · Dana Reyes · Research assistant (agent.example)'], $chip('agents'));
         $this->assertCount(6, $chip('all'));
         $this->assertCount(6, $chip('nonsense'));
+    }
+
+    public function test_only_an_owner_reads_who_may_take_an_admin_role_and_when_one_is_active(): void
+    {
+        $staff = app(Groups::class)->create('staff', 'Staff', null);
+        $viewers = [
+            $this->activeAdmin(Role::AppAdmin, RoleScope::everything()),
+            $this->activeAdmin(Role::AccessAdmin, RoleScope::everything()),
+            $this->activeAdmin(Role::AccessAdmin, RoleScope::group($staff->id)),
+        ];
+        DB::table(self::TABLE)->delete();
+        $log = app(AuditLog::class);
+        $dana = (string) $this->dana->id;
+        $owner = (string) $this->owner->id;
+        $log->record('signed_in', $dana, $dana, $this->payroll->id);
+        $log->record(AdminRoleChanged::GRANTED, $owner, $dana, details: ['role' => 'owner']);
+        $log->record(AdminRoleChanged::ACTIVATED, $dana, $dana, details: ['role' => 'owner', 'minutes' => 60]);
+        $log->record(AdminRoleChanged::ENDED, $dana, $dana, details: ['role' => 'owner', 'ended' => 'early']);
+        $log->record(AdminRoleChanged::REVOKED, $owner, $dana, $this->agent->id, details: ['role' => 'app_admin']);
+        $log->record(AdminRoleChanged::GRANTED, $owner, $dana, groupId: $staff->id, details: ['role' => 'access_admin']);
+        // Every admin sees a break-glass while it lasts, so its row stays theirs too.
+        $log->record(AdminRoleChanged::BREAK_GLASS_ACTIVATED, null, $dana, details: ['role' => 'owner']);
+        $chip = fn (User $viewer, string $kind) => array_column($this->assertAppPage($this->actingAs($viewer)->withAssurance(Assurance::AAL2)->getJson(route('admin.activity', ['kind' => $kind])), 'admin.activity')->json('lines'), 'text');
+
+        $this->assertCount(7, $chip($this->owner, 'all'));
+        $this->assertSame(['Admin role revoked · Dana Reyes · Research assistant (agent.example) · app_admin · by Sam Okafor'], $chip($this->owner, 'agents'));
+
+        foreach ($viewers as $viewer) {
+            $this->flushSession();
+            $this->assertSame(['Break-glass activated · Dana Reyes · owner', 'Signed in · Dana Reyes · Payroll'], $chip($viewer, 'all'));
+            $this->assertSame([], $chip($viewer, 'agents'));
+        }
     }
 
     public function test_an_owner_exports_what_a_chip_reads_as_csv_or_json_lines_and_the_export_is_audited(): void

@@ -46,14 +46,15 @@ final class AdminRolesController extends Controller
         $adminId = self::adminId($request);
         $roles = $this->roles->all();
         $people = User::query()->whereKey(array_map(fn (AdminRole $role) => $role->userId, $roles))->get()->keyBy('id');
+        $tags = $this->context->tags($roles);
 
         return response()->json([
-            'roles' => collect($roles)->map(fn (AdminRole $role) => [
+            'roles' => collect($roles)->map(fn (AdminRole $role, int $i) => [
                 'id' => $role->id,
                 'personId' => $role->userId,
                 'person' => $people->get($role->userId)->name ?? $role->userId,
                 'email' => $people->get($role->userId)?->email,
-                ...$this->context->tag($role),
+                ...$tags[$i],
                 // The list is an owner's alone, who may change anyone's but their own.
                 'canChange' => $role->userId !== $adminId,
             ])->sortBy('person', SORT_STRING | SORT_FLAG_CASE)->values()->all(),
