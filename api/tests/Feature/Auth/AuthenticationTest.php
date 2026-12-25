@@ -49,6 +49,7 @@ class AuthenticationTest extends TestCase
 
     public function test_users_with_an_authenticator_app_finish_with_a_code()
     {
+        $this->freezeTime();
         $user = User::factory()->create();
         $totp = Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
 
@@ -57,7 +58,7 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
 
-        $this->post(route('keyring.login.verify', 'totp'), ['code' => app(Google2FA::class)->getCurrentOtp($totp->secret)])
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $this->totpCode($totp)])
             ->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);

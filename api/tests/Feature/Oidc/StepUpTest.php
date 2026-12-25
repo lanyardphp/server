@@ -63,6 +63,7 @@ class StepUpTest extends OidcTestCase
 
     public function test_the_challenge_resumes_the_authorize_request_with_a_new_auth_time()
     {
+        $this->freezeTime();
         $url = $this->authorizeUrl(['max_age' => '300']);
         $this->signedIn()->freshAt(now()->subMinutes(10))->get($url)->assertRedirect(route('keyring.confirm.challenge'));
         $authorizeRequest = session('url.intended');
@@ -72,7 +73,7 @@ class StepUpTest extends OidcTestCase
         $code = $this->redirectQuery($this->get($url))['code'];
         $claims = $this->verify($this->exchange($code)->json('id_token'));
 
-        $this->assertEqualsWithDelta(time(), $claims['auth_time'], 5);
+        $this->assertEqualsWithDelta(now()->getTimestamp(), $claims['auth_time'], 5);
         $this->assertSame('aal2', $claims['acr']);
     }
 
