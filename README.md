@@ -53,7 +53,7 @@ A release comes after the monorepo's at the same version, once its tag `v<versio
 1. In a fresh folder, clone this repository, with the monorepo beside it at the release's tag, where `bin/ci/monorepo-path` and the path repository find it:
 
    ```bash
-   version=1.0.0                 # the monorepo's release
+   version=0.2.0                 # the monorepo's release
    release_day=$(date -u +%F)    # the day it's released, in UTC
    mkdir "server-$version" && cd "server-$version"
    gh repo clone lanyardphp/lanyard lanyard-dev -- --branch "v$version"
