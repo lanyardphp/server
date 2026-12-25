@@ -57,6 +57,7 @@ async function reset() {
                         label="Reason"
                         description="Kept in the audit log."
                         :error="form.errors.reason"
+                        announce
                     >
                         <UInput
                             id="reset-factors-reason"

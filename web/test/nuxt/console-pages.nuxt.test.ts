@@ -1632,6 +1632,56 @@ describe('a console field', () => {
             expect(shown.closest('[data-slot="error"]')).not.toBeNull();
         },
     );
+
+    test.each<
+        Pick<
+            (typeof consoleFields)[number],
+            'name' | 'route' | 'page' | 'opener' | 'sends' | 'id' | 'input'
+        >
+    >([
+        ...consoleFields.filter(({ opener }) => opener !== null),
+        {
+            name: 'Make a new secret’s current secret',
+            route: '/admin/apps/payroll',
+            page: { 'GET /api/admin/apps/payroll': [200, payroll] },
+            opener: 'Make a new secret…',
+            sends: 'POST /api/admin/apps/payroll/secret',
+            id: 'keep_previous_for',
+            input: 'keep_previous_for',
+        },
+    ])(
+        'says $name’s refusal as it appears, since its dialog stays open',
+        async ({ route, page, opener, sends, id, input }) => {
+            const error = `The ${input} field is not right.`;
+            answering({
+                ...page,
+                [sends]: [
+                    422,
+                    { message: error, errors: { [input]: [error] } },
+                ],
+            });
+            await open(route);
+            button(opener!)?.click();
+            await vi.waitFor(() =>
+                expect(field(id)?.closest('[role="dialog"]')).not.toBeNull(),
+            );
+            const dialog = field(id)!.closest('[role="dialog"]')!;
+            expect(dialog.querySelector('[role="alert"]')).toBeNull();
+
+            field(id)
+                ?.closest('form')
+                ?.dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() =>
+                expect(field(id)?.getAttribute('aria-invalid')).toBe('true'),
+            );
+
+            expect(
+                [...dialog.querySelectorAll('[role="alert"]')].map((alert) =>
+                    alert.textContent?.trim(),
+                ),
+            ).toEqual([error]);
+        },
+    );
 });
 
 describe('a console dialog with a form', () => {
@@ -1927,6 +1977,29 @@ describe('activating an admin role', () => {
         ]);
     });
 
+    test('each active role’s “End now” is named by its role, so two read apart', async () => {
+        const staffUntil = {
+            ...staffAdmin,
+            activeUntil: '2026-12-19T13:00:00+00:00',
+        };
+        answering({
+            'GET /api/admin/activate': [
+                200,
+                activation({ roles: [ownerUntil, staffUntil] }),
+            ],
+            'GET /api/admin/context': [200, frame([ownerUntil, staffUntil])],
+        });
+        await open('/admin/activate');
+
+        expect(
+            [
+                ...document.querySelectorAll(
+                    'ul[aria-label="Your admin roles"] button',
+                ),
+            ].map((element) => element.getAttribute('aria-label')),
+        ).toEqual(['End now, Owner', 'End now, Access admin for Staff']);
+    });
+
     test('of two roles with the same name, only the active one has “End now”, and it ends that one', async () => {
         const staffApp = {
             id: 7,
@@ -2148,6 +2221,41 @@ describe('admin roles', () => {
         expect(rows[1]).toContain('Active until');
         expect(rows[1]).not.toContain('Revoke…');
         expect(rows[1]).not.toContain('End now…');
+    });
+
+    test('each row’s buttons are named by the person and the role, so two roles of one person read apart', async () => {
+        answering({
+            'GET /api/admin/roles': [
+                200,
+                roles({
+                    roles: [
+                        danaRole,
+                        {
+                            ...danaRole,
+                            id: 8,
+                            role: 'App admin',
+                            scope: 'Payroll',
+                        },
+                    ],
+                }),
+            ],
+        });
+        await open('/admin/roles');
+
+        expect(
+            [
+                ...document.querySelectorAll(
+                    '[aria-label="Admin roles"] tbody tr button',
+                ),
+            ].map((element) =>
+                element.textContent?.replace(/\s+/g, ' ').trim(),
+            ),
+        ).toEqual([
+            'End now… Dana Reyes’s Access admin for Staff',
+            'Revoke… Dana Reyes’s Access admin for Staff',
+            'End now… Dana Reyes’s App admin for Payroll',
+            'Revoke… Dana Reyes’s App admin for Payroll',
+        ]);
     });
 
     test('“End now” and “Revoke” on someone’s role say what they do first, then send it and read the page again', async () => {
@@ -2807,5 +2915,66 @@ describe('reports', () => {
             '/admin/apps/payroll',
             '/admin/apps/wiki',
         ]);
+    });
+
+    test('reads its times on a 24-hour clock, as the rest of the console does', async () => {
+        // 22:58 in the viewer's zone, whichever it is.
+        const evening = new Date(2026, 11, 13, 22, 58).toISOString();
+        answering({
+            'GET /api/admin/reports?tab=apps': [
+                200,
+                report({
+                    tab: 'apps',
+                    apps: {
+                        days: 30,
+                        apps: [
+                            {
+                                id: 'payroll',
+                                name: 'Payroll',
+                                retired: false,
+                                people: 1,
+                                active: 1,
+                                firstSignInAt: evening,
+                                lastSignInAt: evening,
+                            },
+                        ],
+                    },
+                }),
+            ],
+            'GET /api/admin/reports?tab=inactive': [
+                200,
+                report({
+                    tab: 'inactive',
+                    inactive: {
+                        days: 90,
+                        people: 1,
+                        active: 0,
+                        accounts: [
+                            {
+                                id: '4',
+                                name: 'Dana Reyes',
+                                email: 'dana@example.com',
+                                joinedAt: evening,
+                                lastSeenAt: evening,
+                            },
+                        ],
+                        logDays: 30,
+                    },
+                }),
+            ],
+        });
+
+        for (const [tab, table, times] of [
+            ['apps', 'App usage', [2, 3]],
+            ['inactive', 'Inactive accounts', [1, 2]],
+        ] as const) {
+            await open(`/admin/reports?tab=${tab}`);
+            const row = cells(table)[0]!;
+
+            for (const column of times) {
+                expect(row[column]).toContain('22:58');
+                expect(row[column]).not.toMatch(/AM|PM/i);
+            }
+        }
     });
 });

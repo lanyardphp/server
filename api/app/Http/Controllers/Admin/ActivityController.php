@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Admin\AppName;
 use App\Admin\ConsoleAuthorizer;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -34,7 +35,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * The console's activity: the audit log newest first, a page at a time,
  * one line per row with its time, what happened, to whom and by whom,
- * filtered by a chip (sign-ins, access, logout, signals, agents). Beside
+ * filtered by a chip (sign-ins, access, logout, signals, agents), less
+ * the rows ConsoleAuthorizer::readable() keeps from the admin. Beside
  * it the signals sent on each app's stream and the senders signals are
  * taken from. An owner exports every row a chip reads as CSV or JSON
  * Lines, after a verification in the last five minutes; the export
@@ -98,11 +100,12 @@ final class ActivityController extends Controller
         $kind = self::kind($request->query('kind'));
         $before = $request->query('before');
         $page = $audit->page(self::filter($kind), is_string($before) && ctype_digit($before) ? (int) $before : null, self::PAGE);
-        $canExport = $this->authorizer->allows((string) $request->user()->getAuthIdentifier(), Ability::ExportAuditLog);
+        $adminId = (string) $request->user()->getAuthIdentifier();
+        $canExport = $this->authorizer->allows($adminId, Ability::ExportAuditLog);
 
         return response()->json([
             'kind' => $kind,
-            'lines' => self::lines($page['events']),
+            'lines' => self::lines($this->authorizer->readable($adminId, $page['events'])),
             'before' => $page['before'],
             'sent' => self::sent(),
             'received' => self::received(),
@@ -191,12 +194,7 @@ final class ActivityController extends Controller
                 'text' => implode(' · ', array_filter([
                     self::label($event->action),
                     $event->userId === null ? null : (string) ($people[$event->userId] ?? $event->userId),
-                    match (true) {
-                        $app === null => $event->clientId,
-                        // An agent names itself, so its document's host goes beside the name.
-                        $app->metadataDocumentHost() !== null => "{$app->name} ({$app->metadataDocumentHost()})",
-                        default => $app->name,
-                    },
+                    $app === null ? $event->clientId : AppName::of($app),
                     $event->groupId === null ? null : (string) ($groups[$event->groupId] ?? $event->details['group'] ?? "Group {$event->groupId}"),
                     ...$details,
                     $actor,

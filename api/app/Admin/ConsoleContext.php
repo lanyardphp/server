@@ -4,13 +4,12 @@ namespace App\Admin;
 
 use App\Models\User;
 use Illuminate\Support\Str;
-use Lanyard\Access\Groups;
+use Lanyard\Access\Models\Group;
 use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRole;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
-use Lanyard\Admin\RoleScope;
-use Lanyard\Clients\Clients;
+use Lanyard\Models\Client;
 
 /**
  * What the admin console's frame shows around every page: the nav as far
@@ -53,8 +52,6 @@ final readonly class ConsoleContext
     public function __construct(
         private AdminRoles $roles,
         private ConsoleAuthorizer $authorizer,
-        private Groups $groups,
-        private Clients $clients,
     ) {}
 
     /**
@@ -101,17 +98,39 @@ final readonly class ConsoleContext
     /** @return list<array{role: string, scope: string|null, activeUntil: string|null}> the admin roles they may take, each with when it ends if it's active */
     public function roles(string $adminId): array
     {
-        return array_map($this->tag(...), $this->roles->of($adminId));
+        return $this->tags($this->roles->of($adminId));
     }
 
     /** @return array{role: string, scope: string|null, activeUntil: string|null} the role as the console names it, with when it ends if it's active */
     public function tag(AdminRole $role): array
     {
-        return [
+        return $this->tags([$role])[0];
+    }
+
+    /**
+     * Each role as tag() names it, with the names of the groups and apps
+     * they're over read once for them all.
+     *
+     * @param  list<AdminRole>  $roles
+     * @return list<array{role: string, scope: string|null, activeUntil: string|null}>
+     */
+    public function tags(array $roles): array
+    {
+        $groupIds = array_filter(array_map(fn (AdminRole $role) => $role->scope->groupId(), $roles), fn (?int $id) => $id !== null);
+        $clientIds = array_filter(array_map(fn (AdminRole $role) => $role->scope->clientId(), $roles), fn (?string $id) => $id !== null);
+        $groups = Group::query()->whereKey($groupIds)->pluck('display_name', 'id');
+        // A retired app goes by its ID.
+        $apps = Client::query()->whereKey($clientIds)->where('revoked', false)->pluck('name', 'id');
+
+        return array_map(fn (AdminRole $role) => [
             'role' => self::label($role->role),
-            'scope' => $this->scope($role->scope),
+            'scope' => match (true) {
+                $role->scope->groupId() !== null => (string) ($groups[$role->scope->groupId()] ?? "Group {$role->scope->groupId()}"),
+                $role->scope->clientId() !== null => (string) ($apps[$role->scope->clientId()] ?? $role->scope->clientId()),
+                default => null,
+            },
             'activeUntil' => $role->activeUntil?->format(DATE_ATOM),
-        ];
+        ], $roles);
     }
 
     /** @return list<array{name: string, activeUntil: string|null}> every owner activated from the shell, while it lasts */
@@ -124,19 +143,6 @@ final readonly class ConsoleContext
             'name' => (string) ($names[$role->userId] ?? $role->userId),
             'activeUntil' => $role->activeUntil?->format(DATE_ATOM),
         ], $activations));
-    }
-
-    /** The group's or app's name, or null for everything. */
-    private function scope(RoleScope $scope): ?string
-    {
-        $group = $scope->groupId();
-        $client = $scope->clientId();
-
-        return match (true) {
-            $group !== null => $this->groups->all()->firstWhere('id', $group)->display_name ?? "Group {$group}",
-            $client !== null => $this->clients->stored($client)->name ?? $client,
-            default => null,
-        };
     }
 
     /** The role as the console names it: "Access admin". */

@@ -12,6 +12,8 @@ use Lanyard\Access\Models\GroupMember;
 use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\RoleScope;
+use Lanyard\Audit\AuditEvent;
+use Lanyard\Events\AdminRoleChanged;
 
 /**
  * Who may do what in the admin console: the one place the console asks
@@ -23,6 +25,9 @@ use Lanyard\Admin\RoleScope;
  */
 final readonly class ConsoleAuthorizer
 {
+    /** The audit rows that say who may take an admin role, and when one is active. */
+    private const array ROLE_ROWS = [AdminRoleChanged::GRANTED, AdminRoleChanged::REVOKED, AdminRoleChanged::ACTIVATED, AdminRoleChanged::ENDED];
+
     /**
      * The ability each console route that changes something needs, by route
      * name, held over the group or app the route names ({group}, {client})
@@ -30,7 +35,8 @@ final readonly class ConsoleAuthorizer
      * person is held over every group they're in (onPerson()). A route that changes
      * something and isn't here is refused; one that only reads needs an
      * active role, which reads the whole console about anyone, unless it's
-     * here too (a form only some roles may send).
+     * here too (a form only some roles may send). readable() keeps some
+     * audit rows from it.
      *
      * @return array<string, Ability>
      */
@@ -71,7 +77,7 @@ final readonly class ConsoleAuthorizer
             'admin.apps.reviews.decide' => Ability::RunAccessReviews,
             'admin.keys.rotate' => Ability::ManageSigningKeys,
             'admin.keys.revoke' => Ability::ManageSigningKeys,
-            // The list too: it says whose session is worth stealing.
+            // The list too: it says whose session is worth stealing (and readable() keeps it out of the audit rows).
             'admin.roles' => Ability::GrantRoles,
             'admin.roles.store' => Ability::GrantRoles,
             'admin.roles.destroy' => Ability::GrantRoles,
@@ -191,6 +197,25 @@ final readonly class ConsoleAuthorizer
         }
 
         $this->authorize($adminId, $ability, $over, is_string($person) ? $person : null);
+    }
+
+    /**
+     * The audit rows the admin may read: every one, but who may take an admin
+     * role and when one is active only for whoever may grant them, as the
+     * list of roles is. A break-glass stays, which every admin is shown
+     * while it lasts.
+     *
+     * @param  list<AuditEvent>  $events
+     * @return list<AuditEvent>
+     */
+    public function readable(string $adminId, array $events): array
+    {
+        if ($this->allows($adminId, Ability::GrantRoles)) {
+            return $events;
+        }
+
+        // ponytail: hidden after the page is read, so a page can hold fewer rows; a filter in AuditLog's query if pages run thin.
+        return array_values(array_filter($events, fn (AuditEvent $event) => ! in_array($event->action, self::ROLE_ROWS, true)));
     }
 
     /** Whether the string is a numeric ID as stored: what casting it to an int and back gives. */

@@ -94,9 +94,10 @@ export function ago(iso: string | null): string {
 const fullDateTime = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
+    hourCycle: 'h23',
 });
 
-/** The full date and time, for a title beside a relative one. */
+/** The full date and time on a 24-hour clock, as the app's other times: a title beside a relative one, or a report's cell. */
 export function fullDate(iso: string): string {
     return fullDateTime.format(new Date(iso));
 }

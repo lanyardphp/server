@@ -294,6 +294,49 @@ class ReviewsTest extends OidcTestCase
             ->assertJsonPath('items', [$this->item($again, $this->lee), [...$this->item($again, $this->sam), 'canDecide' => false]]);
     }
 
+    public function test_an_agent_is_named_with_its_documents_host_as_the_review_and_where_they_last_signed_in(): void
+    {
+        $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
+        // An agent names itself, here after a registered app.
+        $agent = Client::query()->forceCreate([
+            'id' => 'https://agent.example/client.json',
+            'name' => 'Payroll',
+            'secret' => null,
+            'redirect_uris' => ['http://127.0.0.1/callback'],
+            'post_logout_redirect_uris' => [],
+            'grant_types' => ['authorization_code'],
+            'scopes' => ['openid'],
+            'access' => ClientAccess::Assigned,
+            'first_party' => false,
+            'metadata_document' => true,
+        ]);
+        app(Assignments::class)->assignPerson($agent, 'lee@example.com', null, null);
+        app(Subjects::class)->grant($agent, $this->lee);
+        $review = app(AccessReviews::class)->start($agent, null)->id;
+
+        $this->as($owner)->getJson(route('admin.reviews'))->assertJsonPath('reviews.0.name', 'Payroll (agent.example)');
+        $this->as($owner)->getJson(route('admin.reviews.show', $review))
+            ->assertJsonPath('review.name', 'Payroll (agent.example)')
+            ->assertJsonPath('items', [$this->item($review, $this->lee, '2026-12-23T10:00:00+00:00', 'Payroll (agent.example)')]);
+    }
+
+    public function test_a_removal_without_a_reason_or_with_one_too_long_is_refused_as_the_consoles_other_reasons_are(): void
+    {
+        $review = $this->start($this->staff);
+        $decide = fn (array $given) => $this->as($this->sam)->postJson(route('admin.groups.reviews.decide', [$this->staff->id, $review, $this->itemOf($review, $this->dana)]), $given);
+
+        $decide(['decision' => 'remove', 'reason' => '   '])->assertUnprocessable()->assertJsonValidationErrors(['reason' => 'The reason field is required.']);
+        $decide(['decision' => 'remove', 'reason' => str_repeat('a', AdminRoles::REASON_MAX_LENGTH + 1)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason' => 'The reason field must not be greater than 500 characters.']);
+        $decide(['decision' => 'keep', 'reason' => str_repeat('a', AdminRoles::REASON_MAX_LENGTH + 1)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason' => 'The reason field must not be greater than 500 characters.']);
+
+        $this->assertSame([], $this->rows('review_decided'));
+        $this->assertTrue(GroupMember::query()->where(['group_id' => $this->staff->id, 'user_id' => $this->dana->id])->exists());
+    }
+
     /** An item as the review's page shows it, undecided and the admin's to decide. */
     private function item(int $review, User $person, ?string $lastSignInAt = null, ?string $at = null): array
     {
