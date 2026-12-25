@@ -320,6 +320,23 @@ class ReviewsTest extends OidcTestCase
             ->assertJsonPath('items', [$this->item($review, $this->lee, '2026-12-23T10:00:00+00:00', 'Payroll (agent.example)')]);
     }
 
+    public function test_a_removal_without_a_reason_or_with_one_too_long_is_refused_as_the_consoles_other_reasons_are(): void
+    {
+        $review = $this->start($this->staff);
+        $decide = fn (array $given) => $this->as($this->sam)->postJson(route('admin.groups.reviews.decide', [$this->staff->id, $review, $this->itemOf($review, $this->dana)]), $given);
+
+        $decide(['decision' => 'remove', 'reason' => '   '])->assertUnprocessable()->assertJsonValidationErrors(['reason' => 'The reason field is required.']);
+        $decide(['decision' => 'remove', 'reason' => str_repeat('a', AdminRoles::REASON_MAX_LENGTH + 1)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason' => 'The reason field must not be greater than 500 characters.']);
+        $decide(['decision' => 'keep', 'reason' => str_repeat('a', AdminRoles::REASON_MAX_LENGTH + 1)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason' => 'The reason field must not be greater than 500 characters.']);
+
+        $this->assertSame([], $this->rows('review_decided'));
+        $this->assertTrue(GroupMember::query()->where(['group_id' => $this->staff->id, 'user_id' => $this->dana->id])->exists());
+    }
+
     /** An item as the review's page shows it, undecided and the admin's to decide. */
     private function item(int $review, User $person, ?string $lastSignInAt = null, ?string $at = null): array
     {

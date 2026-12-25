@@ -18,6 +18,7 @@ use Lanyard\Access\Models\ClientAssignment;
 use Lanyard\Access\Models\Group;
 use Lanyard\Access\ReviewDecision;
 use Lanyard\Admin\Ability;
+use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\RoleScope;
 use Lanyard\Clients\Clients;
 use Lanyard\Models\Client;
@@ -125,7 +126,11 @@ final class ReviewsController extends Controller
 
         $adminId = self::adminId($request);
         $this->authorizer->authorize($adminId, Ability::RunAccessReviews, $scope, $item->userId);
-        $given = $request->validate(['decision' => ['required', Rule::enum(ReviewDecision::class)], 'reason' => ['nullable', 'string']]);
+        $given = $request->validate([
+            'decision' => ['required', Rule::enum(ReviewDecision::class)],
+            // Core asks for it too; asked here, the console says it as for its other reasons.
+            'reason' => [Rule::requiredIf($request->input('decision') === ReviewDecision::Remove->value), 'nullable', 'string', 'max:'.AdminRoles::REASON_MAX_LENGTH],
+        ]);
         $decision = ReviewDecision::from($given['decision']);
 
         $this->reviews->decide($item->id, $decision, $given['reason'] ?? null, $adminId);
