@@ -28,7 +28,7 @@ final class ResetFactorsCommand extends Command
         }
 
         try {
-            $reset->reset($user, null, (string) $this->option('reason'));
+            $kinds = $reset->reset($user, null, (string) $this->option('reason'));
         } catch (ValidationException $refusal) {
             foreach ($refusal->errors() as $messages) {
                 foreach ($messages as $message) {
@@ -40,6 +40,7 @@ final class ResetFactorsCommand extends Command
         }
 
         $this->components->info("Every sign-in method of \"{$email}\" but the password is gone, and they're signed out everywhere.");
+        $this->line('  Removed: '.($kinds === [] ? 'nothing, they had only a password' : implode(', ', $kinds)).'.');
         $this->line('  They sign in with their password and add a second factor. Check who is asking first: whoever has the password can.');
 
         return self::SUCCESS;

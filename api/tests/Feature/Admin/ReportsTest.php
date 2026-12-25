@@ -203,6 +203,23 @@ class ReportsTest extends TestCase
         ]);
     }
 
+    public function test_an_agent_someone_signed_in_to_is_named_with_its_documents_host_beside_the_app_it_calls_itself(): void
+    {
+        // An agent names itself, here after a registered app.
+        $agent = Client::query()->findOrFail('https://agent.example/client.json');
+        $agent->forceFill(['name' => 'Payroll'])->save();
+        app(Subjects::class)->grant($agent, $this->dana);
+
+        $apps = $this->console()->getJson(route('admin.reports', ['tab' => 'apps']))->assertOk()->json('apps.apps');
+
+        $this->assertSame([
+            [$this->portal->id, 'Old portal'],
+            [$this->payroll->id, 'Payroll'],
+            [$agent->id, 'Payroll (agent.example)'],
+            [$this->wiki->id, 'Wiki'],
+        ], array_map(fn (array $app) => [$app['id'], $app['name']], $apps));
+    }
+
     public function test_every_active_role_reads_them(): void
     {
         $staff = app(Groups::class)->create('staff', 'Staff', null);

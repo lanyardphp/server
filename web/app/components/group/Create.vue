@@ -25,7 +25,11 @@ async function create() {
         <UButton>New group</UButton>
         <template #body>
             <form class="flex flex-col gap-5" @submit.prevent="create">
-                <Field label="Display name" :error="form.errors.display_name">
+                <Field
+                    label="Display name"
+                    :error="form.errors.display_name"
+                    announce
+                >
                     <UInput
                         id="new-display-name"
                         autofocus
@@ -41,6 +45,7 @@ async function create() {
                     label="Name"
                     description="What apps are sent in the groups claim: lowercase letters, digits, - and _. It never changes."
                     :error="form.errors.name"
+                    announce
                 >
                     <UInput
                         id="new-name"

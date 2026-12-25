@@ -57,6 +57,7 @@ async function offboard() {
                         label="Reason"
                         description="Kept in the audit log."
                         :error="form.errors.reason"
+                        announce
                     >
                         <UInput
                             id="offboard-reason"

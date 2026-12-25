@@ -31,7 +31,7 @@ async function invite() {
         <UButton>Invite person</UButton>
         <template #body>
             <form class="flex flex-col gap-5" @submit.prevent="invite">
-                <Field label="Work email" :error="form.errors.email">
+                <Field label="Work email" :error="form.errors.email" announce>
                     <UInput
                         id="invite-email"
                         autofocus

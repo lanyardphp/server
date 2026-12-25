@@ -108,6 +108,7 @@ async function makeSecret() {
                                             form.errors.secret
                                         "
                                         id="keep_previous_for-error"
+                                        role="alert"
                                         :message="
                                             form.errors.keep_previous_for ??
                                             form.errors.secret
