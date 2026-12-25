@@ -69,13 +69,13 @@ const activeRoleLabels = computed(() =>
                 :key="label"
                 raw
                 to="/admin/activate"
+                :aria-label="`${label}, your admin roles`"
                 :aria-current="
                     route.path === '/admin/activate' ? 'page' : undefined
                 "
                 class="rounded-md"
             >
-                <UBadge>{{ label }}</UBadge
-                ><span class="sr-only">, your admin roles</span>
+                <UBadge>{{ label }}</UBadge>
             </ULink>
             <div class="flex-1" />
             <ThemeSwitch />

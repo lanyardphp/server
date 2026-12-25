@@ -205,9 +205,10 @@ test('each role active in the admin header leads to where it ends, a page the na
 
     const links = page.get('header').findAll('a[href="/admin/activate"]');
 
-    expect(links.map((link) => link.text())).toEqual([
+    expect(links.map((link) => link.attributes('aria-label'))).toEqual([
         `Owner · until ${until(inAnHour)}, your admin roles`,
     ]);
+    expect(links[0]!.text()).toBe(`Owner · until ${until(inAnHour)}`);
     expect(links[0]!.attributes('aria-current')).toBe('page');
     expect(
         page.get('nav[aria-label="Admin"]').findAll('[aria-current]'),
