@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
-import { totp } from './helpers';
+import { currentTotp } from './helpers';
 
 /**
  * compose.yaml's install as someone running it meets it: bin/ci/compose-smoke
@@ -123,7 +123,9 @@ async function addAuthenticatorApp(
 
     const dialog = page.getByRole('dialog');
     const secret = (await dialog.locator('code').textContent())?.trim() ?? '';
-    await dialog.getByLabel('Code', { exact: true }).fill(totp(secret));
+    await dialog
+        .getByLabel('Code', { exact: true })
+        .fill(await currentTotp(secret));
     await dialog.getByRole('button', { name: 'Confirm' }).click();
     await expect(
         page.getByRole('heading', { name: 'Save your recovery codes' }),
