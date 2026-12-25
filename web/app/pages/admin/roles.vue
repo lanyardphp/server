@@ -104,9 +104,9 @@ const revoke = (role: AdminRoleRow) =>
                                     variant="outline"
                                     size="sm"
                                 >
-                                    End now…<span class="sr-only">
-                                        {{ role.person }}</span
-                                    >
+                                    End now…<span class="sr-only">{{
+                                        ` ${role.person}’s ${roleName(role)}`
+                                    }}</span>
                                 </UButton>
                                 <template #footer>
                                     <UButton
@@ -139,9 +139,9 @@ const revoke = (role: AdminRoleRow) =>
                                     variant="outline"
                                     size="sm"
                                 >
-                                    Revoke…<span class="sr-only">
-                                        {{ role.person }}</span
-                                    >
+                                    Revoke…<span class="sr-only">{{
+                                        ` ${role.person}’s ${roleName(role)}`
+                                    }}</span>
                                 </UButton>
                                 <template #footer>
                                     <UButton

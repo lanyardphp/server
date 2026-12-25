@@ -149,6 +149,25 @@ test('15 minutes as owner end on their own: 16 minutes on, after confirming it�
     );
 });
 
+test('the header’s tag leads from any console page back to the page with “End now”, which the nav leaves unmarked', async () => {
+    await page.goto(`${IDP}/admin/activity`);
+    await page
+        .getByRole('link', {
+            name: /^Owner · until \d\d:\d\d, your admin roles$/,
+        })
+        .click();
+
+    await expect(page).toHaveURL(`${IDP}/admin/activate`);
+    await expect(
+        roles().getByRole('button', { name: 'End now' }),
+    ).toBeVisible();
+    await expect(
+        page
+            .getByRole('navigation', { name: 'Admin' })
+            .locator('[aria-current]'),
+    ).toHaveCount(0);
+});
+
 test('“End now” says what ending the role does, then ends it and the console closes', async () => {
     await page.goto(`${IDP}/admin/activate`);
     await roles().getByRole('button', { name: 'End now' }).click();

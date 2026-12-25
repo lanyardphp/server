@@ -197,6 +197,42 @@ test('the admin header shows each role active now with its end, and break-glass 
     page.unmount();
 });
 
+test('each role active in the admin header leads to where it ends, a page the nav leaves unmarked', async () => {
+    const page = await mountInApp(
+        () => admin(() => h('h1', 'Activate an admin role')),
+        '/admin/activate',
+    );
+
+    const links = page.get('header').findAll('a[href="/admin/activate"]');
+
+    expect(links.map((link) => link.attributes('aria-label'))).toEqual([
+        `Owner · until ${until(inAnHour)}, your admin roles`,
+    ]);
+    expect(links[0]!.text()).toBe(`Owner · until ${until(inAnHour)}`);
+    expect(links[0]!.attributes('aria-current')).toBe('page');
+    expect(
+        page.get('nav[aria-label="Admin"]').findAll('[aria-current]'),
+    ).toHaveLength(0);
+
+    page.unmount();
+});
+
+test('the admin nav marks Overview on the console’s first page', async () => {
+    const page = await mountInApp(
+        () => admin(() => h('h1', 'Overview')),
+        '/admin',
+    );
+
+    expect(
+        page
+            .get('nav[aria-label="Admin"]')
+            .findAll('[aria-current="page"]')
+            .map((link) => link.text()),
+    ).toEqual(['Overview']);
+
+    page.unmount();
+});
+
 test('below md the admin nav opens as a sheet from “Toggle sidebar”, which a link closes', async () => {
     const page = await mountInApp(
         () => admin(() => h('h1', 'Apps')),

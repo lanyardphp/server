@@ -152,7 +152,7 @@ final class AppsController extends Controller
                 'events' => array_map(fn (string $event) => Str::afterLast($event, '/'), $stream->events_delivered),
             ],
             'deliveries' => $this->deliveries($audit, $app),
-            'activity' => $tab === 'activity' ? $this->activity($audit, $app) : [],
+            'activity' => $tab === 'activity' ? $this->activity($audit, $app, $adminId) : [],
             'can' => [
                 'changeSettings' => $may(Ability::ChangeAppSettings),
                 'manageAccess' => $manageAccess,
@@ -460,9 +460,9 @@ final class AppsController extends Controller
     }
 
     /** @return list<array{at: string, action: string, actor: string|null}> the app's newest audit rows, each with who made it (null: the shell or Lanyard) */
-    private function activity(AuditLog $audit, Client $app): array
+    private function activity(AuditLog $audit, Client $app, string $adminId): array
     {
-        $events = $audit->page(new AuditFilter(clientId: $app->id))['events'];
+        $events = $this->authorizer->readable($adminId, $audit->page(new AuditFilter(clientId: $app->id))['events']);
         $names = User::query()->whereKey(array_filter(array_map(fn (AuditEvent $event) => $event->actorId, $events)))->pluck('name', 'id');
 
         return array_map(fn (AuditEvent $event) => [

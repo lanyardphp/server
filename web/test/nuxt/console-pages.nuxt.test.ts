@@ -1977,6 +1977,29 @@ describe('activating an admin role', () => {
         ]);
     });
 
+    test('each active role’s “End now” is named by its role, so two read apart', async () => {
+        const staffUntil = {
+            ...staffAdmin,
+            activeUntil: '2026-12-19T13:00:00+00:00',
+        };
+        answering({
+            'GET /api/admin/activate': [
+                200,
+                activation({ roles: [ownerUntil, staffUntil] }),
+            ],
+            'GET /api/admin/context': [200, frame([ownerUntil, staffUntil])],
+        });
+        await open('/admin/activate');
+
+        expect(
+            [
+                ...document.querySelectorAll(
+                    'ul[aria-label="Your admin roles"] button',
+                ),
+            ].map((element) => element.getAttribute('aria-label')),
+        ).toEqual(['End now, Owner', 'End now, Access admin for Staff']);
+    });
+
     test('of two roles with the same name, only the active one has “End now”, and it ends that one', async () => {
         const staffApp = {
             id: 7,
@@ -2198,6 +2221,41 @@ describe('admin roles', () => {
         expect(rows[1]).toContain('Active until');
         expect(rows[1]).not.toContain('Revoke…');
         expect(rows[1]).not.toContain('End now…');
+    });
+
+    test('each row’s buttons are named by the person and the role, so two roles of one person read apart', async () => {
+        answering({
+            'GET /api/admin/roles': [
+                200,
+                roles({
+                    roles: [
+                        danaRole,
+                        {
+                            ...danaRole,
+                            id: 8,
+                            role: 'App admin',
+                            scope: 'Payroll',
+                        },
+                    ],
+                }),
+            ],
+        });
+        await open('/admin/roles');
+
+        expect(
+            [
+                ...document.querySelectorAll(
+                    '[aria-label="Admin roles"] tbody tr button',
+                ),
+            ].map((element) =>
+                element.textContent?.replace(/\s+/g, ' ').trim(),
+            ),
+        ).toEqual([
+            'End now… Dana Reyes’s Access admin for Staff',
+            'Revoke… Dana Reyes’s Access admin for Staff',
+            'End now… Dana Reyes’s App admin for Payroll',
+            'Revoke… Dana Reyes’s App admin for Payroll',
+        ]);
     });
 
     test('“End now” and “Revoke” on someone’s role say what they do first, then send it and read the page again', async () => {
