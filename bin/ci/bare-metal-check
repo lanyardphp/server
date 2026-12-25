@@ -330,11 +330,13 @@ while read -r line; do
     [[ $line == DB_PASSWORD=* ]] || set_env "${line%%=*}" "${line#*=}"
 done <<<"$secrets"
 set_env APP_URL http://localhost
+# SQLite stands in for PostgreSQL, in the app user's home: it writes its
+# journal beside the file, and /srv/lanyard/shared is root's.
 set_env DB_CONNECTION sqlite
-set_env DB_DATABASE /srv/lanyard/shared/database.sqlite
+set_env DB_DATABASE /var/lib/lanyard/database.sqlite
 set_env CACHE_STORE file
 set_env MAIL_MAILER log
-docker exec "$container" runuser -u lanyard -- touch /srv/lanyard/shared/database.sqlite
+docker exec "$container" runuser -u lanyard -- touch /var/lib/lanyard/database.sqlite
 run "$install" migrate 0.0.1
 for unit in lanyard lanyard-worker lanyard-scheduler; do
     save_unit "/etc/systemd/system/$unit.service"
