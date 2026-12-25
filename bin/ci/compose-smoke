@@ -141,8 +141,12 @@ names=$(sed -n '/^<!-- check: bare-metal-/!s/^<!-- check: \(.*\) -->$/\1/p' "$op
 [[ $names == 'docker-admin-grant docker-admin-list docker-break-glass docker-env-apply docker-factors-reset docker-keys-leaked docker-keys-revoke docker-keys-rotate docker-restore docker-restore-reset-factors docker-restore-revoke-key docker-restore-revoke-role docker-restore-shut-out docker-restore-start ' ]] || fail "operations.md's blocks for Docker are $names, not the ones this runs"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
 [[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
+# The restore's blocks, in the order this runs them, which is the page's.
+restore_blocks=(docker-restore docker-restore-revoke-key docker-restore-revoke-role docker-restore-reset-factors docker-restore-shut-out docker-restore-start)
+order=$(sed -n 's/^<!-- check: \(docker-restore.*\) -->$/\1/p' "$operations" | tr '\n' ' ')
+[[ $order == "${restore_blocks[*]} " ]] || fail "operations.md's restore with Docker has its blocks in the order $order, not in the order this runs them: ${restore_blocks[*]}"
 # Nothing serves the restored database before everyone is signed out.
-restore=$(for block in docker-restore docker-restore-revoke-key docker-restore-revoke-role docker-restore-reset-factors docker-restore-shut-out docker-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
+restore=$(for block in "${restore_blocks[@]}"; do bin/ci/guide-block "$operations" "$block"; done)
 first=$(grep -m1 -E 'keyring:sign-out --all --force|docker compose (up|start|restart)' <<<"$restore" || true)
 [[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore with Docker starts the app before signing everyone out: $first"
 docker build --quiet --build-context monorepo="$(bin/ci/monorepo-path)" --tag "$image" . >/dev/null

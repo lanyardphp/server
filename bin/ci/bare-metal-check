@@ -84,10 +84,14 @@ names=$(sed -n '/^<!-- check: docker-/!s/^<!-- check: \(.*\) -->$/\1/p' "$operat
 [[ $names == 'bare-metal-admin-grant bare-metal-admin-list bare-metal-break-glass bare-metal-env-apply bare-metal-factors-reset bare-metal-keys-leaked bare-metal-keys-revoke bare-metal-keys-rotate bare-metal-restore bare-metal-restore-reset-factors bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-shut-out bare-metal-restore-start ' ]] || fail "operations.md's blocks for a server of its own are $names, not the ones this runs"
 unnamed=$(awk '/^```sh$/ && previous !~ /^<!-- check: / { print FILENAME ":" NR } { previous = $0 }' "$operations")
 [[ -z $unnamed ]] || fail "operations.md has commands nothing runs: $unnamed"
+# The restore's blocks, in the order this runs them, which is the page's.
+restore_blocks=(bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-reset-factors bare-metal-restore-shut-out bare-metal-restore-start)
+order=$(sed -n 's/^<!-- check: \(bare-metal-restore.*\) -->$/\1/p' "$operations" | tr '\n' ' ')
+[[ $order == "${restore_blocks[*]} " ]] || fail "operations.md's restore on a server of its own has its blocks in the order $order, not in the order this runs them: ${restore_blocks[*]}"
 # Nothing serves the restored database before everyone is signed out (the
 # stand-ins for PostgreSQL's tools refuse while a unit runs, so nothing
 # starts before them).
-restore=$(for block in bare-metal-restore bare-metal-restore-revoke-key bare-metal-restore-revoke-role bare-metal-restore-reset-factors bare-metal-restore-shut-out bare-metal-restore-start; do bin/ci/guide-block "$operations" "$block"; done)
+restore=$(for block in "${restore_blocks[@]}"; do bin/ci/guide-block "$operations" "$block"; done)
 first=$(grep -m1 -E 'keyring:sign-out --all --force|systemctl (start|restart|enable)' <<<"$restore" || true)
 [[ $first == *'keyring:sign-out --all --force'* ]] || fail "operations.md's restore on a server of its own starts Lanyard before signing everyone out: $first"
 # upgrading.md's Docker blocks pull a published image, which nothing here has.
