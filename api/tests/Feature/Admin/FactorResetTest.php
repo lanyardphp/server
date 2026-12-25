@@ -258,6 +258,100 @@ class FactorResetTest extends OidcTestCase
         $this->assertSame(['totp'], $this->factorsOf($this->owner));
     }
 
+    public function test_after_app_key_leaked_the_shell_takes_everyones_authenticator_apps_and_recovery_codes_and_leaves_the_rest(): void
+    {
+        $this->client->forceFill(['grant_types' => ['authorization_code', 'refresh_token']])->save();
+        $this->signedIn()->exchange($this->codeFor())->assertOk();
+        $this->registerSession($this->user);
+        $dana = User::factory()->create(['name' => 'Dana Reyes', 'email' => 'dana@example.com']);
+        Authenticator::factory()->passkey()->for($dana, 'authenticatable')->create();
+
+        $this->artisan('factors:reset-everyone', ['factors' => ['totp', 'recovery'], '--reason' => 'APP_KEY leaked with a backup', '--force' => true])
+            ->expectsOutputToContain('Removed totp and recovery from 2 people')
+            ->assertSuccessful();
+
+        // A passkey keeps nothing APP_KEY encrypted, and an emailed code nothing at all.
+        $this->assertSame(['email-code', 'passkey'], $this->factorsOf($this->user));
+        $this->assertSame([], $this->factorsOf($this->owner));
+        $this->assertSame(['passkey'], $this->factorsOf($dana));
+        $this->assertCount(0, app(Sessions::class)->active($this->user));
+        $this->assertSame(0, DB::table('lanyard_access_tokens')->where(['user_id' => (string) $this->user->id, 'revoked' => false])->count());
+        $this->assertSame(0, DB::table('lanyard_refresh_tokens')->where(['user_id' => (string) $this->user->id, 'revoked' => false])->count());
+        $this->assertSame(
+            [
+                [(string) $this->user->id, null, 'APP_KEY leaked with a backup', '{"factors":["recovery","totp"]}'],
+                [(string) $this->owner->id, null, 'APP_KEY leaked with a backup', '{"factors":["totp"]}'],
+            ],
+            DB::table(self::TABLE)->where('action', 'factors_reset')->orderBy('id')->get()->map(fn (object $row) => [$row->user_id, $row->actor_id, $row->reason, $row->details])->all(),
+        );
+    }
+
+    public function test_an_authenticator_app_added_while_everyones_go_is_gone_afterwards_too(): void
+    {
+        $added = false;
+        Event::listen(AuthenticatorRemoved::class, function () use (&$added) {
+            if ($added) {
+                return;
+            }
+
+            // Someone signed in with the leaked secret before it went, and sets up another.
+            $added = true;
+            Authenticator::factory()->totp()->for($this->user, 'authenticatable')->create();
+        });
+
+        $this->artisan('factors:reset-everyone', ['factors' => ['totp', 'recovery'], '--reason' => 'APP_KEY leaked with a backup', '--force' => true])
+            ->assertSuccessful();
+
+        $this->assertTrue($added);
+        $this->assertSame(['email-code', 'passkey'], $this->factorsOf($this->user));
+    }
+
+    public function test_the_shell_takes_only_kinds_of_method_it_has_from_everyone_with_a_reason_once_asked(): void
+    {
+        foreach (['password', 'sms'] as $kind) {
+            $this->artisan('factors:reset-everyone', ['factors' => ['totp', $kind], '--reason' => 'APP_KEY leaked', '--force' => true])
+                ->expectsOutputToContain("\"{$kind}\"")
+                ->assertFailed();
+        }
+
+        $this->artisan('factors:reset-everyone', ['factors' => ['totp'], '--force' => true])
+            ->expectsOutputToContain('Give a reason (--reason).')
+            ->assertFailed();
+        $this->artisan('factors:reset-everyone', ['factors' => ['totp'], '--reason' => 'APP_KEY leaked'])
+            ->expectsConfirmation('Remove totp from everyone who has one, and sign each of them out everywhere?', 'no')
+            ->assertFailed();
+
+        $this->assertSame(['email-code', 'passkey', 'recovery', 'totp'], $this->factorsOf($this->user));
+        $this->assertSame(['totp'], $this->factorsOf($this->owner));
+        $this->assertDatabaseMissing(self::TABLE, ['action' => 'factors_reset']);
+    }
+
+    public function test_after_the_hashes_leaked_the_shell_has_everyone_choose_a_new_password_with_a_reason_once_asked(): void
+    {
+        $keyring = app(KeyringManager::class);
+        // Dana has a password and no other sign-in method.
+        $dana = User::factory()->create(['name' => 'Dana Reyes', 'email' => 'dana@example.com']);
+
+        $this->artisan('passwords:require-change', ['--force' => true])
+            ->expectsOutputToContain('Give a reason (--reason).')
+            ->assertFailed();
+        $this->artisan('passwords:require-change', ['--reason' => 'A dump of the database leaked'])
+            ->expectsConfirmation('Have everyone choose a new password when they next sign in?', 'no')
+            ->assertFailed();
+        $this->assertFalse($keyring->requiresPasswordChange($this->user));
+
+        $this->artisan('passwords:require-change', ['--reason' => 'A dump of the database leaked', '--force' => true])
+            ->expectsOutputToContain('Asked 3 people for a new password at their next sign in')
+            ->assertSuccessful();
+
+        $this->assertTrue($keyring->requiresPasswordChange($this->user));
+        $this->assertTrue($keyring->requiresPasswordChange($this->owner));
+        $this->assertSame([], $this->factorsOf($dana));
+        $this->assertTrue($keyring->requiresPasswordChange($dana));
+        $this->assertSame('A dump of the database leaked', DB::table('keyring_password_holds')->where('authenticatable_id', $this->user->id)->value('reason'));
+        $this->assertSame(['email-code', 'passkey', 'recovery', 'totp'], $this->factorsOf($this->user));
+    }
+
     public function test_the_shell_says_which_kinds_of_method_went(): void
     {
         $this->artisan('factors:reset', ['email' => 'alice@example.test', '--reason' => 'Lost her phone'])

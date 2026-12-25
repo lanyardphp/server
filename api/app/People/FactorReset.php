@@ -33,6 +33,11 @@ use RuntimeException;
  * shorter than one may be alone, so it has to change. The audit log has
  * the kinds removed and the reason.
  *
+ * Given kinds, only those go, by the same rounds: after APP_KEY leaked,
+ * authenticator apps and recovery codes, whose secrets it encrypted, from
+ * everyone (php artisan factors:reset-everyone), while their passkeys and
+ * security keys stay.
+ *
  * @internal
  */
 final readonly class FactorReset
@@ -53,12 +58,13 @@ final readonly class FactorReset
 
     /**
      * @param  string|null  $actorId  who reset them: an admin's ID, or null for the shell
+     * @param  list<string>  $kinds  only these kinds of method, or every one but the password when none
      * @return list<string> the kinds of method removed, by name
      *
      * @throws ValidationException for a reason that isn't one
      * @throws RuntimeException when methods were still being added after the last round
      */
-    public function reset(User $user, ?string $actorId, string $reason): array
+    public function reset(User $user, ?string $actorId, string $reason, array $kinds = []): array
     {
         $reason = AdminRoles::reason($reason);
         $id = (string) $user->getKey();
@@ -67,7 +73,9 @@ final readonly class FactorReset
         for ($round = 1; ; $round++) {
             $this->sessions->signOutEverywhere($id);
             $this->revocations->ofPerson($id);
-            $gone = $this->changes->forceRemoveAll($user);
+            $gone = $kinds === []
+                ? $this->changes->forceRemoveAll($user)
+                : array_merge(...array_map(fn (string $kind) => $this->changes->forceRemoveFactor($user, $kind), $kinds));
 
             if ($gone === []) {
                 break;
