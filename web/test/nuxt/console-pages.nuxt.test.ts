@@ -2808,4 +2808,65 @@ describe('reports', () => {
             '/admin/apps/wiki',
         ]);
     });
+
+    test('reads its times on a 24-hour clock, as the rest of the console does', async () => {
+        // 22:58 in the viewer's zone, whichever it is.
+        const evening = new Date(2026, 11, 13, 22, 58).toISOString();
+        answering({
+            'GET /api/admin/reports?tab=apps': [
+                200,
+                report({
+                    tab: 'apps',
+                    apps: {
+                        days: 30,
+                        apps: [
+                            {
+                                id: 'payroll',
+                                name: 'Payroll',
+                                retired: false,
+                                people: 1,
+                                active: 1,
+                                firstSignInAt: evening,
+                                lastSignInAt: evening,
+                            },
+                        ],
+                    },
+                }),
+            ],
+            'GET /api/admin/reports?tab=inactive': [
+                200,
+                report({
+                    tab: 'inactive',
+                    inactive: {
+                        days: 90,
+                        people: 1,
+                        active: 0,
+                        accounts: [
+                            {
+                                id: '4',
+                                name: 'Dana Reyes',
+                                email: 'dana@example.com',
+                                joinedAt: evening,
+                                lastSeenAt: evening,
+                            },
+                        ],
+                        logDays: 30,
+                    },
+                }),
+            ],
+        });
+
+        for (const [tab, table, times] of [
+            ['apps', 'App usage', [2, 3]],
+            ['inactive', 'Inactive accounts', [1, 2]],
+        ] as const) {
+            await open(`/admin/reports?tab=${tab}`);
+            const row = cells(table)[0]!;
+
+            for (const column of times) {
+                expect(row[column]).toContain('22:58');
+                expect(row[column]).not.toMatch(/AM|PM/i);
+            }
+        }
+    });
 });
