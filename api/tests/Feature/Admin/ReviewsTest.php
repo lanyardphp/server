@@ -294,6 +294,32 @@ class ReviewsTest extends OidcTestCase
             ->assertJsonPath('items', [$this->item($again, $this->lee), [...$this->item($again, $this->sam), 'canDecide' => false]]);
     }
 
+    public function test_an_agent_is_named_with_its_documents_host_as_the_review_and_where_they_last_signed_in(): void
+    {
+        $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
+        // An agent names itself, here after a registered app.
+        $agent = Client::query()->forceCreate([
+            'id' => 'https://agent.example/client.json',
+            'name' => 'Payroll',
+            'secret' => null,
+            'redirect_uris' => ['http://127.0.0.1/callback'],
+            'post_logout_redirect_uris' => [],
+            'grant_types' => ['authorization_code'],
+            'scopes' => ['openid'],
+            'access' => ClientAccess::Assigned,
+            'first_party' => false,
+            'metadata_document' => true,
+        ]);
+        app(Assignments::class)->assignPerson($agent, 'lee@example.com', null, null);
+        app(Subjects::class)->grant($agent, $this->lee);
+        $review = app(AccessReviews::class)->start($agent, null)->id;
+
+        $this->as($owner)->getJson(route('admin.reviews'))->assertJsonPath('reviews.0.name', 'Payroll (agent.example)');
+        $this->as($owner)->getJson(route('admin.reviews.show', $review))
+            ->assertJsonPath('review.name', 'Payroll (agent.example)')
+            ->assertJsonPath('items', [$this->item($review, $this->lee, '2026-12-23T10:00:00+00:00', 'Payroll (agent.example)')]);
+    }
+
     /** An item as the review's page shows it, undecided and the admin's to decide. */
     private function item(int $review, User $person, ?string $lastSignInAt = null, ?string $at = null): array
     {

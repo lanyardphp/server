@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Admin\AppName;
 use App\Admin\ConsoleAuthorizer;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -191,12 +192,7 @@ final class ActivityController extends Controller
                 'text' => implode(' · ', array_filter([
                     self::label($event->action),
                     $event->userId === null ? null : (string) ($people[$event->userId] ?? $event->userId),
-                    match (true) {
-                        $app === null => $event->clientId,
-                        // An agent names itself, so its document's host goes beside the name.
-                        $app->metadataDocumentHost() !== null => "{$app->name} ({$app->metadataDocumentHost()})",
-                        default => $app->name,
-                    },
+                    $app === null ? $event->clientId : AppName::of($app),
                     $event->groupId === null ? null : (string) ($groups[$event->groupId] ?? $event->details['group'] ?? "Group {$event->groupId}"),
                     ...$details,
                     $actor,

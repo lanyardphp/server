@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Admin\AppName;
 use App\Admin\ConsoleAuthorizer;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -59,7 +60,7 @@ final class ReviewsController extends Controller
         $scope = self::scope($review);
         $items = $this->reviews->items($review);
         $people = User::query()->whereKey([...array_map(fn (AccessReviewItem $item) => $item->userId, $items), ...array_filter(array_map(fn (AccessReviewItem $item) => $item->decidedBy, $items))])->get()->keyBy('id');
-        $apps = Client::query()->whereKey(array_filter(array_map(fn (AccessReviewItem $item) => $item->lastSignInClientId, $items)))->pluck('name', 'id');
+        $apps = Client::query()->whereKey(array_filter(array_map(fn (AccessReviewItem $item) => $item->lastSignInClientId, $items)))->get()->mapWithKeys(fn (Client $app) => [$app->id => AppName::of($app)]);
         $mayDecide = $this->authorizer->allows($adminId, Ability::RunAccessReviews, $scope);
 
         return response()->json([
@@ -166,9 +167,13 @@ final class ReviewsController extends Controller
     /** The group's or app's name; a review goes with its group or app. */
     private function name(AccessReview $review): string
     {
-        return $review->groupId === null
-            ? (string) (Client::query()->find($review->clientId)->name ?? $review->clientId)
-            : (string) (Group::query()->find($review->groupId)->display_name ?? "Group {$review->groupId}");
+        if ($review->groupId !== null) {
+            return (string) (Group::query()->find($review->groupId)->display_name ?? "Group {$review->groupId}");
+        }
+
+        $app = Client::query()->find($review->clientId);
+
+        return $app === null ? (string) $review->clientId : AppName::of($app);
     }
 
     /** The review by its ID as stored ("012" isn't 12), or a 404. */

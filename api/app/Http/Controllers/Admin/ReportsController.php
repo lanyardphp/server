@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Admin\AppName;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -168,7 +169,7 @@ final class ReportsController extends Controller
 
                     return [
                         'id' => $client->id,
-                        'name' => $client->name,
+                        'name' => AppName::of($client),
                         'retired' => $client->revoked,
                         'people' => $app->people ?? 0,
                         'active' => $app->active ?? 0,
