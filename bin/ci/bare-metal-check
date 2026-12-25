@@ -25,10 +25,11 @@
 #   break-glass for someone whose address is checked, APP_KEY and
 #   LANYARD_SECRETS rotated, each answering /ready after, a signing key
 #   revoked, which leaves the JWKS, what a leak of the database with .env
-#   needs, after which nobody has an authenticator app or recovery codes and
-#   everyone is asked for a new password, and a backup restored as the
-#   restore of an older backup says, which takes their owner role and
-#   sign-in methods away again. PostgreSQL's tools are stand-ins that
+#   needs, after which nobody has an authenticator app, recovery codes or a
+#   live session and everyone, someone with only a password too, is asked
+#   for a new password, and a backup restored as the restore of an older
+#   backup says, which takes the first one's owner role and sign-in methods
+#   away again. PostgreSQL's tools are stand-ins that
 #   refuse while one of Lanyard's units runs, and its blocks sign everyone
 #   out before they start one, so the restore proves its order and its
 #   commands (bin/ci/compose-smoke restores a real dump the same way, with
@@ -411,10 +412,18 @@ echo "a revoked key, $kid, leaves the JWKS"
 # An authenticator app for you@example.com, which the leak's commands take away.
 made=$(tinker 'Keyring\Models\Authenticator::query()->create(["authenticatable_type" => (new App\Models\User)->getMorphClass(), "authenticatable_id" => App\Models\User::query()->where("email", "you@example.com")->sole()->getKey(), "factor" => "totp", "name" => "Authenticator app", "secret" => "JBSWY3DPEHPK3PXP", "confirmed_at" => now()]); echo Keyring\Models\Authenticator::query()->where("factor", "totp")->count();')
 [[ $made == 1 ]] || fail "making you@example.com an authenticator app left $made"
+# And someone with only a password, signed in: the reset neither signs them
+# out nor holds them, since it takes no method from them, so only the
+# sign-out ends their session, which a cookie forged with the old APP_KEY
+# would still reach, and only the holds ask them for a new password.
+made=$(tinker 'App\Models\User::forceCreate(["name" => "Pat", "email" => "pat@example.com", "password" => Hash::make(Str::random(40)), "email_verified_at" => now()]); DB::table("keyring_sessions")->insert(["id" => Str::random(64), "user_id" => (string) App\Models\User::query()->where("email", "pat@example.com")->sole()->getKey(), "user_type" => (new App\Models\User)->getMorphClass(), "guard" => "web", "authenticated_at" => now()->subMinute()->getTimestamp(), "last_activity_at" => now()->getTimestamp(), "expires_at" => now()->addHour()->getTimestamp()]); echo DB::table("keyring_sessions")->whereNull("revoked_at")->where("expires_at", ">", now()->getTimestamp())->count();')
+[[ $made == 1 ]] || fail "signing pat@example.com in left $made live sessions"
 run_operations bare-metal-keys-leaked >/dev/null
+sessions=$(tinker 'echo DB::table("keyring_sessions")->whereNull("revoked_at")->where("expires_at", ">", now()->getTimestamp())->count();')
+[[ $sessions == 0 ]] || fail "after operations.md's commands for a leak, $sessions sessions are live, pat@example.com's among them"
 left=$(tinker 'echo Keyring\Models\Authenticator::query()->whereIn("factor", ["totp", "recovery"])->count(), " ", App\Models\User::query()->count() - Keyring\Models\PasswordHold::query()->whereNull("lifted_at")->count();')
 [[ $left == '0 0' ]] || fail "after operations.md's commands for a leak, the authenticator apps and recovery codes left and the people not asked for a new password are $left"
-echo "after operations.md's commands for a leak nobody has an authenticator app or recovery codes, and everyone is asked for a new password"
+echo "after operations.md's commands for a leak nobody has an authenticator app, recovery codes or a live session, and everyone, pat@example.com with only a password too, is asked for a new password"
 
 # operations.md's restore, with the backup and <kid> as a reader would edit
 # them in, and what it gave PostgreSQL's tools. you@example.com may take
