@@ -3,8 +3,9 @@ import type { AdminNavGroup } from '~/types/api';
 
 /**
  * The console's grouped nav. The link the page is under says so with
- * aria-current: the deepest one, so /admin/apps/new is under Apps, not
- * Overview's /admin.
+ * aria-current: the deepest one, so /admin/apps/new is under Apps. Overview's
+ * /admin is only itself, so a page no link leads to (/admin/activate) is
+ * under none.
  */
 const { groups } = defineProps<{ groups: AdminNavGroup[] }>();
 const emit = defineEmits<{ navigate: [] }>();
@@ -16,7 +17,8 @@ const current = computed(
             .flatMap((group) => group.items.map((item) => item.href))
             .filter(
                 (href) =>
-                    route.path === href || route.path.startsWith(`${href}/`),
+                    route.path === href ||
+                    (href !== '/admin' && route.path.startsWith(`${href}/`)),
             )
             .sort((a, b) => b.length - a.length)[0],
 );

@@ -8,12 +8,12 @@ import type {
 
 /**
  * The admin console's frame: a flat header with Lanyard's mark, the
- * issuer's host and each admin role active now with its end, then the
- * grouped nav beside the page. Below md the nav opens as a sheet from the
- * header's "Toggle sidebar" button; with no link to show (someone never
- * made an admin, or with no role active) there's neither. While an owner
- * is activated from the shell (break-glass), every admin sees it above the
- * page.
+ * issuer's host and each admin role active now with its end, leading to
+ * where it ends early, then the grouped nav beside the page. Below md the
+ * nav opens as a sheet from the header's "Toggle sidebar" button; with no
+ * link to show (someone never made an admin, or with no role active)
+ * there's neither. While an owner is activated from the shell
+ * (break-glass), every admin sees it above the page.
  */
 const { nav, roles, breakGlass, user } = defineProps<{
     nav: AdminNavGroup[];
@@ -23,6 +23,7 @@ const { nav, roles, breakGlass, user } = defineProps<{
 }>();
 
 const host = location.host;
+const route = useRoute();
 const sheetOpen = ref(false);
 
 const activeRoleLabels = computed(() =>
@@ -63,9 +64,19 @@ const activeRoleLabels = computed(() =>
             >
                 {{ host }}
             </span>
-            <UBadge v-for="label in activeRoleLabels" :key="label">{{
-                label
-            }}</UBadge>
+            <ULink
+                v-for="label in activeRoleLabels"
+                :key="label"
+                raw
+                to="/admin/activate"
+                :aria-current="
+                    route.path === '/admin/activate' ? 'page' : undefined
+                "
+                class="rounded-md"
+            >
+                <UBadge>{{ label }}</UBadge
+                ><span class="sr-only">, your admin roles</span>
+            </ULink>
             <div class="flex-1" />
             <ThemeSwitch />
             <UserMenu v-if="user" :user="user" />
