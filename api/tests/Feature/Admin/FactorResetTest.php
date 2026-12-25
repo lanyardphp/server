@@ -258,6 +258,16 @@ class FactorResetTest extends OidcTestCase
         $this->assertSame(['totp'], $this->factorsOf($this->owner));
     }
 
+    public function test_the_shell_says_which_kinds_of_method_went(): void
+    {
+        $this->artisan('factors:reset', ['email' => 'alice@example.test', '--reason' => 'Lost her phone'])
+            ->expectsOutputToContain('Removed: email-code, passkey, recovery, totp.')
+            ->assertSuccessful();
+        $this->artisan('factors:reset', ['email' => 'alice@example.test', '--reason' => 'Lost her phone again'])
+            ->expectsOutputToContain('Removed: nothing, they had only a password.')
+            ->assertSuccessful();
+    }
+
     /** @return list<string> the kinds of the person's sign-in methods, by name */
     private function factorsOf(User $user): array
     {
