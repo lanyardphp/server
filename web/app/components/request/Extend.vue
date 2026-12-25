@@ -44,7 +44,7 @@ async function extend() {
         <UButton color="neutral" variant="outline" size="sm">Extend</UButton>
         <template #body>
             <form class="flex flex-col gap-5" @submit.prevent="extend">
-                <Field label="Until" :error="form.errors.until">
+                <Field label="Until" :error="form.errors.until" announce>
                     <UInput
                         id="extend-until"
                         autofocus

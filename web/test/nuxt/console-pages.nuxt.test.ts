@@ -1632,6 +1632,56 @@ describe('a console field', () => {
             expect(shown.closest('[data-slot="error"]')).not.toBeNull();
         },
     );
+
+    test.each<
+        Pick<
+            (typeof consoleFields)[number],
+            'name' | 'route' | 'page' | 'opener' | 'sends' | 'id' | 'input'
+        >
+    >([
+        ...consoleFields.filter(({ opener }) => opener !== null),
+        {
+            name: 'Make a new secret’s current secret',
+            route: '/admin/apps/payroll',
+            page: { 'GET /api/admin/apps/payroll': [200, payroll] },
+            opener: 'Make a new secret…',
+            sends: 'POST /api/admin/apps/payroll/secret',
+            id: 'keep_previous_for',
+            input: 'keep_previous_for',
+        },
+    ])(
+        'says $name’s refusal as it appears, since its dialog stays open',
+        async ({ route, page, opener, sends, id, input }) => {
+            const error = `The ${input} field is not right.`;
+            answering({
+                ...page,
+                [sends]: [
+                    422,
+                    { message: error, errors: { [input]: [error] } },
+                ],
+            });
+            await open(route);
+            button(opener!)?.click();
+            await vi.waitFor(() =>
+                expect(field(id)?.closest('[role="dialog"]')).not.toBeNull(),
+            );
+            const dialog = field(id)!.closest('[role="dialog"]')!;
+            expect(dialog.querySelector('[role="alert"]')).toBeNull();
+
+            field(id)
+                ?.closest('form')
+                ?.dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() =>
+                expect(field(id)?.getAttribute('aria-invalid')).toBe('true'),
+            );
+
+            expect(
+                [...dialog.querySelectorAll('[role="alert"]')].map((alert) =>
+                    alert.textContent?.trim(),
+                ),
+            ).toEqual([error]);
+        },
+    );
 });
 
 describe('a console dialog with a form', () => {
