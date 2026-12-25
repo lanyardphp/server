@@ -25,9 +25,10 @@
 #   break-glass for someone whose address is checked, APP_KEY and
 #   LANYARD_SECRETS rotated, each answering /ready after, a signing key
 #   revoked, which leaves the JWKS, what a leak of the database with .env
-#   needs, after which nobody has an authenticator app, recovery codes or a
-#   live session and everyone, someone with only a password too, is asked
-#   for a new password, and a backup restored as the restore of an older
+#   needs, after which nobody has an authenticator app, recovery codes
+#   (beside a passkey too) or a live session and everyone, someone with
+#   only a password too, is asked for a new password, and a backup restored
+#   as the restore of an older
 #   backup says, which takes the first one's owner role and sign-in methods
 #   away again. PostgreSQL's tools are stand-ins that
 #   refuse while one of Lanyard's units runs, and its blocks sign everyone
@@ -414,6 +415,11 @@ echo "a revoked key, $kid, leaves the JWKS"
 # An authenticator app for you@example.com, which the leak's commands take away.
 made=$(tinker 'Keyring\Models\Authenticator::query()->create(["authenticatable_type" => (new App\Models\User)->getMorphClass(), "authenticatable_id" => App\Models\User::query()->where("email", "you@example.com")->sole()->getKey(), "factor" => "totp", "name" => "Authenticator app", "secret" => "JBSWY3DPEHPK3PXP", "confirmed_at" => now()]); echo Keyring\Models\Authenticator::query()->where("factor", "totp")->count();')
 [[ $made == 1 ]] || fail "making you@example.com an authenticator app left $made"
+# And a passkey with recovery codes beside it: the codes stay with the
+# passkey when the app goes, so only taking recovery codes takes them.
+# shellcheck disable=SC2016 # PHP's variables, not the shell's
+made=$(tinker '$you = App\Models\User::query()->where("email", "you@example.com")->sole(); foreach ([["factor" => "passkey", "name" => "Passkey", "credential_id" => Str::random(43), "public_key" => "{}", "meta" => ["user_verified" => true]], ["factor" => "recovery", "name" => "Recovery codes", "secret" => app(Keyring\Factors\RecoveryCodes::class)->generate()["secret"]]] as $method) { Keyring\Models\Authenticator::query()->create([...$method, "authenticatable_type" => $you->getMorphClass(), "authenticatable_id" => $you->getKey(), "confirmed_at" => now()]); } echo Keyring\Models\Authenticator::query()->whereMorphedTo("authenticatable", $you)->orderBy("factor")->pluck("factor")->implode(" ");')
+[[ $made == 'passkey recovery totp' ]] || fail "giving you@example.com a passkey and recovery codes left them $made"
 # And someone with only a password, signed in: the reset neither signs them
 # out nor holds them, since it takes no method from them, so only the
 # sign-out ends their session, which a cookie forged with the old APP_KEY

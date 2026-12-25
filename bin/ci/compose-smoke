@@ -26,8 +26,8 @@
 # from before, so the tokens the spec's app holds stay live; LANYARD_SECRETS
 # rotated; a signing key revoked, which leaves the JWKS; then what a leak of
 # the database with .env needs, after which nobody has an authenticator app,
-# recovery codes, a live session or a live token and everyone, someone with
-# only a password too, is asked for a new password.
+# recovery codes (beside a passkey too), a live session or a live token and
+# everyone, someone with only a password too, is asked for a new password.
 # Last, the backup, from before all of that, restored as the guide's restore
 # of an older backup says: the revoked key is back until it is revoked
 # again, the guide's first admin may take a role and has sign-in methods
@@ -244,6 +244,14 @@ run_operations docker-keys-revoke "s/lanyard:keys:revoke [A-Za-z0-9_-]*/lanyard:
 [[ " $(jwks_kids) " != *" $kid "* ]] || fail "the JWKS still has $kid after lanyard:keys:revoke"
 echo "a revoked key, $kid, leaves the JWKS"
 
+# A passkey beside each set of recovery codes: the codes stay with the
+# passkey when the app goes, so only taking recovery codes takes them.
+passkeys=$(query "with added as (
+    insert into keyring_authenticators (id, authenticatable_type, authenticatable_id, factor, name, credential_id, public_key, meta, confirmed_at, created_at, updated_at)
+    select upper(substr(md5(random()::text), 1, 26)), authenticatable_type, authenticatable_id, 'passkey', 'Passkey', md5(random()::text), '{}', '{\"user_verified\": true}', now() at time zone 'utc', now() at time zone 'utc', now() at time zone 'utc'
+    from keyring_authenticators where factor = 'recovery' returning 1)
+    select count(*) from added")
+(( passkeys > 0 )) || fail "nobody has recovery codes to give a passkey beside them"
 methods=$(query "select count(*) from keyring_authenticators where factor in ('totp', 'recovery')")
 (( methods > 0 )) || fail "nobody has an authenticator app or recovery codes to take away after a leak"
 # Someone with only a password, signed in: the reset signs out only those it
