@@ -35,7 +35,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
     // Whatever failed, Demo User is in Staff again for the specs after.
     artisan('idp', 'lanyard:member', 'add', 'staff', 'demo@keyring.test');
-    // Revoking ends the activation; then the eligibility bin/sso-demo
+    // Revoking ends the activation; then the eligibility the seed
     // grants goes back, for the specs after.
     artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
     artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');

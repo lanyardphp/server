@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Lanyard\Admin\AdminRoles;
+use Lanyard\Admin\Role;
+use Lanyard\Admin\RoleScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
@@ -60,6 +63,36 @@ class DemoOnlyTest extends TestCase
         $this->artisan('example:reset')->assertFailed();
 
         $this->assertEquals($users, User::query()->pluck('id'));
+    }
+
+    public function test_seeded_locally_the_two_factor_account_may_take_owner_with_none_active()
+    {
+        $this->app['env'] = 'local';
+        $this->seed(DatabaseSeeder::class);
+
+        $twoFactor = User::query()->where('email', '2fa@keyring.test')->sole();
+        $roles = app(AdminRoles::class)->of((string) $twoFactor->getKey());
+
+        $this->assertCount(1, $roles);
+        $this->assertSame(Role::Owner, $roles[0]->role);
+        $this->assertEquals(RoleScope::everything(), $roles[0]->scope);
+        $this->assertNull($roles[0]->activeUntil);
+        $this->assertDatabaseCount('lanyard_admin_roles', 1);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function underTest(): array
+    {
+        return ['the PHP tests' => ['testing'], 'the e2e app' => ['e2e']];
+    }
+
+    #[DataProvider('underTest')]
+    public function test_seeded_under_test_nobody_may_take_an_admin_role(string $environment)
+    {
+        $this->app['env'] = $environment;
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseCount('lanyard_admin_roles', 0);
     }
 
     public function test_seeding_registers_no_clients_and_the_oidc_config_knows_no_demo()

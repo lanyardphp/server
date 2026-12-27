@@ -47,7 +47,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
     // Second User signs in again and is back in Staff, as the seed has
     // them, whatever failed; the owner's eligibility goes back as
-    // bin/sso-demo grants it.
+    // the seed grants it.
     artisan(
         'idp',
         'tinker',

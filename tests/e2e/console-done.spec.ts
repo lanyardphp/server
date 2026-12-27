@@ -15,7 +15,7 @@ import {
 
 /**
  * The console from end to end, every change made in it. Third User, in
- * Staff, signs in at app A. Two-Factor User, whom bin/sso-demo makes
+ * Staff, signs in at app A. Two-Factor User, whom the seed makes
  * eligible to be an owner, activates Owner for an hour with a reason,
  * registers an app and gives it to Staff, and reviews Staff, removing
  * Third User, whom app A then turns away. They let Second User take access
