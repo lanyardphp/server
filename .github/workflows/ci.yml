@@ -1,5 +1,4 @@
-# Lean while the lanyardphp repos are private, Actions minutes being limited:
-# a pull request runs lint, the frontend check and, on SQLite and PHP 8.5,
+# A pull request runs lint, the frontend check and, on SQLite and PHP 8.5,
 # the PHP suite if it touches the app (bin/ci/touched picks it from git
 # diff). workflow_dispatch runs those and the rest: the PHP suite on
 # PostgreSQL and MySQL and on 8.6 (8.5 is the minimum) and e2e. Each job only

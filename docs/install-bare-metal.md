@@ -210,7 +210,7 @@ A dump is no use without `/srv/lanyard/shared/.env`, whose `APP_KEY` and `LANYAR
 
 ## From source
 
-For contributors, a third way: a checkout at a release's tag, built as the image builds it (`Dockerfile`): Composer installs `api/`'s dependencies without the development ones, then `npm ci` and the build in `web/`, which takes Keyring's browser code from `api/vendor`. It needs Composer and Node 24 besides what's above. Until Lanyard's packages are on Packagist, Composer takes them from a checkout of the monorepo beside this one, at the tag `.github/monorepo-ref` names:
+For contributors, a third way: a checkout at a release's tag, built as the image builds it (`Dockerfile`): Composer installs `api/`'s dependencies without the development ones, then `npm ci` and the build in `web/`, which takes Keyring's browser code from `api/vendor`. It needs Composer and Node 24 besides what's above. Composer takes Lanyard's packages from a checkout of the monorepo beside this one (the path repository in `api/composer.json`), at the tag `.github/monorepo-ref` names:
 
 ```sh
 git clone --branch v1.2.3 https://github.com/lanyardphp/server.git

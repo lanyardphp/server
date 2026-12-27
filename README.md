@@ -94,9 +94,7 @@ A release comes after the monorepo's at the same version, once its tag `v<versio
    gh api repos/lanyardphp/server/git/refs -f ref="refs/tags/v$version" -f sha="$sha"
    ```
 
-5. The first time, make the `server` package public on GHCR (in its package settings, "Change visibility"), so Docker pulls it for the install guide's commands without signing in. The release's assets are public once the repository is.
-
-6. Once the release is out, point `.github/monorepo-ref` back to `main` in a pull request, so CI tests what comes next against the monorepo's `main`, not the tag:
+5. Once the release is out, point `.github/monorepo-ref` back to `main` in a pull request, so CI tests what comes next against the monorepo's `main`, not the tag:
 
    ```bash
    git fetch origin

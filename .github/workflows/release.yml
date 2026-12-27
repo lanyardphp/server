@@ -4,9 +4,9 @@
 # (the production .env.example, naming the release) and SHA256SUMS over the
 # three. bin/ci/release-check runs first, as it does locally, then
 # bin/release/build makes the assets. Lanyard's packages come from the
-# monorepo at the tag .github/monorepo-ref names, until they're on Packagist.
-# This repo is checked out at server/ and the monorepo beside it, as in
-# ci.yml.
+# monorepo at the tag .github/monorepo-ref names, through api/composer.json's
+# path repository. This repo is checked out at server/ and the monorepo
+# beside it, as in ci.yml.
 name: Release
 
 on:
