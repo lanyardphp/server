@@ -17,7 +17,7 @@ PHP 8.5 or 8.6, Composer, Node and Docker (the databases, the SSO suite and the 
 The packages come from a checkout of the monorepo beside this one, at `../lanyard-dev`, through a Composer path repository (`api/composer.json`; `bin/ci/monorepo-path` finds it):
 
 ```bash
-gh repo clone lanyardphp/lanyard ../lanyard-dev   # or, with a clone elsewhere: ln -s <your clone> ../lanyard-dev
+git clone https://github.com/lanyardphp/lanyard.git ../lanyard-dev   # or, with a clone elsewhere: ln -s <your clone> ../lanyard-dev
 npm ci                       # the browser suites' tools
 (cd api && composer install && npm ci)   # npm for the emails' build
 (cd web && npm ci && npm run build)

@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 monorepo=../lanyard-dev
 if ! cd "$monorepo" 2>/dev/null; then
-    echo "No monorepo checkout at $PWD/$monorepo: run \`gh repo clone lanyardphp/lanyard $monorepo\`, or \`ln -s <your clone> $monorepo\`." >&2
+    echo "No monorepo checkout at $PWD/$monorepo: run \`git clone https://github.com/lanyardphp/lanyard.git $monorepo\`, or \`ln -s <your clone> $monorepo\`." >&2
     exit 1
 fi
 pwd -P
