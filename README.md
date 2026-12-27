@@ -131,6 +131,8 @@ Seeded by `api/database/seeders/DatabaseSeeder.php`, and shown on the welcome pa
 | `third@keyring.test` (Third User), in Staff      | `password` | `JRQW46LBOJSCA5DINFZGIIDQMVZHG33O`                               |
 | `demo@keyring.test`                              | `password` | none: signing in asks for one first                              |
 
+With `APP_ENV` `local`, Two-Factor User may also take the owner role in the admin console: `/admin` sends them to activate it, with a reason, for a while.
+
 ## Testing
 
 [`docs/testing.md`](docs/testing.md) lists every job: this app's PHPUnit suite, its browser suite, the SSO and console suite against the relying party, and the OpenID conformance suite's provider and SSF transmitter plans.

@@ -55,7 +55,7 @@ test.afterAll(async () => {
         '--execute',
         `App\\Models\\User::query()->where('email', '${PERSON.email}')->get()->each->delete();`,
     );
-    // Revoking ends the activation; then the eligibility bin/sso-demo
+    // Revoking ends the activation; then the eligibility the seed
     // grants goes back, for the specs after.
     artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
     artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');

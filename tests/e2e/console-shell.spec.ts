@@ -3,7 +3,7 @@ import { ALICE, IDP, SECOND, artisan, logOutOfIdp, signInOnIdp } from './sso';
 
 /**
  * The admin console's shell. Someone never made an admin gets a 403;
- * Two-Factor User, whom bin/sso-demo makes eligible to be an owner, is sent
+ * Two-Factor User, whom the seed makes eligible to be an owner, is sent
  * to activate a role while none is active. Here the shell's break-glass
  * activates it (lanyard:break-glass), and the console shows the role with
  * its end, the break-glass banner and the nav, which opens as a sheet on a
@@ -94,7 +94,7 @@ test('a break-glass owner gets the console, with the role’s end and the banner
         await expect(sheet).toBeHidden();
         await expect(page).toHaveURL(`${IDP}/admin`);
     } finally {
-        // Revoking ends the activation; then the eligibility bin/sso-demo
+        // Revoking ends the activation; then the eligibility the seed
         // grants goes back, for the specs after.
         artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
         artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');

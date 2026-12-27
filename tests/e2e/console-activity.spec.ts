@@ -57,7 +57,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
-    // Revoking ends the activation; then the eligibility bin/sso-demo
+    // Revoking ends the activation; then the eligibility the seed
     // grants goes back, and the group goes, for the specs after.
     artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
     artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');

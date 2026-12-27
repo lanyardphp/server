@@ -7,6 +7,9 @@ use Illuminate\Database\Seeder;
 use Keyring\Models\Authenticator;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
+use Lanyard\Admin\AdminRoles;
+use Lanyard\Admin\Role;
+use Lanyard\Admin\RoleScope;
 use RuntimeException;
 
 /**
@@ -66,7 +69,7 @@ class DatabaseSeeder extends Seeder
         'demo-code-dddd-dddd-dddd-dddd-dd',
     ];
 
-    public function run(Groups $groups, Members $members): void
+    public function run(Groups $groups, Members $members, AdminRoles $roles): void
     {
         if (! app()->environment(self::ENVIRONMENTS)) {
             throw new RuntimeException('The demo accounts have published passwords and TOTP secrets, so they\'re only seeded with APP_ENV='.implode(', ', self::ENVIRONMENTS).'.');
@@ -131,6 +134,14 @@ class DatabaseSeeder extends Seeder
 
         foreach (['2fa@keyring.test', 'demo@keyring.test'] as $email) {
             $members->add('engineering', $email, expires: null, actorId: null);
+        }
+
+        // Developing, the TOTP person may take the owner role in the admin
+        // console, so a fresh seed opens it: they activate it there, with a
+        // reason, for up to 4 hours at a time. Not under test, where each
+        // test or spec grants the roles it needs.
+        if (app()->isLocal()) {
+            $roles->grant((string) $user->getKey(), Role::Owner, RoleScope::everything(), actorId: null);
         }
 
         $this->command?->table(['Account', 'Password', 'Second factor'], [

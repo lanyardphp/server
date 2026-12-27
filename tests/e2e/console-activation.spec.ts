@@ -12,7 +12,7 @@ import {
 
 /**
  * Taking an admin role in the console, never from the shell: Two-Factor
- * User, whom bin/sso-demo makes eligible to be an owner, is sent from
+ * User, whom the seed makes eligible to be an owner, is sent from
  * /admin to the activation page, which wants a reason and a verification
  * from the last five minutes. An hour's activation shows in the header with
  * its end; one for 15 minutes ends on its own, and the console sends them
@@ -46,7 +46,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
     // Whatever failed, no activation stays for the specs after: revoking
-    // ends it, and the eligibility bin/sso-demo grants goes back.
+    // ends it, and the eligibility the seed grants goes back.
     artisan('idp', 'lanyard:admin', 'revoke', ALICE.email, 'owner');
     artisan('idp', 'lanyard:admin', 'grant', ALICE.email, 'owner');
     await logOutOfIdp(page, 'Two-Factor User');
