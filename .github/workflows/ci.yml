@@ -1,5 +1,4 @@
-# Lean while the lanyardphp repos are private, Actions minutes being limited:
-# a pull request runs lint, the frontend check and, on SQLite and PHP 8.5,
+# A pull request runs lint, the frontend check and, on SQLite and PHP 8.5,
 # the PHP suite if it touches the app (bin/ci/touched picks it from git
 # diff). workflow_dispatch runs those and the rest: the PHP suite on
 # PostgreSQL and MySQL and on 8.6 (8.5 is the minimum) and e2e. Each job only
@@ -8,9 +7,8 @@
 #
 # Every job but touched checks this repo out at server/ and the monorepo
 # (lanyardphp/lanyard: Lanyard's packages and the relying party) beside it at
-# lanyard-dev/, through .github/actions/monorepo with a read token. The
-# working directory default reaches run steps only, so the others name
-# server/ themselves.
+# lanyard-dev/, through .github/actions/monorepo. The working directory
+# default reaches run steps only, so the others name server/ themselves.
 name: CI
 
 on:
@@ -40,8 +38,6 @@ jobs:
           path: server
           persist-credentials: false
       - uses: ./server/.github/actions/monorepo
-        with:
-          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.5'
@@ -75,8 +71,6 @@ jobs:
           path: server
           persist-credentials: false
       - uses: ./server/.github/actions/monorepo
-        with:
-          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
       # PHP for Keyring's browser helpers in api/vendor, which the Nuxt app imports.
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -128,8 +122,6 @@ jobs:
           path: server
           persist-credentials: false
       - uses: ./server/.github/actions/monorepo
-        with:
-          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.5'
@@ -184,8 +176,6 @@ jobs:
           path: server
           persist-credentials: false
       - uses: ./server/.github/actions/monorepo
-        with:
-          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
@@ -207,8 +197,6 @@ jobs:
           path: server
           persist-credentials: false
       - uses: ./server/.github/actions/monorepo
-        with:
-          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
       - run: bin/ci/e2e
       - name: Traces of the failed browser tests
         if: failure()
