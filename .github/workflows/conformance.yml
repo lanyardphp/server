@@ -48,8 +48,6 @@ jobs:
           path: server
           persist-credentials: false
       - uses: ./server/.github/actions/monorepo
-        with:
-          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
       # The suite's jar, built from its pinned release by bin/ci/conformance-suite,
       # outside the checkout, whose untracked files tests/e2e/compose/up copies.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

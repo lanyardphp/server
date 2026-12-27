@@ -50,7 +50,6 @@ jobs:
           persist-credentials: false
       - uses: ./server/.github/actions/monorepo
         with:
-          token: ${{ secrets.LANYARD_MONOREPO_TOKEN }}
           tag: true
       # Before the multi-platform builder is set up, on Docker's own. The
       # check builds a release as 0.0.0 and starts the image and the tarball
