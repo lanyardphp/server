@@ -5,7 +5,9 @@ import type { DashboardPage } from '~/types/api';
  * The demo's "things to try" cards. A few depend on how the app was
  * started, so those say whether their setting is on.
  */
-const { settings } = defineProps<{ settings: DashboardPage['demoSettings'] }>();
+const { settings } = defineProps<{
+    settings: NonNullable<DashboardPage['demoSettings']>;
+}>();
 
 type Step = {
     title: string;
@@ -93,7 +95,7 @@ const steps = computed<Step[]>(() => [
 ]);
 
 function breachText(): string {
-    const { signIns, newPasswords } = settings.breachCheck;
+    const { signIns } = settings.breachCheck;
     const start = signIns
         ? 'Signing in'
         : 'With BREACHED_PASSWORD_CHECK=true, signing in';
@@ -103,9 +105,7 @@ function breachText(): string {
         return text;
     }
 
-    return newPasswords
-        ? `${text} For now only new passwords are checked, as Keyring does in production.`
-        : `${text} Every check asks Have I Been Pwned, so Keyring only checks new passwords in production unless you say otherwise.`;
+    return `${text} Every check asks Have I Been Pwned, so Keyring only checks new passwords in production unless you say otherwise.`;
 }
 
 function linkOf(step: Step) {
@@ -139,9 +139,9 @@ function linkOf(step: Step) {
                 Things to try
             </h2>
             <p class="text-sm text-muted-ink">
-                Everything here is Keyring, swapped in for Fortify. The
+                Lanyard signs people in with Keyring, whose
                 <a
-                    href="https://github.com/entity/keyring/tree/main/docs"
+                    href="https://github.com/keyringauth/keyring/tree/main/docs"
                     target="_blank"
                     rel="noreferrer"
                     class="text-link underline underline-offset-4 hover:text-ink"

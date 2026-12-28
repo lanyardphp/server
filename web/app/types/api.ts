@@ -152,17 +152,15 @@ export type DashboardPage = {
         firstSignedInAt: string;
         lastSignedInAt: string;
     }[];
+    /** Null outside the demo's environments (DatabaseSeeder::ENVIRONMENTS). */
     demoSettings: {
         /** Which locator KEYRING_LOCATOR picked, if any. */
         locator: 'demo' | 'cloudflare' | 'other' | null;
-        /**
-         * Have I Been Pwned: sign ins only with BREACHED_PASSWORD_CHECK=true,
-         * new passwords then or, left unset, in production.
-         */
-        breachCheck: { signIns: boolean; newPasswords: boolean };
+        /** Have I Been Pwned at sign in: only with BREACHED_PASSWORD_CHECK=true. */
+        breachCheck: { signIns: boolean };
         /** The /emails previews, which only exist while running locally. */
         emailPreviews: boolean;
-    };
+    } | null;
 };
 
 /**

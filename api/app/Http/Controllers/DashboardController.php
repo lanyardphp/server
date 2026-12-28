@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\DemoLocator;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -55,7 +56,9 @@ class DashboardController extends Controller
                     'firstSignedInAt' => Date::parse($app->created_at)->toIso8601String(),
                     'lastSignedInAt' => Date::parse($app->updated_at)->toIso8601String(),
                 ]),
-            'demoSettings' => [
+            // Only where the demo runs (DatabaseSeeder::ENVIRONMENTS): null
+            // anywhere else, which has no things to try.
+            'demoSettings' => app()->environment(DatabaseSeeder::ENVIRONMENTS) ? [
                 'locator' => match (config('keyring.devices.locator')) {
                     NullLocator::class => null,
                     HeaderLocator::class => 'cloudflare',
@@ -63,15 +66,14 @@ class DashboardController extends Controller
                     default => 'other',
                 },
                 // Sign ins are only checked with BREACHED_PASSWORD_CHECK=true.
-                // New passwords are also checked by Keyring's default (null)
-                // in production.
+                // Keyring's default (null) also checks new passwords in
+                // production, where the demo never runs.
                 'breachCheck' => [
                     'signIns' => config('keyring.passwords.uncompromised') === true,
-                    'newPasswords' => config('keyring.passwords.uncompromised') ?? app()->isProduction(),
                 ],
                 // The /emails previews only exist while running locally.
                 'emailPreviews' => app()->isLocal(),
-            ],
+            ] : null,
         ]);
     }
 }
