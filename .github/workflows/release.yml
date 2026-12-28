@@ -21,7 +21,8 @@
 # or run again, doesn't take X.Y back. It fails instead when X.Y.Z is on
 # another build's image, so a run again with its build moves no tag either.
 # Last, gh release create makes the GitHub Release as a draft, puts every
-# asset on it and publishes that draft.
+# asset on it and publishes that draft, marked Latest only for the newest
+# vX.Y.Z tag.
 #
 # The only gate is the Release tags ruleset: only an admin can push a v* tag,
 # and the release environment admits no other ref. The environment holds no
@@ -210,8 +211,16 @@ jobs:
       # Given the assets, and no --draft, gh release create refuses a version
       # already released, then makes the release a draft, puts every asset on
       # it and publishes that draft, by its own URL, or deletes it when an
-      # upload or the publishing fails.
+      # upload or the publishing fails. GitHub marks the release it publishes
+      # Latest unless told not to, so a version older than the newest vX.Y.Z
+      # tag, of any minor version, is told not to.
       - name: The GitHub Release, published once every asset is on it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "$RUNNER_TEMP"/out/assets/*
+        run: |
+          newest=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)
+          latest=()
+          if [[ $newest != "$GITHUB_REF_NAME" ]]; then
+            latest=(--latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${latest[@]}" "$RUNNER_TEMP"/out/assets/*
