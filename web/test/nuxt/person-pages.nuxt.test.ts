@@ -1262,6 +1262,9 @@ describe('the start page', () => {
         const page = await mountInApp(() => h(Welcome), '/');
 
         expect(page.get('main h1').text()).toBe('Acme');
+        expect(page.get('main h1 + p').text()).toBe(
+            'This is where you sign in to your organisation’s apps.',
+        );
         expect(page.findAll('a').map((link) => link.text())).toContain(
             'Log in',
         );

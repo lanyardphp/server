@@ -120,7 +120,7 @@ function inFours(secret: string): string {
                         and sessions, risk signals and the security log.
                     </p>
                     <p v-else class="text-base text-muted-ink sm:text-lg">
-                        One account for all of your organisation’s apps.
+                        This is where you sign in to your organisation’s apps.
                     </p>
                     <div class="flex flex-wrap gap-3 pt-1">
                         <UButton v-if="session.user" to="/dashboard">
