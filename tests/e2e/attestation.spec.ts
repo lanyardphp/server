@@ -101,7 +101,10 @@ async function register(page: Page, kind: 'usb' | 'u2f'): Promise<Attestation> {
             },
         })) as PublicKeyCredential;
 
-        return credential.toJSON().response.attestationObject as string;
+        // A registration's JSON; TypeScript 6's DOM types give toJSON() a union.
+        return (
+            credential.toJSON() as { response: { attestationObject: string } }
+        ).response.attestationObject;
     });
 
     await key.remove();
