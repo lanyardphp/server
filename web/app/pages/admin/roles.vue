@@ -139,7 +139,11 @@ const revoke = (role: AdminRoleRow) =>
                             <UModal
                                 :open="revoking === role.id"
                                 :title="`Revoke ${roleName(role)} from ${role.person}?`"
-                                description="They may no longer take it, and it ends now if it’s active. Only a new grant gives it back."
+                                :description="
+                                    page.standing
+                                        ? 'What it lets them do in the console stops now. Only a new grant gives it back.'
+                                        : 'They may no longer take it, and it ends now if it’s active. Only a new grant gives it back.'
+                                "
                                 @update:open="
                                     revoking = $event ? role.id : null
                                 "

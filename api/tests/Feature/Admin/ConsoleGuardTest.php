@@ -157,7 +157,7 @@ class ConsoleGuardTest extends TestCase
             }
         }
 
-        $as()->getJson(route('admin.home'))->assertOk();
+        $as()->getJson(route('admin.home'))->assertOk()->assertExactJson(['standing' => true]);
         $as()->getJson(route('admin.context'))->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null, 'active' => true]]);
         // Nothing to take or end: the activation page's routes are just in time only.
         $as()->getJson(route('admin.activate'))->assertNotFound();
@@ -254,7 +254,7 @@ class ConsoleGuardTest extends TestCase
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($staff->id), minutes: 60);
 
         $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.home')), 'admin.home')
-            ->assertExactJson([]);
+            ->assertExactJson(['standing' => false]);
         $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
             ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM), 'active' => true]])
             ->assertJsonPath('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])

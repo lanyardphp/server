@@ -308,6 +308,12 @@ export type AdminContext = {
     breakGlass: BreakGlass[];
 };
 
+/** /admin, Overview: the frame's roles, with whether a grant is the role itself. */
+export type OverviewPage = {
+    /** A grant is the role itself (lanyard.admin.standing_roles), with nothing to take. */
+    standing: boolean;
+};
+
 /** One of the roles someone may take, on the activation page: its ID and its whole name besides. */
 export type ActivationRole = AdminRoleTag & {
     id: number;

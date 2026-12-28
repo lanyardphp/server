@@ -149,6 +149,18 @@ class AdminRolesTest extends OidcTestCase
         $this->assertSame(3, $granted());
     }
 
+    public function test_with_standing_roles_a_grant_says_they_hold_the_role(): void
+    {
+        config(['lanyard.admin.standing_roles' => true]);
+        $grant = fn () => $this->console()->postJson(route('admin.roles.store'), ['person' => 'dana@example.com', 'role' => 'access-admin', 'scope' => 'group:staff']);
+
+        $grant()->assertOk()->assertJsonPath('message', 'Dana Reyes now holds Access admin for Staff.');
+        $grant()->assertUnprocessable()->assertJsonValidationErrors(['role' => 'Dana Reyes already holds Access admin for Staff.']);
+        $this->console()->deleteJson(route('admin.roles.destroy', $this->roleId($this->dana, Role::AccessAdmin)))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes no longer holds Access admin for Staff.');
+    }
+
     public function test_granting_is_refused_for_nobody_someone_who_cant_sign_in_or_themselves(): void
     {
         $this->dana->forceFill(['disabled_at' => now()->subDay()])->save();

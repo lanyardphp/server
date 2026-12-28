@@ -42,9 +42,10 @@ final class AdminRolesController extends Controller
         private readonly ConsoleContext $context,
         private readonly Groups $groups,
         private readonly Clients $clients,
+        private readonly Repository $config,
     ) {}
 
-    public function index(Request $request, Repository $config): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $adminId = self::adminId($request);
         $roles = $this->roles->all();
@@ -66,15 +67,15 @@ final class AdminRolesController extends Controller
             // Agents name themselves, so a grant over one is the shell's (lanyard:admin grant --client).
             'apps' => array_values($this->clients->all()->reject(fn (Client $client) => $client->revoked || $client->metadata_document)
                 ->map(fn (Client $client) => ['id' => $client->id, 'name' => $client->name])->all()),
-            // Whether a grant is the role itself (lanyard.admin.standing_roles), not one to take for a while.
-            'standing' => (bool) $config->get('lanyard.admin.standing_roles'),
+            'standing' => $this->standing(),
         ]);
     }
 
     /**
-     * The person, by the address they sign in with, may take the role over
-     * everything ("everything"), a group by its name ("group:staff") or an
-     * app by its ID ("app:<id>"): one there is, and an app not retired.
+     * The person, by the address they sign in with, may take the role (with
+     * standing roles, holds it) over everything ("everything"), a group by
+     * its name ("group:staff") or an app by its ID ("app:<id>"): one there
+     * is, and an app not retired.
      */
     public function store(Request $request, People $people): JsonResponse
     {
@@ -94,20 +95,20 @@ final class AdminRolesController extends Controller
         $label = self::label(ConsoleContext::label($role), $over);
 
         if (! $this->roles->grant($personId, $role, $scope, $adminId)) {
-            throw ValidationException::withMessages(['role' => "{$name} may already take {$label}."]);
+            throw ValidationException::withMessages(['role' => $this->standing() ? "{$name} already holds {$label}." : "{$name} may already take {$label}."]);
         }
 
-        return response()->json(['message' => "{$name} may take {$label}."]);
+        return response()->json(['message' => $this->standing() ? "{$name} now holds {$label}." : "{$name} may take {$label}."]);
     }
 
-    /** They may no longer take the role, and an activation of it ends with it. */
+    /** They may no longer take (or hold) the role, and an activation of it ends with it. */
     public function destroy(Request $request, string $role): JsonResponse
     {
         [$role, $name, $label] = $this->changing($request, $role);
 
         abort_unless($this->roles->revoke($role->userId, $role->role, $role->scope, self::adminId($request)), 404);
 
-        return response()->json(['message' => "{$name} may no longer take {$label}."]);
+        return response()->json(['message' => $this->standing() ? "{$name} no longer holds {$label}." : "{$name} may no longer take {$label}."]);
     }
 
     /** @throws ValidationException under role when it isn't active */
@@ -164,6 +165,12 @@ final class AdminRolesController extends Controller
         }
 
         throw ValidationException::withMessages(['scope' => 'Choose everything, a group or an app.']);
+    }
+
+    /** Whether a grant is the role itself (lanyard.admin.standing_roles), not one to take for a while. */
+    private function standing(): bool
+    {
+        return (bool) $this->config->get('lanyard.admin.standing_roles');
     }
 
     /** "Access admin for Staff", or the role alone over everything. */

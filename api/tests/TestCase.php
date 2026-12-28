@@ -44,7 +44,7 @@ abstract class TestCase extends BaseTestCase
         'profile.edit' => ['mustVerifyEmail', 'pendingEmail', 'emailChangeKeys'],
         'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'mustChangePassword'],
         'admin.context' => ['adminNav', 'adminRoles', 'breakGlass'],
-        'admin.home' => [],
+        'admin.home' => ['standing'],
         'admin.activate' => ['roles' => ['*' => ['id', 'role', 'label', 'scope', 'activeUntil', 'active']], 'durations', 'preselected'],
         'admin.apps' => ['agents', 'kind', 'counts' => ['all'], 'apps' => ['*' => self::APP_ROW], 'waiting' => ['*' => ['name', 'app', 'at']], 'signingKey', 'canAddApp'],
         'admin.agents' => ['agents', 'apps' => ['*' => self::APP_ROW]],

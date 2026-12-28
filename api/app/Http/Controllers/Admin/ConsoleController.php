@@ -15,13 +15,14 @@ use Lanyard\Admin\AdminRoles;
 /**
  * The console's frame (the nav, the admin's roles, any break-glass owner),
  * which the Nuxt app's admin layout asks for beside each page's own data;
- * Overview, which shows the frame's roles alone, so it answers nothing of
- * its own; and the page someone eligible with no role active is sent to,
- * where they take one of their roles for a while with a reason, or end one
- * early. Each acts only on the admin's own roles, named by their IDs. That
- * page is just in time only: with standing roles
+ * Overview, which shows the frame's roles, so it answers only whether
+ * they're standing; and the page someone eligible with no role active is
+ * sent to, where they take one of their roles for a while with a reason,
+ * or end one early. Each acts only on the admin's own roles, named by their
+ * IDs. That page is just in time only: with standing roles
  * (lanyard.admin.standing_roles) there is nothing to take or end, so its
- * routes answer 404.
+ * routes answer 404, the page and taking a role after the verification from
+ * the last 5 minutes they ask for first.
  *
  * @internal
  */
@@ -46,7 +47,7 @@ final class ConsoleController extends Controller
 
     public function home(): JsonResponse
     {
-        return response()->json([]);
+        return response()->json(['standing' => (bool) $this->config->get('lanyard.admin.standing_roles')]);
     }
 
     public function activate(Request $request): JsonResponse

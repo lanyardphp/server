@@ -59,7 +59,8 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             Route::get('context', [ConsoleController::class, 'context'])->name('context');
             // Taking a role wants a verification from the last 5 minutes, and so does its form, so
             // nothing typed in it is lost to one; ending one's own early doesn't. Just in time only:
-            // with standing roles (lanyard.admin.standing_roles) each answers 404.
+            // with standing roles (lanyard.admin.standing_roles) each answers 404, the first two
+            // after that verification.
             Route::get('activate', [ConsoleController::class, 'activate'])->middleware('keyring.fresh:5m')->name('activate');
             Route::post('activate', [ConsoleController::class, 'storeActivation'])->middleware('keyring.fresh:5m')->name('activate.store');
             Route::delete('activate/{role}', [ConsoleController::class, 'endActivation'])->name('activate.end');

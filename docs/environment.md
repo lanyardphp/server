@@ -40,7 +40,7 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads thes
 
 Admin roles are held just in time: a grant only makes someone eligible, and they take the role on the activation page for a while (4 hours at most), with a reason the audit log keeps, after verifying again. With `LANYARD_ADMIN_STANDING_ROLES=true`, a grant is the role, active until it's revoked:
 
-- `/admin` opens for anyone granted a role, with nothing to activate. The activation page's routes (`/api/admin/activate`) answer 404, and the console's header shows a standing role by its name alone.
+- `/admin` opens for anyone granted a role, with nothing to activate. The activation page's routes (`/api/admin/activate`) answer 404, though the page and taking a role still ask for a verification from the last 5 minutes first: with an older one, the 404 comes after verifying again. The console's header shows a standing role by its name alone.
 - `lanyard:break-glass` refuses: `lanyard:admin grant <login> owner` makes an owner at once ([operations.md](operations.md#break-glass)).
 - The audit log keeps who granted and who revoked each role, and every change an admin makes names them, as it does just in time.
 

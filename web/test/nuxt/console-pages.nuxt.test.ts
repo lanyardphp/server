@@ -477,6 +477,32 @@ describe('the console', () => {
         },
     );
 
+    test.each([
+        {
+            standing: false,
+            said: 'The admin roles you may take here, and until when each active one lasts.',
+            unsaid: 'you hold',
+        },
+        {
+            standing: true,
+            said: 'The admin roles you hold here.',
+            unsaid: 'may take',
+        },
+    ])(
+        'Overview says whether its roles are taken for a while or held (standing: $standing)',
+        async ({ standing, said, unsaid }) => {
+            answering({ 'GET /api/admin': [200, { standing }] });
+
+            await open('/admin');
+            const main = document
+                .querySelector('main')
+                ?.textContent?.replace(/\s+/g, ' ');
+
+            expect(main).toContain(said);
+            expect(main).not.toContain(unsaid);
+        },
+    );
+
     test('lists each role as not active, active until its end, or active with no end when standing', async () => {
         answering({
             'GET /api/admin': [200, []],
@@ -2314,6 +2340,20 @@ describe('admin roles', () => {
         expect(main).toContain('each holds theirs until it’s revoked.');
         expect(main).toContain('They hold it at once, until it’s revoked.');
         expect(main).not.toContain('activation page');
+
+        // Dana's row's first button: with no end, there's no "End now".
+        document
+            .querySelector<HTMLButtonElement>(
+                '[aria-label="Admin roles"] tbody tr button',
+            )
+            ?.click();
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[role="dialog"]')?.textContent,
+            ).toContain(
+                'What it lets them do in the console stops now. Only a new grant gives it back.',
+            ),
+        );
     });
 
     test('each row’s buttons are named by the person and the role, so two roles of one person read apart', async () => {

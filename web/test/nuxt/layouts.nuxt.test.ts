@@ -244,7 +244,8 @@ test('the admin header shows each role active now with its end, a standing one b
     const alert = page.get('main [role="alert"]');
 
     expect(header.text()).toContain(`Owner · until ${until(inAnHour)}`);
-    expect(header.text()).toContain('Access admin for Staff');
+    // Leading nowhere, a standing one tells a screen reader what it is itself.
+    expect(header.text()).toContain('Access admin for Staff, your admin role');
     expect(header.text()).not.toContain('Access admin for Staff ·');
     expect(header.text()).not.toContain('App admin');
     expect(alert.text()).toBe(

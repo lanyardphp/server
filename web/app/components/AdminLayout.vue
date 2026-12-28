@@ -83,7 +83,10 @@ const activeRoles = computed(() =>
                 >
                     <UBadge>{{ label }}</UBadge>
                 </ULink>
-                <UBadge v-else>{{ label }}</UBadge>
+                <UBadge v-else
+                    >{{ label
+                    }}<span class="sr-only">, your admin role</span></UBadge
+                >
             </template>
             <div class="flex-1" />
             <ThemeSwitch />
