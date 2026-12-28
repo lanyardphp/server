@@ -29,6 +29,12 @@
 # a version already released, then makes a draft, puts every asset on it and
 # publishes that draft, by its own URL.
 #
+# Then the publish job's guards, their scripts run here as Actions runs them,
+# with a gh that answers from a few releases and tags and a skopeo that only
+# says where it copies to: its first step refuses a version already released
+# (a draft isn't), so a run again pushes nothing, and the image gets X.Y only
+# for the newest vX.Y.Z tag, so an older patch doesn't take X.Y back.
+#
 # Then the jobs bin/ci/all runs that no workflow does (bin/ci/browser): the
 # header of bin/ci/all and their line in docs/testing.md say they're local
 # only. docs/testing.md's prerequisites install Playwright's Chromium, which
@@ -177,6 +183,51 @@ if [[ $publish_order != 'attest tag gh release create' ]]; then
     echo ".github/workflows/release.yml: the publish job must attest the image and the assets, then tag the image (\"docker://\$image:…\"), then run gh release create without --draft, which refuses a version already released and publishes its draft once every asset is on it; its order is: $publish_order" >&2
     exit 1
 fi
+
+printf "release.yml's publish job refuses a version already released, and tags X.Y only for the newest patch\n"
+# shellcheck disable=SC2329 # the steps' bash calls gh and skopeo
+(
+    publish_step() { # <name>: the run: | script of the publish job's step <name>
+        awk -v step="      - name: $1" '/^  [^ #]/ { job = $1 }
+            job != "publish:" { next }
+            $0 == step { on = 1; next }
+            on && /^      - / { exit }
+            on && /^        run: \|$/ { run = 1; next }
+            run && /^          / { print substr($0, 11); next }
+            run { exit }' .github/workflows/release.yml
+    }
+    refuse_name='The version, not released yet' tag_name='The image, tagged X.Y.Z, and X.Y for the newest patch'
+    refuse=$(publish_step "$refuse_name") tag=$(publish_step "$tag_name")
+    first=$(awk '/^  [^ #]/ { job = $1 } job == "publish:" && /^      - / { print substr($0, 9); exit }' .github/workflows/release.yml)
+    if [[ $first != "name: $refuse_name" || -z $refuse || -z $tag ]]; then
+        echo ".github/workflows/release.yml: the publish job's first step must be \"$refuse_name\", and the image is tagged by \"$tag_name\", each with a run: | script" >&2
+        exit 1
+    fi
+    gh() { # gh api … <path> … --jq <filter>
+        local json
+        case " $* " in
+            *' repos/lanyardphp/server/releases '*) json='[{"tag_name": "v0.2.2", "draft": true}, {"tag_name": "v0.2.1", "draft": false}]' ;;
+            *' repos/lanyardphp/server/git/matching-refs/tags/v0.2. '*) json='[{"ref": "refs/tags/v0.2.8"}, {"ref": "refs/tags/v0.2.9"}, {"ref": "refs/tags/v0.2.10"}, {"ref": "refs/tags/v0.2.11-rc1"}]' ;;
+            *) echo "gh: no answer here for $*" >&2; return 1 ;;
+        esac
+        jq -r "${!#}" <<<"$json"
+    }
+    skopeo() { echo "copied to ${!#}"; }
+    export -f gh skopeo
+    run() { # <script> <name=value>…
+        env GH_REPO=lanyardphp/server image=ghcr.io/lanyardphp/server digest=sha256:0 MINOR=0.2 "${@:2}" bash --noprofile --norc -eo pipefail -c "$1" 2>&1
+    }
+    if run "$refuse" GITHUB_REF_NAME=v0.2.1 >/dev/null || ! run "$refuse" GITHUB_REF_NAME=v0.2.2 >/dev/null; then
+        echo ".github/workflows/release.yml: \"$refuse_name\" must refuse a version already released (v0.2.1) and let a draft (v0.2.2) through, or a run again pushes another image under X.Y.Z and X.Y" >&2
+        exit 1
+    fi
+    newest=$({ run "$tag" GITHUB_REF_NAME=v0.2.10 VERSION=0.2.10 || true; } | sed -n 's@^copied to docker://ghcr.io/lanyardphp/server@@p' | paste -sd ' ' -)
+    older=$({ run "$tag" GITHUB_REF_NAME=v0.2.9 VERSION=0.2.9 || true; } | sed -n 's@^copied to docker://ghcr.io/lanyardphp/server@@p' | paste -sd ' ' -)
+    if [[ $newest != ':0.2.10 :0.2' || $older != ':0.2.9' ]]; then
+        echo ".github/workflows/release.yml: \"$tag_name\" must tag X.Y only for the newest vX.Y.Z tag; given v0.2.8, v0.2.9, v0.2.10 and v0.2.11-rc1, v0.2.10 got [$newest] (not [:0.2.10 :0.2]) and v0.2.9 [$older] (not [:0.2.9])" >&2
+        exit 1
+    fi
+)
 
 printf 'the jobs only bin/ci/all runs say they are local only\n'
 all_header=$(sed -n '2,/^[^#]/p' bin/ci/all | tr -s '\n# ' ' ')
