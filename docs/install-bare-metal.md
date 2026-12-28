@@ -27,6 +27,8 @@ curl -fsSLO "https://github.com/lanyardphp/server/releases/download/v$version/SH
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
+To check that the tarball is the release workflow's own, built at the tag, run `gh attestation verify lanyard-server-$version.tar.gz --repo lanyardphp/server --signer-workflow lanyardphp/server/.github/workflows/release.yml --source-ref refs/tags/v$version` with the [GitHub CLI](https://cli.github.com/), signed in.
+
 ## Unpack it
 
 Make the `lanyard` user, whose home keeps FrankenPHP's certificates, then unpack the release beside the shared folder. Every file in the tarball is root's, and the app only reads them; it writes to the shared `storage/`, and its `.env` is readable by it alone. So is each release's `api/bootstrap/cache`, which holds the caches it makes, `.env`'s settings among them:

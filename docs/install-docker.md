@@ -25,6 +25,8 @@ done
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
+To check that `SHA256SUMS` and the image are the release workflow's own, built at the tag, run `gh attestation verify SHA256SUMS --repo lanyardphp/server --signer-workflow lanyardphp/server/.github/workflows/release.yml --source-ref refs/tags/v$version` with the [GitHub CLI](https://cli.github.com/), signed in, and the same with `oci://ghcr.io/lanyardphp/server:$version` in place of `SHA256SUMS`.
+
 `env.example` already names the release in `LANYARD_VERSION`, which picks the image `compose.yaml` runs.
 
 ## Fill in .env
