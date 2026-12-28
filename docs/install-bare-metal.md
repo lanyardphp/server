@@ -10,7 +10,7 @@ The commands below are for a Linux server with systemd, run as root. They keep e
 - PostgreSQL 18.
 - Valkey, or Redis, for the cache, rate limits and locks. Leave `maxmemory` unset, so nothing is evicted, and set `appendonly yes` in its config, so it keeps them over a restart. On a server that caps its memory, sign-ins answer 500 once it's full, until entries expire.
 - A web server: [FrankenPHP](https://frankenphp.dev/docs/) 1.14 or later, built on PHP 8.5 or later with the same extensions (its static binary has them), or nginx with PHP-FPM ([below](#nginx-and-php-fpm-instead)).
-- A host name for Lanyard, such as `id.example.com`, whose DNS record points at the server, with ports 80 and 443 open to the internet. It becomes the issuer that apps see, so pick one you'll keep.
+- A host name for Lanyard, such as `id.example.com`, whose DNS record points at the server, with ports 80 and 443 open to the internet. It becomes the issuer that apps see, so pick one you'll keep. Its pages send HSTS with `includeSubDomains`, so for a year after opening one, a browser goes to that host and every subdomain of it over HTTPS only: give Lanyard a host of its own, not a domain whose subdomains serve plain HTTP.
 - An SMTP server Lanyard can send from.
 
 If FrankenPHP's static binary is the only PHP on the server, write `frankenphp php-cli` wherever this page says `php`.
@@ -26,6 +26,8 @@ curl -fsSLO "https://github.com/lanyardphp/server/releases/download/v$version/la
 curl -fsSLO "https://github.com/lanyardphp/server/releases/download/v$version/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
 ```
+
+To check that the tarball is the release workflow's own, built at the tag, run `gh attestation verify lanyard-server-$version.tar.gz --repo lanyardphp/server --signer-workflow lanyardphp/server/.github/workflows/release.yml --source-ref refs/tags/v$version` with the [GitHub CLI](https://cli.github.com/), signed in.
 
 ## Unpack it
 

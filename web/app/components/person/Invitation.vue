@@ -16,7 +16,9 @@ useHead({ title: () => `An invitation for ${invitation.email}` });
     <ConsoleHeading :title="`An invitation for ${invitation.email}`">
         Send them this link. It lets this address alone make an account, for
         {{ invitation.days }} days, and the address is verified as they do.
-        Nothing is emailed, and the link isn’t shown again.
+        Nothing is emailed, and the link isn’t shown again. It can’t be
+        withdrawn: if they shouldn’t join after all, offboard the account they
+        make.
     </ConsoleHeading>
 
     <section

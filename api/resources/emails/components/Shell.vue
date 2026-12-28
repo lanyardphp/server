@@ -60,9 +60,7 @@ defineProps<{ preheader?: string }>();
                 </table>
                 <Spacer class="h-6" />
             </NotPlaintext>
-            <Plaintext
-                ><Raw>{{ config('app.name') }}</Raw></Plaintext
-            >
+            <Plaintext><Raw>{{ config('app.name') }}</Raw></Plaintext>
 
             <div
                 class="rounded-2xl border border-solid border-[#dde1e7] bg-white text-center shadow-[0_0_0_6px_rgba(255,255,255,0.4),0_10px_13px_0_rgba(0,0,0,0.05),0_17px_17px_0_rgba(0,0,0,0.04),0_28px_20px_0_rgba(0,0,0,0.03)] dark:border-[#3b3c40] dark:bg-[#1f2024] dark:shadow-[0_0_0_6px_rgba(255,255,255,0.03),0_24px_48px_-12px_rgba(0,0,0,0.7)]"

@@ -17,6 +17,28 @@
 # conformance scripts and the Playwright configs, which bin/ci/touched maps
 # to no suite.
 #
+# Then the checks main requires, CI's ci-ok job and the conformance
+# workflow's conformance-ok: each runs if: always() and needs every other job
+# in its workflow (ci.yml, conformance.yml), so a job that fails, or one added
+# later, can't pass a pull request without it.
+#
+# Then release.yml's publish job, which attests the image and the assets
+# before it gives the image its tags, X.Y.Z and X.Y, so a run that fails
+# before then leaves no tag on an image that can't be verified, and makes the
+# GitHub Release last, with gh release create and no --draft, the only gh
+# release command there that changes a release: given the assets, gh refuses
+# a version already released, then makes a draft, puts every asset on it and
+# publishes that draft, by its own URL.
+#
+# Then the publish job's guards, their scripts run here as Actions runs them,
+# with a gh that answers from a few releases and tags and a skopeo that says
+# where it copies to and knows one tag on GHCR: its first step refuses a
+# version already released (a draft isn't), so a run again pushes nothing;
+# the image isn't tagged when X.Y.Z is on another build's image, so a run
+# again with its build moves no tag; the image gets X.Y only for the newest
+# vX.Y.Z tag of its minor version, so an older patch doesn't take X.Y back;
+# and the release is marked Latest only for the newest vX.Y.Z tag of all.
+#
 # Then the jobs bin/ci/all runs that no workflow does (bin/ci/browser): the
 # header of bin/ci/all and their line in docs/testing.md say they're local
 # only. docs/testing.md's prerequisites install Playwright's Chromium, which
@@ -142,6 +164,106 @@ if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; the
     echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
     exit 1
 fi
+
+printf 'the ci-ok and conformance-ok jobs run always and need every other job in their workflow\n'
+for gate in ci:ci-ok conformance:conformance-ok; do
+    workflow=.github/workflows/${gate%%:*}.yml
+    gate=${gate#*:}
+    others=$(awk '/^[^ #]/ { on = $0 == "jobs:" } on && /^  [^ #]/ { sub(/:.*/, "", $1); print $1 }' "$workflow" | grep -vx "$gate" | sort)
+    gate_job=$(awk -v gate="$gate:" '/^  [^ #]/ { job = $1 } job == gate' "$workflow")
+    needs=$(sed -n 's/^    needs: \[\(.*\)\]$/\1/p' <<<"$gate_job" | tr -d ' ' | tr ',' '\n' | sort)
+    if [[ $needs != "$others" ]] || ! grep -qx '    if: always()' <<<"$gate_job"; then
+        echo "$workflow: $gate must run if: always() with needs: [${others//$'\n'/, }], every other job, or a job that fails or is new can pass a pull request without it; its needs are [${needs//$'\n'/, }]" >&2
+        exit 1
+    fi
+done
+
+printf "release.yml's publish job tags the image once it's attested, and makes the release last\n"
+publish_order=$(
+    awk '/^  [^ #]/ { job = $1 }
+        job != "publish:" || /^ *#/ { next }
+        /uses: actions\/attest@/ { print "attest" }
+        /"docker:\/\/\$image:/ { print "tag" }
+        match($0, /gh release (create|delete|edit|upload)/) { print substr($0, RSTART, RLENGTH) (/--draft/ ? " --draft" : "") }' .github/workflows/release.yml |
+        uniq | paste -sd ' ' -
+)
+if [[ $publish_order != 'attest tag gh release create' ]]; then
+    echo ".github/workflows/release.yml: the publish job must attest the image and the assets, then tag the image (\"docker://\$image:…\"), then run gh release create without --draft, which refuses a version already released and publishes its draft once every asset is on it; its order is: $publish_order" >&2
+    exit 1
+fi
+
+printf "release.yml's publish job refuses a version already released or tagged on another image, and tags X.Y, and marks the release Latest, only for the newest\n"
+# shellcheck disable=SC2329 # the steps' bash calls gh and skopeo
+(
+    publish_step() { # <name>: the run: | script of the publish job's step <name>
+        awk -v step="      - name: $1" '/^  [^ #]/ { job = $1 }
+            job != "publish:" { next }
+            $0 == step { on = 1; next }
+            on && /^      - / { exit }
+            on && /^        run: \|$/ { run = 1; next }
+            run && /^          / { print substr($0, 11); next }
+            run { exit }' .github/workflows/release.yml
+    }
+    refuse_name='The version, not released yet' tag_name='The image, tagged X.Y.Z, and X.Y for the newest patch'
+    release_name='The GitHub Release, published once every asset is on it'
+    refuse=$(publish_step "$refuse_name") tag=$(publish_step "$tag_name") release=$(publish_step "$release_name")
+    first=$(awk '/^  [^ #]/ { job = $1 } job == "publish:" && /^      - / { print substr($0, 9); exit }' .github/workflows/release.yml)
+    if [[ $first != "name: $refuse_name" || -z $refuse || -z $tag || -z $release ]]; then
+        echo ".github/workflows/release.yml: the publish job's first step must be \"$refuse_name\", the image is tagged by \"$tag_name\" and the release made by \"$release_name\", each with a run: | script" >&2
+        exit 1
+    fi
+    gh() { # gh api … <path> … --jq <filter>, or gh release create …, which says what it was given
+        local json
+        case " $* " in
+            *' release create '*) echo "gh $*"; return ;;
+            *' repos/lanyardphp/server/releases '*) json='[{"tag_name": "v0.2.2", "draft": true}, {"tag_name": "v0.2.1", "draft": false}]' ;;
+            *' repos/lanyardphp/server/git/matching-refs/tags/v '*) json='[{"ref": "refs/tags/v0.2.8"}, {"ref": "refs/tags/v0.2.9"}, {"ref": "refs/tags/v0.2.10"}, {"ref": "refs/tags/v0.2.11-rc1"}, {"ref": "refs/tags/v0.10.0"}, {"ref": "refs/tags/v0.11.0-rc1"}]' ;;
+            *' repos/lanyardphp/server/git/matching-refs/tags/v0.2. '*) json='[{"ref": "refs/tags/v0.2.8"}, {"ref": "refs/tags/v0.2.9"}, {"ref": "refs/tags/v0.2.10"}, {"ref": "refs/tags/v0.2.11-rc1"}]' ;;
+            *) echo "gh: no answer here for $*" >&2; return 1 ;;
+        esac
+        jq -r "${!#}" <<<"$json"
+    }
+    skopeo() { # skopeo copy … <to>, or list-tags and inspect --raw on GHCR, where only $GHCR_TAG is tagged, on $GHCR_MANIFEST
+        case $1 in
+            copy) echo "copied to ${!#}" ;;
+            list-tags) jq -n --arg tag "$GHCR_TAG" '{Tags: [$tag]}' ;;
+            inspect) [[ ${!#} == "docker://ghcr.io/lanyardphp/server:$GHCR_TAG" ]] && printf %s "$GHCR_MANIFEST" ;;
+            *) echo "skopeo: no answer here for $*" >&2; return 1 ;;
+        esac
+    }
+    export -f gh skopeo
+    manifest='{"schemaVersion": 2}' # the build's image's index
+    digest=sha256:$(printf %s "$manifest" | sha256sum | cut -d ' ' -f 1)
+    run() { # <script> <name=value>…
+        env GH_REPO=lanyardphp/server image=ghcr.io/lanyardphp/server digest="$digest" MINOR=0.2 GHCR_TAG=0.1.0 GHCR_MANIFEST="$manifest" \
+            "${@:2}" bash --noprofile --norc -eo pipefail -c "$1" 2>&1
+    }
+    copies() { # <name=value>…: the tags the X.Y.Z and X.Y step copies the image to, then "refused" when it fails
+        local out
+        out=$(run "$tag" "$@") || out+=$'\nrefused'
+        sed -n 's@^copied to docker://ghcr.io/lanyardphp/server@@p; /^refused$/p' <<<"$out" | paste -sd ' ' -
+    }
+    if run "$refuse" GITHUB_REF_NAME=v0.2.1 >/dev/null || ! run "$refuse" GITHUB_REF_NAME=v0.2.2 >/dev/null; then
+        echo ".github/workflows/release.yml: \"$refuse_name\" must refuse a version already released (v0.2.1) and let a draft (v0.2.2) through, or a run again pushes another image under X.Y.Z and X.Y" >&2
+        exit 1
+    fi
+    newest=$(copies GITHUB_REF_NAME=v0.2.10 VERSION=0.2.10) older=$(copies GITHUB_REF_NAME=v0.2.9 VERSION=0.2.9)
+    if [[ $newest != ':0.2.10 :0.2' || $older != ':0.2.9' ]]; then
+        echo ".github/workflows/release.yml: \"$tag_name\" must tag X.Y only for the newest vX.Y.Z tag; given v0.2.8, v0.2.9, v0.2.10 and v0.2.11-rc1, v0.2.10 got [$newest] (not [:0.2.10 :0.2]) and v0.2.9 [$older] (not [:0.2.9])" >&2
+        exit 1
+    fi
+    again=$(copies GITHUB_REF_NAME=v0.2.10 VERSION=0.2.10 GHCR_TAG=0.2.10)
+    rebuilt=$(copies GITHUB_REF_NAME=v0.2.10 VERSION=0.2.10 GHCR_TAG=0.2.10 GHCR_MANIFEST='{"schemaVersion": 2, "rebuilt": true}')
+    if [[ $again != ':0.2.10 :0.2' || $rebuilt != refused ]]; then
+        echo ".github/workflows/release.yml: \"$tag_name\" must fail when X.Y.Z is on another build's image, and tag it again on its own; with 0.2.10 tagged already, v0.2.10 got [$again] (not [:0.2.10 :0.2]) on its own image and [$rebuilt] (not [refused]) on another, or a run again with its build moves X.Y.Z and X.Y" >&2
+        exit 1
+    fi
+    newest=$(run "$release" GITHUB_REF_NAME=v0.10.0 || true) older=$(run "$release" GITHUB_REF_NAME=v0.2.10 || true)
+    if [[ $newest != 'gh release create v0.10.0 '* || $newest == *--latest=false* || $older != 'gh release create v0.2.10 '*' --latest=false '* ]]; then
+        echo ".github/workflows/release.yml: \"$release_name\" must run gh release create with --latest=false unless its tag is the newest vX.Y.Z tag, or GitHub marks an older version, released late, Latest; given those of 0.2 and v0.10.0 and v0.11.0-rc1, v0.10.0 ran [$newest] and v0.2.10 [$older]" >&2
+        exit 1
+    fi
+)
 
 printf 'the jobs only bin/ci/all runs say they are local only\n'
 all_header=$(sed -n '2,/^[^#]/p' bin/ci/all | tr -s '\n# ' ' ')

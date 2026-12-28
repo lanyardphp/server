@@ -26,7 +26,7 @@ async function invite() {
     <UModal
         v-model:open="open"
         title="Invite someone"
-        description="The next page shows a link that lets this address alone make an account. Nothing is emailed: you send it to them."
+        description="The next page shows a link that lets this address alone make an account. It can’t be withdrawn, so check the address. Nothing is emailed: you send it to them."
     >
         <UButton>Invite person</UButton>
         <template #body>

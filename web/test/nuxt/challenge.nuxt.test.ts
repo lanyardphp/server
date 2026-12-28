@@ -60,6 +60,39 @@ describe('the heading says what is asked, and why', () => {
         });
     });
 
+    test('the admin console asking again says so', () => {
+        expect(
+            challengeHeading(asking({ purpose: 'confirm' }), null, 'console'),
+        ).toEqual({
+            title: 'Confirm it’s you',
+            description:
+                'The admin console needs a recent check. Enter the 6-digit code from your authenticator app.',
+            recipient: null,
+        });
+    });
+
+    test.each([
+        ['security-key', 'security key'],
+        ['passkey', 'passkey'],
+    ])(
+        'the admin console asks for the strongest proof the account has (%s)',
+        (factor, called) => {
+            expect(
+                challengeHeading(
+                    asking({
+                        purpose: 'confirm',
+                        factor,
+                        authenticator: { factor, id: '2', name: 'YubiKey' },
+                    }),
+                    null,
+                    'console',
+                ).description,
+            ).toBe(
+                `The admin console needs a recent check with your ${called}: the strongest proof your account has.`,
+            );
+        },
+    );
+
     test.each([
         [false, 'We’ll email a code to'],
         [true, 'Enter the 8-digit code we sent to'],

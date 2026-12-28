@@ -76,7 +76,9 @@ test('rotating makes the next key current, and the JWKS gains a key and keeps th
     const current = await kidIn('Current');
     const next = await kidIn('Next');
     const before = await published();
-    expect(before).toEqual(expect.arrayContaining([current, next]));
+    // Only the two the seed made: bin/sso-demo doesn't rotate them again,
+    // and no spec before this one rotates.
+    expect(before).toEqual([current, next]);
     // Published an hour ago, as long as relying parties may cache the
     // JWKS: the console refuses to promote a younger next key.
     artisan(

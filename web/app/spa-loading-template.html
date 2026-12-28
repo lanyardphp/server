@@ -1,0 +1,59 @@
+<!--
+    Lanyard's mark (LanyardMark.vue) while the app loads, until its first
+    page renders: it shows after a moment, so a quick load shows nothing, and
+    its lit ridge pulses, which app.css's reduced-motion rule stills. The
+    colours are the theme's from the first paint, as app.css is linked in the
+    head. No style or event handler in an attribute: scripts/csp.ts allows
+    inline styles and scripts by the hashes of their elements.
+-->
+<style>
+    .lanyard-loading {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: 40px;
+        height: 40px;
+        color: var(--soft);
+        animation: lanyard-loading-in 0.2s 0.3s both;
+    }
+
+    .lanyard-loading .stroke-signal {
+        animation: lanyard-loading-pulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes lanyard-loading-in {
+        from {
+            opacity: 0;
+        }
+    }
+
+    @keyframes lanyard-loading-pulse {
+        50% {
+            opacity: 0.35;
+        }
+    }
+</style>
+<svg
+    class="lanyard-loading"
+    viewBox="0 0 64 64"
+    xmlns="http://www.w3.org/2000/svg"
+    role="status"
+    aria-label="Loading"
+>
+    <g
+        fill="none"
+        stroke="currentColor"
+        stroke-width="3.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+    >
+        <path d="M27 46V32A5 5 0 0 1 37 32V41" />
+        <path
+            class="stroke-signal"
+            d="M19.5 54V32A12.5 12.5 0 0 1 44.5 32V50"
+        />
+        <path
+            d="M12 58L12 44.46M12 33.18L12 32A20 20 0 0 1 43.73 15.8M49.62 22.54A20 20 0 0 1 52 32L52 56"
+        />
+    </g>
+</svg>

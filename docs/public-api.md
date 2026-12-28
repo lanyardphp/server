@@ -169,6 +169,7 @@ The Nuxt app's, from `web/app/pages`, the not-found page aside.
 ## The image
 
 - Tags: `ghcr.io/lanyardphp/server:X.Y.Z`, `ghcr.io/lanyardphp/server:X.Y`, from `.github/workflows/release.yml`
+- A build provenance attestation from `.github/workflows/release.yml`, on GitHub and in GHCR beside the image
 - Holds `/app/api`, `/app/web/.output`, `/app/docker`, `/app/LICENSE`
 - Runs `/app/docker/entrypoint` with `frankenphp run --config /app/docker/Caddyfile --adapter caddyfile` unless given another command, as `www-data`
 
@@ -195,7 +196,7 @@ The project `lanyard`, its required values given as `{NAME}`. An image other tha
 
 ## The release
 
-Its assets are `lanyard-server-X.Y.Z.tar.gz`, `compose.yaml`, `env.example`, `SHA256SUMS`. The tarball holds `lanyard-server-X.Y.Z/`, and in it:
+Its assets are `lanyard-server-X.Y.Z.tar.gz`, `compose.yaml`, `env.example`, `SHA256SUMS`, each with a build provenance attestation from `.github/workflows/release.yml`. The tarball holds `lanyard-server-X.Y.Z/`, and in it:
 
 - `.env.example`
 - `LICENSE`

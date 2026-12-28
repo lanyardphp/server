@@ -65,7 +65,7 @@ export function describe(event: ActivityRow, whose: Whose = YOURS): Described {
 
     if (risk !== undefined) {
         return {
-            title: `Something looked unusual, so Keyring ${risk}`,
+            title: `Something looked unusual, so we ${risk}`,
             detail: meta.reasons?.join(' '),
         };
     }

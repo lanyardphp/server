@@ -6,9 +6,7 @@
 <template>
     <Shell>
         <template #preheader>
-            <Preview
-                ><Raw>{{ $preheader }}</Raw></Preview
-            >
+            <Preview><Raw>{{ $preheader }}</Raw></Preview>
         </template>
 
         <NotPlaintext>
@@ -16,13 +14,9 @@
                 <Raw>{{ $subject }}</Raw>
             </Hero>
         </NotPlaintext>
-        <Plaintext
-            ><Raw>{{ $subject }}</Raw></Plaintext
-        >
+        <Plaintext><Raw>{{ $subject }}</Raw></Plaintext>
 
-        <Lead
-            ><Raw>{{ $intro }}</Raw></Lead
-        >
+        <Lead><Raw>{{ $intro }}</Raw></Lead>
 
         <Raw>@if ($reasons !== [])</Raw>
         <Callout title="What we noticed">
@@ -32,9 +26,7 @@
                     <Raw>{{ $reason }}</Raw>
                 </Text>
             </NotPlaintext>
-            <Plaintext
-                >- <Raw>{{ $reason }}</Raw></Plaintext
-            >
+            <Plaintext>- <Raw>{{ $reason }}</Raw></Plaintext>
             <Raw>@endforeach</Raw>
         </Callout>
         <Raw>@endif</Raw>
@@ -50,9 +42,7 @@
 
         <template #aside>
             <Advice>
-                <template #title
-                    ><Raw>{{ $adviceTitle }}</Raw></template
-                >
+                <template #title><Raw>{{ $adviceTitle }}</Raw></template>
                 <Raw>{{ $advice }}</Raw>
             </Advice>
         </template>
