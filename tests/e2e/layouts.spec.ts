@@ -275,6 +275,33 @@ test('a page whose data takes more than a moment shows a bar along the top until
     await expect(bar).toHaveAttribute('style', /opacity: 0;/);
 });
 
+test('until the first page renders, Lanyard’s mark says the app is loading, in the theme’s colours', async ({
+    page,
+}) => {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    const { promise: answered, resolve: answer } =
+        Promise.withResolvers<void>();
+    await page.route('**/api/session', async (route) => {
+        await answered;
+        await route.continue();
+    });
+
+    await page.goto('/login');
+
+    // --soft in dark mode, and the lit ridge's pulse stilled.
+    const mark = page.getByRole('status', { name: 'Loading' });
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveCSS('color', 'rgb(195, 200, 209)');
+    await expect(mark.locator('.stroke-signal')).toHaveCSS(
+        'animation-iteration-count',
+        '1',
+    );
+
+    answer();
+    await expect(page.getByLabel('Work email')).toBeVisible();
+    await expect(mark).toHaveCount(0);
+});
+
 test('the sign-in page stays put while /api/session fails, taking the failure for no one signed in', async ({
     page,
 }) => {

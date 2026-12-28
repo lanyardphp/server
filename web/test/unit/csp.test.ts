@@ -81,12 +81,16 @@ test('nginx gets the same headers on every response, HSTS included', () => {
 });
 
 // Styles run only by their sha256, never 'unsafe-inline': each <style> a
-// page holds, and each the app adds while it runs, which no page holds
-// (Nuxt UI's colours), so the build hands those in.
+// page holds, in its head or in the body, where Nuxt writes the loading
+// mark's (app/spa-loading-template.html), and each the app adds while it
+// runs, which no page holds (Nuxt UI's colours), so the build hands those in.
 test('styles are allowed by hash alone, from the pages and from what the app adds while it runs', () => {
     writeFileSync(
         join(output, 'public/index.html'),
-        '<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body></body></html>',
+        '<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body>' +
+            '<div id="__nuxt"></div><div id="__nuxt-loader">' +
+            '<style>.lanyard-loading{color:var(--soft)}</style></div>' +
+            '</body></html>',
     );
 
     writeServerConfigs(join(output, 'public'), [
@@ -95,7 +99,7 @@ test('styles are allowed by hash alone, from the pages and from what the app add
     ]);
 
     expect(readFileSync(join(output, 'csp.caddy'), 'utf8')).toContain(
-        "; style-src 'self' 'sha256-CDdNBLOAZUb+Dbx9lGWATdmYTb+wCOKs/VyB8IduetY=' 'sha256-IAdwN3biDCQ3brrgp1m8kBEsPQYyqfREKOEfeoREopc='; font-src",
+        "; style-src 'self' 'sha256-CDdNBLOAZUb+Dbx9lGWATdmYTb+wCOKs/VyB8IduetY=' 'sha256-IAdwN3biDCQ3brrgp1m8kBEsPQYyqfREKOEfeoREopc=' 'sha256-IwQBBbAkUQvRqxf1jIeE5kk7IYnMz3rXkTajxv57yuI='; font-src",
     );
 });
 
