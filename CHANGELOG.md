@@ -2,6 +2,10 @@
 
 Lanyard's identity provider, released together with Lanyard's packages, at their version. The packages' changes are in [the monorepo's changelog](https://github.com/lanyardphp/lanyard/blob/main/CHANGELOG.md). The versions are semantic, as 0.x versions are: a patch version fixes and keeps what [`docs/public-api.md`](docs/public-api.md) lists, while a minor version adds and, before 1.0.0, may also remove or change a part of it. Security fixes go into the newest minor version ([SECURITY.md](SECURITY.md)), and [`docs/upgrading.md`](docs/upgrading.md) says how to move an install to a new release and what a minor version's changes ask of it.
 
+## Unreleased
+
+- Each release's image and assets come with a build provenance attestation from `.github/workflows/release.yml`, which `gh attestation verify` checks; the install and upgrade guides say how. The release is built by a job that can only read, and pushed, attested and published by another that runs none of the build's code, which tags the image only once it and the assets are attested, then makes the GitHub Release as a draft and publishes it once every asset is on it.
+
 ## 0.2.0 (2026-12-26)
 
 0.2.0, the first release. 0.1.0 named an internal line, the starter kit `main` carried from 2026-11-24, and was never published, so 0.2.0 is the first version anyone can install: the first list is what the server offers, and the list after it what changed since that line, which [`docs/upgrading.md`](docs/upgrading.md#to-020-from-main-or-the-010-line) says how to take.

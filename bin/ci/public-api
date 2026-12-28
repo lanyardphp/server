@@ -10,12 +10,12 @@
 #     production runs it, with nothing from api/.env or a cache), the routes
 #     under /api behind the pages marked emailedLink, and the Nuxt app's pages
 #     (web/app/pages);
-#   - the image: its tags (release.yml) and what the Dockerfile's last stage
-#     puts where, runs and runs as;
+#   - the image: its tags and attestation (release.yml) and what the
+#     Dockerfile's last stage puts where, runs and runs as;
 #   - compose.yaml's services, ports, volumes and network, with Docker's names
 #     for them, given a placeholder for each value it requires;
-#   - the release's assets and the tarball's layout (bin/release/build and
-#     bin/release/files);
+#   - the release's assets, their attestation and the tarball's layout
+#     (bin/release/build, release.yml and bin/release/files);
 #   - the layout docs/install-bare-metal.md sets up.
 # The JSON under /api is the Nuxt app's own, and Lanyard's packages have their
 # own list, the monorepo's docs/public-api.md.
@@ -130,13 +130,17 @@ function pages(): array
     return $pages;
 }
 
-/** @return array{tags: list<string>, paths: list<string>, entrypoint: string, command: string, user: string} */
+/** @return array{tags: list<string>, attested: bool, paths: list<string>, entrypoint: string, command: string, user: string} */
 function image(string $workflow, string $dockerfile): array
 {
-    preg_match_all('/--tag "([^"]+)"/', $workflow, $tags);
-    $tags = array_map(fn (string $tag) => strtr($tag, ['$VERSION' => 'X.Y.Z', '$MINOR' => 'X.Y']), $tags[1]);
-    if ($tags === [] || array_filter($tags, fn (string $tag) => str_contains($tag, '$')) !== []) {
-        throw new RuntimeException('release.yml: no --tag, or one with a variable other than $VERSION and $MINOR');
+    // The tags skopeo copies it to, under the name the publish job makes of
+    // this repository's, which is lanyardphp/server.
+    if (! preg_match('/^ *image=(\S+)$/m', $workflow, $name) || ! preg_match_all('~"docker://\$image:([^"]+)"~', $workflow, $tags)) {
+        throw new RuntimeException('release.yml: no image=, or no "docker://$image:…" the image is copied to');
+    }
+    $tags = array_map(fn (string $tag) => strtr("{$name[1]}:{$tag}", ['${GITHUB_REPOSITORY,,}' => 'lanyardphp/server', '$VERSION' => 'X.Y.Z', '$MINOR' => 'X.Y']), $tags[1]);
+    if (array_filter($tags, fn (string $tag) => str_contains($tag, '$')) !== []) {
+        throw new RuntimeException('release.yml: a tag with a variable other than the repository, $VERSION and $MINOR');
     }
 
     $stages = [];
@@ -166,7 +170,7 @@ function image(string $workflow, string $dockerfile): array
         }
     }
 
-    return ['tags' => $tags, 'paths' => $image['paths'], 'entrypoint' => $image['ENTRYPOINT'], 'command' => $image['CMD'], 'user' => $image['USER']];
+    return ['tags' => $tags, 'attested' => preg_match('/^ +push-to-registry: true$/m', $workflow) === 1, 'paths' => $image['paths'], 'entrypoint' => $image['ENTRYPOINT'], 'command' => $image['CMD'], 'user' => $image['USER']];
 }
 
 function absolute(string $path, string $workdir): string
@@ -251,10 +255,12 @@ foreach (array_keys($pages) as $page) {
     $out[] = "- `{$page}`";
 }
 
-$image = image($read('.github/workflows/release.yml'), $read('Dockerfile'));
+$workflow = $read('.github/workflows/release.yml');
+$image = image($workflow, $read('Dockerfile'));
 $out = [
     ...$out, '', '## The image', '',
     "- Tags: {$code($image['tags'])}, from `.github/workflows/release.yml`",
+    ...($image['attested'] ? ['- A build provenance attestation from `.github/workflows/release.yml`, on GitHub and in GHCR beside the image'] : []),
     "- Holds {$code($image['paths'])}",
     "- Runs `{$image['entrypoint']}` with `{$image['command']}` unless given another command, as `{$image['user']}`",
 ];
@@ -282,7 +288,9 @@ if (! preg_match('/^top=(\S+)$/m', $build, $top) || ! preg_match('/sha256sum (.+
 }
 $top = str_replace('$version', 'X.Y.Z', $top[1]);
 $assets = [...array_map(fn (string $asset) => str_replace('$top', $top, trim($asset, '"')), explode(' ', $sums[1])), 'SHA256SUMS'];
-$out = [...$out, '', '## The release', '', "Its assets are {$code($assets)}. The tarball holds `{$top}/`, and in it:", ''];
+// The folder bin/release/build writes the assets to, all of it.
+$attested = preg_match('~^ +subject-path: \$\{\{ runner\.temp \}\}/out/assets/\*$~m', $workflow) === 1 ? ', each with a build provenance attestation from `.github/workflows/release.yml`' : '';
+$out = [...$out, '', '## The release', '', "Its assets are {$code($assets)}{$attested}. The tarball holds `{$top}/`, and in it:", ''];
 $tarball = file("{$work}/tarball", FILE_IGNORE_NEW_LINES);
 sort($tarball);
 foreach ($tarball as $path) {

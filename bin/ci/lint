@@ -21,6 +21,14 @@
 # needs every other job in ci.yml, so a job that fails, or one added later,
 # can't pass a pull request without it.
 #
+# Then release.yml's publish job, which attests the image and the assets
+# before it gives the image its tags, X.Y.Z and X.Y, so a run that fails
+# before then leaves no tag on an image that can't be verified, and makes the
+# GitHub Release last, with gh release create and no --draft, the only gh
+# release command there that changes a release: given the assets, gh refuses
+# a version already released, then makes a draft, puts every asset on it and
+# publishes that draft, by its own URL.
+#
 # Then the jobs bin/ci/all runs that no workflow does (bin/ci/browser): the
 # header of bin/ci/all and their line in docs/testing.md say they're local
 # only. docs/testing.md's prerequisites install Playwright's Chromium, which
@@ -153,6 +161,20 @@ ci_ok_job=$(awk '/^  [^ #]/ { job = $1 } job == "ci-ok:"' .github/workflows/ci.y
 ci_ok_needs=$(sed -n 's/^    needs: \[\(.*\)\]$/\1/p' <<<"$ci_ok_job" | tr -d ' ' | tr ',' '\n' | sort)
 if [[ $ci_ok_needs != "$ci_jobs" ]] || ! grep -qx '    if: always()' <<<"$ci_ok_job"; then
     echo ".github/workflows/ci.yml: ci-ok must run if: always() with needs: [${ci_jobs//$'\n'/, }], every other job, or a job that fails or is new can pass a pull request without it; its needs are [${ci_ok_needs//$'\n'/, }]" >&2
+    exit 1
+fi
+
+printf "release.yml's publish job tags the image once it's attested, and makes the release last\n"
+publish_order=$(
+    awk '/^  [^ #]/ { job = $1 }
+        job != "publish:" || /^ *#/ { next }
+        /uses: actions\/attest@/ { print "attest" }
+        /"docker:\/\/\$image:/ { print "tag" }
+        match($0, /gh release (create|delete|edit|upload)/) { print substr($0, RSTART, RLENGTH) (/--draft/ ? " --draft" : "") }' .github/workflows/release.yml |
+        uniq | paste -sd ' ' -
+)
+if [[ $publish_order != 'attest tag gh release create' ]]; then
+    echo ".github/workflows/release.yml: the publish job must attest the image and the assets, then tag the image (\"docker://\$image:…\"), then run gh release create without --draft, which refuses a version already released and publishes its draft once every asset is on it; its order is: $publish_order" >&2
     exit 1
 fi
 

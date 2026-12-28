@@ -17,6 +17,8 @@ sha256sum --check --ignore-missing SHA256SUMS
 diff env.example .env
 ```
 
+To check that `SHA256SUMS` and the new image are the release workflow's, run `gh attestation verify` on both, as [the install did](install-docker.md#download-the-release).
+
 In `.env`, set `LANYARD_VERSION` to the new release and add any new setting the diff shows. Then pull the new image and start it:
 
 ```sh
@@ -39,6 +41,8 @@ curl -fsSLO "https://github.com/lanyardphp/server/releases/download/v$version/la
 curl -fsSLO "https://github.com/lanyardphp/server/releases/download/v$version/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
 ```
+
+To check that the tarball is the release workflow's, run `gh attestation verify` on it, as [the install did](install-bare-metal.md#download-the-release).
 
 <!-- check: unpack -->
 ```sh
