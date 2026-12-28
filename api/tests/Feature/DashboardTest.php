@@ -151,6 +151,7 @@ class DashboardTest extends TestCase
     /**
      * Past AAL2's idle limit (an hour) the session stays signed in at AAL1,
      * so the panel still says how it signed in, and that it holds less now.
+     * Confirming both factors again brings AAL2 back, and the line goes.
      */
     public function test_the_session_panel_says_when_the_level_it_signed_in_at_has_lapsed()
     {
@@ -170,6 +171,18 @@ class DashboardTest extends TestCase
                 'factors' => ['password', 'totp'],
                 'assurance' => 'AAL1',
                 'lapsed' => true,
+            ]);
+
+        $this->get(route('security.edit'))->assertRedirect(route('keyring.confirm.challenge'));
+        $this->postJson(route('keyring.confirm.verify', 'totp'), ['code' => $this->totpCode($totp)])->assertAccepted();
+        $this->postJson(route('keyring.confirm.verify', 'password'), ['password' => 'password'])->assertOk();
+
+        $this->getJson(route('dashboard'))
+            ->assertJsonPath('session', [
+                'signedInAt' => $signedInAt->toIso8601String(),
+                'factors' => ['password', 'totp'],
+                'assurance' => 'AAL2',
+                'lapsed' => false,
             ]);
     }
 
