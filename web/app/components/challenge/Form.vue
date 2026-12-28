@@ -32,9 +32,16 @@ const challenge = useChallenge(
 ) as Challenge;
 
 const showAlternatives = ref(false);
-// What the server added beside Keyring's props: the app, on every load.
+// What the server added beside Keyring's props, on every load: the app, and
+// on the confirm page whether it's the admin console asking.
 const app = computed(() => (challenge.props as ChallengePage).app ?? null);
-const heading = computed(() => challengeHeading(challenge.props, app.value));
+const heading = computed(() =>
+    challengeHeading(
+        challenge.props,
+        app.value,
+        (challenge.props as ChallengePage).for ?? null,
+    ),
+);
 const unknownFactor = computed(
     () => `This page doesn’t know the “${challenge.props.factor}” factor yet.`,
 );

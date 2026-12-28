@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { h, type Component } from 'vue';
 import { DemoLocationPicker } from '#components';
 import { go, loadKeyringPage, takeStatus } from '~/composables/api';
+import Confirm from '~/pages/confirm/[[factor]].vue';
 import Challenge from '~/pages/login/challenge/[[factor]].vue';
 import EmailChange from '~/pages/email-changes/[change]/[action]/[token].vue';
 import Login from '~/pages/login/index.vue';
@@ -387,6 +388,26 @@ describe('the challenge page', () => {
         );
         expect(page.get('#code').attributes('autocomplete')).toBe(
             'one-time-code',
+        );
+
+        page.unmount();
+    });
+
+    test('says when it’s the admin console asking again', async () => {
+        answering({
+            'GET /api/confirm': [
+                200,
+                {
+                    page: 'confirm',
+                    props: { ...challenge, app: null, for: 'console' },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Confirm), '/confirm');
+
+        expect(page.get('h1').text()).toBe('Confirm it’s you');
+        expect(page.get('h1 + p').text()).toBe(
+            'The admin console needs a recent check. Enter the 6-digit code from your authenticator app.',
         );
 
         page.unmount();
