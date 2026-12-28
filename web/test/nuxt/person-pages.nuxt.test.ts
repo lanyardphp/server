@@ -51,6 +51,7 @@ const dashboard: DashboardPage = {
         signedInAt: new Date().toISOString(),
         factors: ['password', 'totp'],
         assurance: 'AAL2',
+        lapsed: false,
     },
     yourApps: {
         open: [
@@ -482,6 +483,31 @@ describe('the dashboard', () => {
         );
         expect(session.text()).toMatch(
             /Signed in at \d\d:\d\d with your password and authenticator app\s*Two factors \(AAL2\)/,
+        );
+        expect(session.text()).not.toContain('It’s been a while');
+
+        page.unmount();
+    });
+
+    test('says so when the level it signed in at has lapsed', async () => {
+        answering({
+            'GET /api/dashboard': [
+                200,
+                {
+                    ...dashboard,
+                    session: {
+                        ...dashboard.session,
+                        assurance: 'AAL1',
+                        lapsed: true,
+                    },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        const session = page.get('[aria-label="Your session"]');
+        expect(session.text()).toMatch(
+            /with your password and authenticator app\s*One factor \(AAL1\)\s*It’s been a while, so that counts for less now\. Anything that needs more asks you to confirm it’s you again\./,
         );
 
         page.unmount();
