@@ -45,9 +45,7 @@
                     class="mx-[3px] inline-block h-12 w-10 rounded-[10px] border border-solid border-[#dfdad8] bg-white text-center align-middle text-2xl/[46px] font-semibold text-[#111010] tabular-nums shadow-[0_1px_2px_0_rgba(17,16,16,0.06)] sm:mx-0.5 sm:h-10 sm:w-7 sm:rounded-lg sm:text-lg/[38px] dark:border-[#3b3c40] dark:bg-[#131417] dark:text-[#f1f2f4] dark:shadow-[inset_0_1px_2px_0_rgba(0,0,0,0.3)]"
                 ><Raw>{{ $char }}</Raw></span><Raw>@endif</Raw><Raw>{{ '' }}</Raw><Raw>@endforeach</Raw></div>
         </NotPlaintext>
-        <Plaintext
-            >Your code: <Raw>{{ $code }}</Raw></Plaintext
-        >
+        <Plaintext>Your code: <Raw>{{ $code }}</Raw></Plaintext>
 
         <Note
             >Don't share this code with anyone. We'll never ask you for

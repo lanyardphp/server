@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Support\DemoLocator;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
+use Keyring\Enums\Assurance;
 use Keyring\Login\Verification;
 use Keyring\Sessions\SessionAssurance;
 use Keyring\Sessions\Sessions;
@@ -27,14 +29,18 @@ class DashboardController extends Controller
         $userId = (string) $request->user()->id;
 
         $signedInAt = $sessions->current($request)?->authenticatedAt;
+        [$verifications, $level] = [$assurance->all(), $assurance->level()];
 
         return response()->json([
             // When this session signed in, what it has proved and the level
-            // that reaches, as Keyring counts it.
+            // it holds now, as Keyring counts it. Each level lapses on its
+            // own clock, so what was proved can reach more than that: lapsed
+            // says so.
             'session' => [
                 'signedInAt' => $signedInAt === null ? null : Date::createFromTimestamp($signedInAt)->toIso8601String(),
-                'factors' => array_values(array_unique(array_map(fn (Verification $verification) => $verification->factor, $assurance->all()))),
-                'assurance' => $assurance->level()->name,
+                'factors' => array_values(array_unique(array_map(fn (Verification $verification) => $verification->factor, $verifications))),
+                'assurance' => $level->name,
+                'lapsed' => Assurance::of($verifications)->value > $level->value,
             ],
             // The apps this account may open from here, and those it may ask
             // to use (Lanyard's launcher).
@@ -55,7 +61,9 @@ class DashboardController extends Controller
                     'firstSignedInAt' => Date::parse($app->created_at)->toIso8601String(),
                     'lastSignedInAt' => Date::parse($app->updated_at)->toIso8601String(),
                 ]),
-            'demoSettings' => [
+            // Only where the demo runs (DatabaseSeeder::ENVIRONMENTS): null
+            // anywhere else, which has no things to try.
+            'demoSettings' => app()->environment(DatabaseSeeder::ENVIRONMENTS) ? [
                 'locator' => match (config('keyring.devices.locator')) {
                     NullLocator::class => null,
                     HeaderLocator::class => 'cloudflare',
@@ -63,15 +71,14 @@ class DashboardController extends Controller
                     default => 'other',
                 },
                 // Sign ins are only checked with BREACHED_PASSWORD_CHECK=true.
-                // New passwords are also checked by Keyring's default (null)
-                // in production.
+                // Keyring's default (null) also checks new passwords in
+                // production, where the demo never runs.
                 'breachCheck' => [
                     'signIns' => config('keyring.passwords.uncompromised') === true,
-                    'newPasswords' => config('keyring.passwords.uncompromised') ?? app()->isProduction(),
                 ],
                 // The /emails previews only exist while running locally.
                 'emailPreviews' => app()->isLocal(),
-            ],
+            ] : null,
         ]);
     }
 }

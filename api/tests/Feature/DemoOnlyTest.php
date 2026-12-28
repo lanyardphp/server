@@ -57,6 +57,15 @@ class DemoOnlyTest extends TestCase
     }
 
     #[DataProvider('elsewhere')]
+    public function test_the_dashboard_only_says_which_demo_settings_are_on_locally_and_under_test(string $environment)
+    {
+        $this->actingAs(User::factory()->withSecondFactor()->create());
+        $this->app['env'] = $environment;
+
+        $this->getJson(route('dashboard'))->assertOk()->assertJsonPath('demoSettings', null);
+    }
+
+    #[DataProvider('elsewhere')]
     public function test_putting_the_demo_accounts_back_is_refused_before_anything_is_deleted(string $environment)
     {
         $this->seed(DatabaseSeeder::class);

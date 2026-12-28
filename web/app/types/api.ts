@@ -75,7 +75,11 @@ export type LoginPage = LoginProps & {
 };
 
 /** The challenge and confirm pages: Keyring's props, and the app they're for. */
-export type ChallengePage = ChallengeProps & { app: string | null };
+export type ChallengePage = ChallengeProps & {
+    app: string | null;
+    /** On the confirm page, "console" when it's the admin console asking again. */
+    for?: 'console' | null;
+};
 
 export type RegisterPage = { registration: Registration };
 
@@ -137,6 +141,8 @@ export type DashboardPage = {
         /** The factors it proved, first to last, by key. */
         factors: string[];
         assurance: Assurance;
+        /** They reach more than assurance: the level they reached has lapsed with time. */
+        lapsed: boolean;
     };
     yourApps: {
         open: { clientId: string; name: string; url: string }[];
@@ -152,17 +158,15 @@ export type DashboardPage = {
         firstSignedInAt: string;
         lastSignedInAt: string;
     }[];
+    /** Null outside the demo's environments (DatabaseSeeder::ENVIRONMENTS). */
     demoSettings: {
         /** Which locator KEYRING_LOCATOR picked, if any. */
         locator: 'demo' | 'cloudflare' | 'other' | null;
-        /**
-         * Have I Been Pwned: sign ins only with BREACHED_PASSWORD_CHECK=true,
-         * new passwords then or, left unset, in production.
-         */
-        breachCheck: { signIns: boolean; newPasswords: boolean };
+        /** Have I Been Pwned at sign in: only with BREACHED_PASSWORD_CHECK=true. */
+        breachCheck: { signIns: boolean };
         /** The /emails previews, which only exist while running locally. */
         emailPreviews: boolean;
-    };
+    } | null;
 };
 
 /**

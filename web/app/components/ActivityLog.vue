@@ -32,7 +32,7 @@ function where(event: ActivityRow): string | null {
         <InsetCardHeader>
             <div>
                 <InsetCardTitle id="recent-activity">{{
-                    person ? 'Keyring log' : 'Recent activity'
+                    person ? 'Security log' : 'Recent activity'
                 }}</InsetCardTitle>
                 <InsetCardDescription>
                     Sign ins, security changes and anything that was refused on
