@@ -1,9 +1,10 @@
 # A pull request runs lint, the frontend check and, on SQLite and PHP 8.5,
 # the PHP suite if it touches the app (bin/ci/touched picks it from git
 # diff). workflow_dispatch runs those and the rest: the PHP suite on
-# PostgreSQL and MySQL and on 8.6 (8.5 is the minimum) and e2e. Each job only
-# prepares the runner and calls a script in bin/ci/; bin/ci/all runs every
-# job locally. ci-ok, last, fails when any of them failed or was cancelled.
+# PostgreSQL and MySQL and on 8.6 (8.5 is the minimum) and e2e. Each job but
+# ci-ok only prepares the runner and calls a script in bin/ci/; bin/ci/all
+# runs them locally. ci-ok, last, fails when any of the others failed or was
+# cancelled.
 #
 # Every job but touched and ci-ok checks this repo out at server/ and the
 # monorepo (lanyardphp/lanyard: Lanyard's packages and the relying party)
