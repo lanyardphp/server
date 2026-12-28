@@ -26,6 +26,7 @@ const guest: Session = {
     statusMessage: null,
     replaceRecoveryCodes: false,
     demoLocation: null,
+    demo: false,
 };
 
 const loginProps = {
@@ -255,6 +256,32 @@ describe("a Keyring page's props", () => {
 });
 
 describe('the login page', () => {
+    test('points to the demo accounts where they exist', async () => {
+        answering({
+            'GET /api/session': [200, { ...guest, demo: true }],
+            'GET /api/login': [200, { page: 'login', props: loginProps }],
+        });
+        const page = await mountInApp(() => h(Login), '/login');
+
+        expect(page.text()).toContain(
+            'Trying the demo? The accounts are on the home page.',
+        );
+
+        page.unmount();
+    });
+
+    test('says nothing of a demo where its accounts don’t exist', async () => {
+        answering({
+            'GET /api/login': [200, { page: 'login', props: loginProps }],
+        });
+        const page = await mountInApp(() => h(Login), '/login');
+
+        expect(page.text()).toContain('Sign in');
+        expect(page.text()).not.toMatch(/demo/i);
+
+        page.unmount();
+    });
+
     test('asks for the email first and sends nothing until the password', async () => {
         answering({
             'GET /api/login': [200, { page: 'login', props: loginProps }],

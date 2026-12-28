@@ -27,6 +27,7 @@ const session: Session = {
     statusMessage: null,
     replaceRecoveryCodes: false,
     demoLocation: null,
+    demo: false,
 };
 
 /** A handle as Lanyard makes them: 32 random bytes, base64url. */
