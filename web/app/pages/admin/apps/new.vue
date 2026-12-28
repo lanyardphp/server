@@ -23,7 +23,7 @@ const KINDS = [
     {
         public: true,
         label: 'Public, with PKCE',
-        hint: 'A phone, desktop or browser app that can’t keep one.',
+        hint: 'A phone, desktop or browser app that can’t keep one. Its redirect is an https link the app claims, or http://127.0.0.1 on any port.',
     },
 ];
 
