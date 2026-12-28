@@ -14,9 +14,11 @@
 #
 # The publish job, in the release environment, checks nothing out and runs
 # none of the build's code: on a runner of its own, it pushes the archive as
-# it was built (skopeo, keeping its digest) as X.Y.Z, then X.Y, attests the
-# image and the assets, makes the GitHub Release as a draft holding every
-# asset, and publishes it last.
+# it was built (skopeo, keeping its digest) and under no tag, attests the
+# image and the assets, and only then tags the image X.Y.Z and X.Y, so a run
+# that fails before then moves no tag. Last, gh release create refuses a
+# version already released, makes the GitHub Release as a draft, puts every
+# asset on it and publishes that draft.
 #
 # Dispatched by hand, on any ref, only the build job runs, as 0.0.0, and
 # .github/monorepo-ref may name a branch, so the build can be tried without a
@@ -129,17 +131,17 @@ jobs:
           name: release
           path: ${{ runner.temp }}/out
       # GHCR wants the name in lower case: ghcr.io/lanyardphp/server here.
-      # skopeo and actions/attest both read the login docker writes.
+      # skopeo and actions/attest both read the login docker writes. The
+      # digest is the archive's index's, which skopeo checks the copy against.
       - id: push
-        name: The image as built, pushed as X.Y.Z and X.Y
+        name: The image as built, pushed by its digest
         env:
           TOKEN: ${{ github.token }}
         run: |
           image=ghcr.io/${GITHUB_REPOSITORY,,}
+          digest=$(tar -xOf "$RUNNER_TEMP/out/image.tar" index.json | jq -r '.manifests[0].digest')
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
-          skopeo copy --all --preserve-digests --digestfile "$RUNNER_TEMP/digest" "oci-archive:$RUNNER_TEMP/out/image.tar" "docker://$image:$VERSION"
-          digest=$(cat "$RUNNER_TEMP/digest")
-          skopeo copy --all --preserve-digests "docker://$image@$digest" "docker://$image:$MINOR"
+          skopeo copy --all --preserve-digests "oci-archive:$RUNNER_TEMP/out/image.tar" "docker://$image@$digest"
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: The image's attestation, on GitHub and pushed beside it
@@ -153,17 +155,19 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/out/assets/*
-      # A draft left by a failed run goes first, so the one published is
-      # this run's, with every asset.
-      - name: The GitHub Release, as a draft holding every asset
+      # Only now, with the image and the assets attested.
+      - name: The image, tagged X.Y.Z and X.Y
         env:
-          GH_TOKEN: ${{ github.token }}
+          image: ${{ steps.push.outputs.image }}
+          digest: ${{ steps.push.outputs.digest }}
         run: |
-          if [[ $(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null) == true ]]; then
-            gh release delete "$GITHUB_REF_NAME" --yes
-          fi
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "$RUNNER_TEMP"/out/assets/*
-      - name: The GitHub Release, published
+          skopeo copy --all --preserve-digests "docker://$image@$digest" "docker://$image:$VERSION"
+          skopeo copy --all --preserve-digests "docker://$image@$digest" "docker://$image:$MINOR"
+      # Given the assets, and no --draft, gh release create refuses a version
+      # already released, then makes the release a draft, puts every asset on
+      # it and publishes that draft, by its own URL, or deletes it when an
+      # upload or the publishing fails.
+      - name: The GitHub Release, published once every asset is on it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "$RUNNER_TEMP"/out/assets/*

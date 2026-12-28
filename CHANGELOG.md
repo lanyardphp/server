@@ -4,7 +4,7 @@ Lanyard's identity provider, released together with Lanyard's packages, at their
 
 ## Unreleased
 
-- Each release's image and assets come with a build provenance attestation from `.github/workflows/release.yml`, which `gh attestation verify` checks; the install and upgrade guides say how. The release is built by a job that can only read, and pushed, attested and published by another that runs none of the build's code, which makes the GitHub Release as a draft and publishes it once every asset is on it.
+- Each release's image and assets come with a build provenance attestation from `.github/workflows/release.yml`, which `gh attestation verify` checks; the install and upgrade guides say how. The release is built by a job that can only read, and pushed, attested and published by another that runs none of the build's code, which tags the image only once it and the assets are attested, then makes the GitHub Release as a draft and publishes it once every asset is on it.
 
 ## 0.2.0 (2026-12-26)
 
