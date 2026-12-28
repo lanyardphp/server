@@ -1,4 +1,5 @@
 import type { ChallengeProps } from '@entity/keyring/vue-headless';
+import type { ChallengePage } from '~/types/api';
 
 /** How many digits a numeric code has: Keyring says for emailed ones. */
 export function codeLength(props: ChallengeProps): number {
@@ -35,14 +36,24 @@ const confirmCopy: Record<string, string> = {
         'This changes how you sign in, so we need your passkey: the strongest proof your account has.',
 };
 
+/** The same, when it's the admin console asking again. */
+const consoleCopy: Record<string, string> = {
+    'security-key':
+        'The admin console needs a recent check with your security key: the strongest proof your account has.',
+    passkey:
+        'The admin console needs a recent check with your passkey: the strongest proof your account has.',
+};
+
 /**
  * The page's heading and what to do under it, for what it's asked for:
- * signing in, an app's recent check, or confirming a change. An emailed
- * code names where it went (`recipient`), on a line of its own.
+ * signing in, an app's recent check, the admin console's, or confirming a
+ * change. An emailed code names where it went (`recipient`), on a line of
+ * its own.
  */
 export function challengeHeading(
     props: ChallengeProps,
     app: string | null,
+    asking: ChallengePage['for'] = null,
 ): { title: string; description: string; recipient: string | null } {
     const { text, recipient } = prompt(props);
 
@@ -60,12 +71,15 @@ export function challengeHeading(
         };
     }
 
-    const copy = confirmCopy[props.factor];
+    const forConsole = asking === 'console';
+    const copy = (forConsole ? consoleCopy : confirmCopy)[props.factor];
 
     return copy === undefined
         ? {
               title: 'Confirm it’s you',
-              description: `This changes how you sign in, so we need to check it’s really you. ${text}`,
+              description: forConsole
+                  ? `The admin console needs a recent check. ${text}`
+                  : `This changes how you sign in, so we need to check it’s really you. ${text}`,
               recipient,
           }
         : { title: 'Confirm it’s you', description: copy, recipient: null };

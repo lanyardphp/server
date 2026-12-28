@@ -39,6 +39,7 @@ use Keyring\Risk\Signals\RecentlyChangedRecovery;
 use Keyring\Risk\Signals\RepeatedFactorFailures;
 use Keyring\Risk\Signals\SessionFingerprintChanged;
 use Keyring\Risk\Signals\SuccessAfterFailures;
+use Keyring\Support\Url;
 use Lanyard\Authorization\AuthenticationRequests;
 
 class KeyringServiceProvider extends ServiceProvider
@@ -168,8 +169,13 @@ class KeyringServiceProvider extends ServiceProvider
 
             return $client === null ? null : ($client->metadataDocumentHost() ?? $client->name);
         };
+
+        // Confirming for the admin console says so: the page it comes back to
+        // is one of the console's (/admin), or the console's data (/api/admin)
+        // when the browser sent no Referer.
+        $for = fn (): ?string => preg_match('~^/(api/)?admin(/|$)~', (string) parse_url((string) Url::intended(request()), PHP_URL_PATH)) === 1 ? 'console' : null;
         Keyring::page('challenge', fn (array $props) => $this->page('challenge', [...$props, 'app' => $app()]));
-        Keyring::page('confirm', fn (array $props) => $this->page('confirm', [...$props, 'app' => $app()]));
+        Keyring::page('confirm', fn (array $props) => $this->page('confirm', [...$props, 'app' => $app(), 'for' => $for()]));
 
         // Signing in for an authorize request with a login_hint starts with
         // that email address filled in (OIDC Core 3.1.2.1). The page says

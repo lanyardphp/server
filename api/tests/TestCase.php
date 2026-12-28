@@ -18,7 +18,7 @@ abstract class TestCase extends BaseTestCase
         'login' => ['canResetPassword', 'canRegister', 'status', 'email', 'app', 'registration' => ['open', 'invited', 'domains']],
         'register' => ['registration' => ['open', 'invited', 'domains']],
         'challenge' => ['purpose', 'factor', 'authenticator', 'challenge', 'alternatives', 'canTrustDevice', 'app'],
-        'confirm' => ['purpose', 'factor', 'authenticator', 'challenge', 'alternatives', 'canTrustDevice', 'app'],
+        'confirm' => ['purpose', 'factor', 'authenticator', 'challenge', 'alternatives', 'canTrustDevice', 'app', 'for'],
         'forgot-password' => ['status'],
         'reset-password' => ['token', 'email'],
         'verify-email' => ['status'],

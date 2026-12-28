@@ -75,7 +75,11 @@ export type LoginPage = LoginProps & {
 };
 
 /** The challenge and confirm pages: Keyring's props, and the app they're for. */
-export type ChallengePage = ChallengeProps & { app: string | null };
+export type ChallengePage = ChallengeProps & {
+    app: string | null;
+    /** On the confirm page, "console" when it's the admin console asking again. */
+    for?: 'console' | null;
+};
 
 export type RegisterPage = { registration: Registration };
 
