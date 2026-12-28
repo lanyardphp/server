@@ -111,7 +111,7 @@ abstract class TestCase extends BaseTestCase
     private const array REVIEW = ['id', 'kind', 'scopeId', 'name', 'startedAt', 'startedBy', 'deadline', 'ended'];
 
     /** What /api/session answers, every key of it the Nuxt app reads. */
-    private const array SESSION = ['user', 'name', 'now', 'status', 'statusMessage', 'replaceRecoveryCodes', 'demoLocation'];
+    private const array SESSION = ['user', 'name', 'now', 'status', 'statusMessage', 'replaceRecoveryCodes', 'demoLocation', 'demo'];
 
     protected function setUp(): void
     {

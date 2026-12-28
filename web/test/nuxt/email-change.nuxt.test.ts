@@ -247,6 +247,7 @@ describe('the profile page', () => {
         statusMessage: null,
         replaceRecoveryCodes: false,
         demoLocation: null,
+        demo: false,
     };
     const profile: ProfilePage = {
         mustVerifyEmail: true,

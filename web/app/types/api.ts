@@ -61,6 +61,8 @@ export type Session = {
     statusMessage: string | null;
     replaceRecoveryCodes: boolean;
     demoLocation: DemoLocation | null;
+    /** Whether the demo accounts exist here: APP_ENV local, testing or e2e (DatabaseSeeder::ENVIRONMENTS). */
+    demo: boolean;
 };
 
 /** Who may make an account: anyone, this browser's invitation, or anyone at these domains. */

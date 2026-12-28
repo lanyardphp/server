@@ -50,6 +50,7 @@ const signedIn: Session = {
     statusMessage: null,
     replaceRecoveryCodes: false,
     demoLocation: null,
+    demo: false,
 };
 
 const context: AdminContext = {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\DemoLocator;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -45,6 +46,8 @@ class SessionController extends Controller
             'statusMessage' => Keyring::statusMessage($status),
             'replaceRecoveryCodes' => (bool) $user?->keyring->shouldReplaceRecoveryCodes(),
             'demoLocation' => DemoLocator::picker($request),
+            // Where the demo accounts exist, which the login page points to.
+            'demo' => app()->environment(DatabaseSeeder::ENVIRONMENTS),
         ]);
     }
 

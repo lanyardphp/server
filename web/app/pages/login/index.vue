@@ -152,6 +152,7 @@ function submit() {
         </form>
 
         <p
+            v-if="session.demo"
             class="mt-6 border-t border-hairline pt-5 text-center text-[13px] text-muted-ink"
         >
             Trying the demo? The accounts are on the
