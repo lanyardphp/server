@@ -63,7 +63,7 @@ const dashboard: DashboardPage = {
     connectedApps: [],
     demoSettings: {
         locator: null,
-        breachCheck: { signIns: false, newPasswords: false },
+        breachCheck: { signIns: false },
         emailPreviews: false,
     },
 };
@@ -572,6 +572,18 @@ describe('the dashboard', () => {
             'You can’t ask for that app now. The list above shows what you can open and ask for.',
         );
         expect(page.text()).not.toContain('(client_id)');
+
+        page.unmount();
+    });
+
+    test('has things to try only where the demo runs', async () => {
+        answering({
+            'GET /api/dashboard': [200, { ...dashboard, demoSettings: null }],
+        });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        expect(page.find('[aria-label="Your session"]').exists()).toBe(true);
+        expect(page.text()).not.toContain('Things to try');
 
         page.unmount();
     });
@@ -1238,6 +1250,24 @@ describe('the start page', () => {
         expect(page.findAll('a').map((link) => link.text())).toContain(
             'Log in',
         );
+        expect(page.get('main h1').text()).toBe('Lanyard, running locally');
+        expect(page.text()).toContain('Things to try');
+
+        page.unmount();
+    });
+
+    test('is the organisation’s own where the demo doesn’t run, with nothing of the demo', async () => {
+        useState('session').value = { ...signedIn, user: null, name: 'Acme' };
+        answering({ 'GET /api/': [200, {}] });
+        const page = await mountInApp(() => h(Welcome), '/');
+
+        expect(page.get('main h1').text()).toBe('Acme');
+        expect(page.findAll('a').map((link) => link.text())).toContain(
+            'Log in',
+        );
+        expect(page.text()).not.toContain('Lanyard docs');
+        expect(page.text()).not.toContain('Demo accounts');
+        expect(page.text()).not.toContain('Things to try');
 
         page.unmount();
     });

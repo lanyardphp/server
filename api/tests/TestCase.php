@@ -38,7 +38,7 @@ abstract class TestCase extends BaseTestCase
             'session' => ['signedInAt', 'factors', 'assurance'],
             'yourApps' => ['open', 'requestable'],
             'connectedApps',
-            'demoSettings' => ['locator', 'breachCheck' => ['signIns', 'newPasswords'], 'emailPreviews'],
+            'demoSettings' => ['locator', 'breachCheck' => ['signIns'], 'emailPreviews'],
         ],
         'agents' => ['agents'],
         'profile.edit' => ['mustVerifyEmail', 'pendingEmail', 'emailChangeKeys'],

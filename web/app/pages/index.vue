@@ -6,7 +6,7 @@ useHead({ title: 'Welcome' });
 const session = await useSession();
 const { data: page } = await usePageData<WelcomePage>();
 
-const docs = 'https://github.com/entity/keyring/tree/main/docs';
+const docs = 'https://github.com/lanyardphp/lanyard/tree/main/docs';
 
 const tryThis = [
     {
@@ -99,17 +99,28 @@ function inFours(secret: string): string {
                 class="overflow-hidden rounded-2xl border border-line bg-paper"
             >
                 <div class="max-w-2xl space-y-5 px-6 py-10 sm:px-10 sm:py-14">
+                    <!-- Without the demo accounts this isn't the demo, but
+                    the organisation's own start page. -->
                     <h1
                         class="text-3xl font-medium tracking-[-0.02em] sm:text-[2.75rem] sm:leading-[1.1]"
                     >
-                        Keyring, in a real app
+                        {{
+                            page.demoAccounts
+                                ? 'Lanyard, running locally'
+                                : session.name
+                        }}
                     </h1>
-                    <p class="text-base text-muted-ink sm:text-lg">
-                        This is Laravel’s React starter kit with Fortify taken
-                        out and Keyring put in. Sign in with one of the demo
-                        accounts below, or register your own, and try passkeys,
-                        second factors, step-up, devices and sessions, risk
-                        signals and the security log.
+                    <p
+                        v-if="page.demoAccounts"
+                        class="text-base text-muted-ink sm:text-lg"
+                    >
+                        One account for all of an organisation’s apps. Sign in
+                        with one of the demo accounts below, or register your
+                        own, and try passkeys, second factors, step-up, devices
+                        and sessions, risk signals and the security log.
+                    </p>
+                    <p v-else class="text-base text-muted-ink sm:text-lg">
+                        One account for all of your organisation’s apps.
                     </p>
                     <div class="flex flex-wrap gap-3 pt-1">
                         <UButton v-if="session.user" to="/dashboard">
@@ -117,6 +128,7 @@ function inFours(secret: string): string {
                         </UButton>
                         <UButton v-else to="/login">Log in</UButton>
                         <UButton
+                            v-if="page.demoAccounts"
                             :to="docs"
                             target="_blank"
                             rel="noreferrer"
@@ -124,7 +136,7 @@ function inFours(secret: string): string {
                             variant="outline"
                             trailing-icon="i-lucide-arrow-up-right"
                         >
-                            Keyring docs
+                            Lanyard docs
                         </UButton>
                     </div>
                 </div>
@@ -229,7 +241,11 @@ function inFours(secret: string): string {
                 </div>
             </section>
 
-            <section aria-labelledby="try" class="space-y-5">
+            <section
+                v-if="page.demoAccounts"
+                aria-labelledby="try"
+                class="space-y-5"
+            >
                 <h2 id="try" class="text-xl font-medium tracking-tight">
                     Things to try
                 </h2>

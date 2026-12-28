@@ -237,7 +237,7 @@ function greeting(): string {
             </InsetCard>
         </div>
 
-        <ThingsToTry :settings="page.demoSettings" />
+        <ThingsToTry v-if="page.demoSettings" :settings="page.demoSettings" />
     </div>
     <PageFailed v-else-if="failed" />
 </template>

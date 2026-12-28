@@ -43,7 +43,7 @@ class DashboardTest extends TestCase
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
             ->assertJsonPath('demoSettings', [
                 'locator' => null,
-                'breachCheck' => ['signIns' => false, 'newPasswords' => false],
+                'breachCheck' => ['signIns' => false],
                 'emailPreviews' => false,
             ]);
 
@@ -51,7 +51,7 @@ class DashboardTest extends TestCase
 
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
             ->assertJsonPath('demoSettings.locator', 'demo')
-            ->assertJsonPath('demoSettings.breachCheck', ['signIns' => true, 'newPasswords' => true]);
+            ->assertJsonPath('demoSettings.breachCheck', ['signIns' => true]);
 
         config(['keyring.devices.locator' => HeaderLocator::class]);
 
@@ -168,24 +168,6 @@ class DashboardTest extends TestCase
         $this->actingAs(User::factory()->withSecondFactor()->create());
 
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('yourApps', ['open' => [], 'requestable' => []]);
-    }
-
-    /**
-     * Left unset, Keyring checks new passwords in production, but sign ins
-     * are only checked when the setting says so.
-     */
-    public function test_the_breach_check_card_tells_new_passwords_from_sign_ins()
-    {
-        $this->actingAs(User::factory()->withSecondFactor()->create());
-        $this->app['env'] = 'production';
-        // Unset, as the app ships. Nothing here calls the API.
-        config(['keyring.passwords.uncompromised' => null]);
-
-        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => true]);
-
-        config(['keyring.passwords.uncompromised' => false]);
-
-        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => false]);
     }
 
     /**
