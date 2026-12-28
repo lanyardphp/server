@@ -278,28 +278,41 @@ test('a page whose data takes more than a moment shows a bar along the top until
 test('until the first page renders, Lanyard’s mark says the app is loading, in the theme’s colours', async ({
     page,
 }) => {
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    const { promise: answered, resolve: answer } =
-        Promise.withResolvers<void>();
-    await page.route('**/api/session', async (route) => {
-        await answered;
-        await route.continue();
-    });
+    // The head's script sets the theme as the page loads, so each theme is a
+    // load of its own.
+    for (const [theme, soft] of [
+        ['dark', 'rgb(195, 200, 209)'],
+        ['light', 'rgb(58, 63, 75)'],
+    ] as const) {
+        await page.emulateMedia({
+            colorScheme: theme,
+            reducedMotion: 'reduce',
+        });
+        const { promise: answered, resolve: answer } =
+            Promise.withResolvers<void>();
+        await page.route('**/api/session', async (route) => {
+            await answered;
+            await route.continue();
+        });
 
-    await page.goto('/login');
+        await page.goto('/login');
 
-    // --soft in dark mode, and the lit ridge's pulse stilled.
-    const mark = page.getByRole('status', { name: 'Loading' });
-    await expect(mark).toBeVisible();
-    await expect(mark).toHaveCSS('color', 'rgb(195, 200, 209)');
-    await expect(mark.locator('.stroke-signal')).toHaveCSS(
-        'animation-iteration-count',
-        '1',
-    );
+        // --soft, the moment before it shows, which reduced motion keeps,
+        // and the lit ridge's pulse stilled.
+        const mark = page.getByRole('status', { name: 'Loading' });
+        await expect(mark, theme).toBeVisible();
+        await expect(mark, theme).toHaveCSS('color', soft);
+        await expect(mark, theme).toHaveCSS('animation-delay', '0.3s');
+        await expect(mark.locator('.stroke-signal'), theme).toHaveCSS(
+            'animation-iteration-count',
+            '1',
+        );
 
-    answer();
-    await expect(page.getByLabel('Work email')).toBeVisible();
-    await expect(mark).toHaveCount(0);
+        answer();
+        await expect(page.getByLabel('Work email')).toBeVisible();
+        await expect(mark).toHaveCount(0);
+        await page.unroute('**/api/session');
+    }
 });
 
 test('the sign-in page stays put while /api/session fails, taking the failure for no one signed in', async ({
