@@ -15,11 +15,12 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The admin console's own gate, after the routes' second factor and recent
  * verification: someone never made an admin gets a 403, someone eligible
- * with no role active is sent to activate one (admin:eligible lets them
- * through, for that page), and the route must allow what an active role
- * holds (ConsoleAuthorizer). The Nuxt app asks in JSON, so it's told why
- * (a 403 with the reason "activate") and where to go, as one of Keyring's
- * redirects, which its forms follow too.
+ * with no role active (just in time) is sent to activate one
+ * (admin:eligible lets them through, for that page), and the route must
+ * allow what an active role holds (ConsoleAuthorizer). With standing roles
+ * every grant is active, so nobody is sent to activate. The Nuxt app asks
+ * in JSON, so it's told why (a 403 with the reason "activate") and where to
+ * go, as one of Keyring's redirects, which its forms follow too.
  *
  * @internal
  */

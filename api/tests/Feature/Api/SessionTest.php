@@ -6,14 +6,18 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
+use Lanyard\Admin\AdminRoles;
+use Lanyard\Admin\Role;
+use Lanyard\Admin\RoleScope;
 use Tests\TestCase;
 
 /**
- * What every page of the Nuxt app reads first: who is signed in, the
- * server's clock and the status a change left. Guests get it too, and so
- * does someone held for a second factor or a new password, since the page
- * that lets them out needs it. Where a guest was going is kept for after
- * signing in, when it's a path on this site.
+ * What every page of the Nuxt app reads first: who is signed in, whether
+ * their menu offers the admin console, the server's clock and the status a
+ * change left. Guests get it too, and so does someone held for a second
+ * factor or a new password, since the page that lets them out needs it.
+ * Where a guest was going is kept for after signing in, when it's a path on
+ * this site.
  */
 class SessionTest extends TestCase
 {
@@ -35,7 +39,33 @@ class SessionTest extends TestCase
         $this->actingAs($user)->withAssurance(Assurance::AAL2)
             ->getJson(route('session'))
             ->assertOk()
-            ->assertJsonPath('user', ['name' => 'Ada Lovelace', 'email' => 'ada@example.test', 'emailVerified' => true]);
+            ->assertJsonPath('user', ['name' => 'Ada Lovelace', 'email' => 'ada@example.test', 'emailVerified' => true, 'adminConsole' => false]);
+    }
+
+    /**
+     * Anyone who may take an admin role, active or not: just in time, the
+     * console sends someone with none active on to activate one.
+     */
+    public function test_the_menu_offers_the_admin_console_to_whoever_may_take_an_admin_role()
+    {
+        $user = User::factory()->withSecondFactor()->create();
+        $roles = app(AdminRoles::class);
+        $offered = fn () => $this->actingAs($user)->withAssurance(Assurance::AAL2)->getJson(route('session'))->assertOk()->json('user.adminConsole');
+
+        $this->assertFalse($offered());
+
+        $roles->grant((string) $user->id, Role::AccessAdmin, RoleScope::everything(), null);
+        $this->assertTrue($offered());
+
+        config(['lanyard.admin.standing_roles' => true]);
+        $this->assertTrue($offered());
+        config(['lanyard.admin.standing_roles' => false]);
+
+        $roles->activate((string) $user->id, Role::AccessAdmin, RoleScope::everything(), 60, 'Tidying the groups');
+        $this->assertTrue($offered());
+
+        $roles->revoke((string) $user->id, Role::AccessAdmin, RoleScope::everything(), null);
+        $this->assertFalse($offered());
     }
 
     public function test_it_carries_the_servers_clock_and_the_status_a_change_left_but_no_sign_in_alerts()

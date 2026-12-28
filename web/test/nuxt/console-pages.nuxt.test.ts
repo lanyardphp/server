@@ -42,6 +42,7 @@ const signedIn: Session = {
         name: 'Sam Okafor',
         email: 'sam@example.test',
         emailVerified: true,
+        adminConsole: true,
     },
     name: 'Lanyard',
     now: '2026-12-19T12:00:00+00:00',
@@ -65,6 +66,7 @@ const context: AdminContext = {
             role: 'Owner',
             scope: null,
             activeUntil: '2026-12-19T13:00:00+00:00',
+            active: true,
         },
     ],
     breakGlass: [],
@@ -474,6 +476,70 @@ describe('the console', () => {
             ).toContain('Owner');
         },
     );
+
+    test.each([
+        {
+            standing: false,
+            said: 'The admin roles you may take here, and until when each active one lasts.',
+            unsaid: 'you hold',
+        },
+        {
+            standing: true,
+            said: 'The admin roles you hold here.',
+            unsaid: 'may take',
+        },
+    ])(
+        'Overview says whether its roles are taken for a while or held (standing: $standing)',
+        async ({ standing, said, unsaid }) => {
+            answering({ 'GET /api/admin': [200, { standing }] });
+
+            await open('/admin');
+            const main = document
+                .querySelector('main')
+                ?.textContent?.replace(/\s+/g, ' ');
+
+            expect(main).toContain(said);
+            expect(main).not.toContain(unsaid);
+        },
+    );
+
+    test('lists each role as not active, active until its end, or active with no end when standing', async () => {
+        answering({
+            'GET /api/admin': [200, []],
+            'GET /api/admin/context': [
+                200,
+                {
+                    ...context,
+                    adminRoles: [
+                        ...context.adminRoles,
+                        {
+                            role: 'App admin',
+                            scope: 'Payroll',
+                            activeUntil: null,
+                            active: false,
+                        },
+                        {
+                            role: 'Access admin',
+                            scope: 'Staff',
+                            activeUntil: null,
+                            active: true,
+                        },
+                    ],
+                },
+            ],
+        });
+        await open('/admin');
+        const rows = [
+            ...document.querySelectorAll(
+                'ul[aria-label="Your admin roles"] li',
+            ),
+        ].map((row) => row.textContent?.replace(/\s+/g, ' ').trim());
+
+        expect(rows).toHaveLength(3);
+        expect(rows[0]).toContain('Active until');
+        expect(rows[1]).toContain('Not active');
+        expect(rows[2]).toBe('Access admin for StaffActive');
+    });
 
     test('shows another page is on its way while its data takes more than a moment, until it comes', async () => {
         answering({ 'GET /api/admin/apps': [200, apps(null)] });
@@ -1767,6 +1833,7 @@ const owner = {
     label: 'Owner',
     scope: null,
     activeUntil: null,
+    active: false,
 };
 
 const staffAdmin = {
@@ -1775,6 +1842,7 @@ const staffAdmin = {
     label: 'Access admin for Staff',
     scope: 'Staff',
     activeUntil: null,
+    active: false,
 };
 
 const activation = (given: Partial<ActivationPage> = {}): ActivationPage => ({
@@ -1787,17 +1855,20 @@ const activation = (given: Partial<ActivationPage> = {}): ActivationPage => ({
 /** The frame with the roles as the activation page has them, and the nav once one is active. */
 const frame = (roles: ActivationPage['roles']): AdminContext => ({
     ...context,
-    adminNav: roles.some((role) => role.activeUntil !== null)
-        ? context.adminNav
-        : [],
-    adminRoles: roles.map(({ role, scope, activeUntil }) => ({
+    adminNav: roles.some((role) => role.active) ? context.adminNav : [],
+    adminRoles: roles.map(({ role, scope, activeUntil, active }) => ({
         role,
         scope,
         activeUntil,
+        active,
     })),
 });
 
-const ownerUntil = { ...owner, activeUntil: '2026-12-19T13:00:00+00:00' };
+const ownerUntil = {
+    ...owner,
+    activeUntil: '2026-12-19T13:00:00+00:00',
+    active: true,
+};
 
 const options = (id: string) =>
     [...(field(id)?.querySelectorAll('option') ?? [])].map((option) =>
@@ -1981,6 +2052,7 @@ describe('activating an admin role', () => {
         const staffUntil = {
             ...staffAdmin,
             activeUntil: '2026-12-19T13:00:00+00:00',
+            active: true,
         };
         answering({
             'GET /api/admin/activate': [
@@ -2007,6 +2079,7 @@ describe('activating an admin role', () => {
             label: 'Access admin for Staff',
             scope: 'Staff',
             activeUntil: '2026-12-19T13:00:00+00:00',
+            active: true,
         };
         answering({
             'GET /api/admin/activate': [
@@ -2014,13 +2087,22 @@ describe('activating an admin role', () => {
                 [
                     200,
                     activation({
-                        roles: [staffAdmin, { ...staffApp, activeUntil: null }],
+                        roles: [
+                            staffAdmin,
+                            { ...staffApp, activeUntil: null, active: false },
+                        ],
                     }),
                 ],
             ],
             'GET /api/admin/context': [
                 [200, frame([staffAdmin, staffApp])],
-                [200, frame([staffAdmin, { ...staffApp, activeUntil: null }])],
+                [
+                    200,
+                    frame([
+                        staffAdmin,
+                        { ...staffApp, activeUntil: null, active: false },
+                    ]),
+                ],
             ],
             'DELETE /api/admin/activate/7': [
                 200,
@@ -2069,6 +2151,7 @@ const danaRole = {
     role: 'Access admin',
     scope: 'Staff',
     activeUntil: '2026-12-19T13:00:00+00:00',
+    active: true,
     canChange: true,
 };
 
@@ -2083,11 +2166,13 @@ const roles = (given: Partial<RolesPage> = {}): RolesPage => ({
             role: 'Owner',
             scope: null,
             activeUntil: '2026-12-19T13:00:00+00:00',
+            active: true,
             canChange: false,
         },
     ],
     groups: [{ name: 'staff', displayName: 'Staff' }],
     apps: [{ id: 'payroll', name: 'Payroll' }],
+    standing: false,
     ...given,
 });
 
@@ -2198,7 +2283,7 @@ describe('admin roles', () => {
                 200,
                 roles({
                     roles: [
-                        { ...danaRole, activeUntil: null },
+                        { ...danaRole, activeUntil: null, active: false },
                         ...roles().roles.slice(1),
                     ],
                 }),
@@ -2221,6 +2306,54 @@ describe('admin roles', () => {
         expect(rows[1]).toContain('Active until');
         expect(rows[1]).not.toContain('Revoke…');
         expect(rows[1]).not.toContain('End now…');
+        const main = document.querySelector('main')?.textContent;
+        expect(main).toContain('Nobody holds one all the time');
+        expect(main).toContain('They take it on the activation page');
+    });
+
+    test('with standing roles each grant is listed as active with no end, and the page says a grant is the role', async () => {
+        answering({
+            'GET /api/admin/roles': [
+                200,
+                roles({
+                    roles: roles().roles.map((role) => ({
+                        ...role,
+                        activeUntil: null,
+                        active: true,
+                    })),
+                    standing: true,
+                }),
+            ],
+        });
+        await open('/admin/roles');
+        const rows = [
+            ...document.querySelectorAll('[aria-label="Admin roles"] tbody tr'),
+        ].map((row) => row.textContent?.replace(/\s+/g, ' ').trim());
+        const main = document
+            .querySelector('main')
+            ?.textContent?.replace(/\s+/g, ' ');
+
+        expect(rows[0]).toContain('Active');
+        expect(rows[0]).not.toContain('Active until');
+        expect(rows[0]).not.toContain('Not active');
+        expect(rows[0]).not.toContain('End now…');
+        expect(main).toContain('each holds theirs until it’s revoked.');
+        expect(main).toContain('They hold it at once, until it’s revoked.');
+        expect(main).not.toContain('activation page');
+
+        // Dana's row's first button: with no end, there's no "End now".
+        document
+            .querySelector<HTMLButtonElement>(
+                '[aria-label="Admin roles"] tbody tr button',
+            )
+            ?.click();
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[role="dialog"]')?.textContent,
+            ).toContain(
+                'What it lets them do in the console stops now. Only a new grant gives it back.',
+            ),
+        );
     });
 
     test('each row’s buttons are named by the person and the role, so two roles of one person read apart', async () => {

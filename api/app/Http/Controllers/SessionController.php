@@ -7,10 +7,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Keyring\Facades\Keyring;
+use Lanyard\Admin\AdminRoles;
 
 /**
- * The session as the Nuxt app sees it: who is signed in, which every page
- * reads first, and where a guest was going, kept for after they sign in.
+ * The session as the Nuxt app sees it: who is signed in, and whether they
+ * may take an admin role, which every page reads first, and where a guest
+ * was going, kept for after they sign in.
  */
 class SessionController extends Controller
 {
@@ -22,7 +24,7 @@ class SessionController extends Controller
      */
     private const string SAME_ORIGIN_PATH = '~^/(?![/\\\\])[^\\\\\p{Cc}]*$~u';
 
-    public function show(Request $request): JsonResponse
+    public function show(Request $request, AdminRoles $roles): JsonResponse
     {
         $user = $request->user();
         $status = $request->session()->get('status');
@@ -32,6 +34,9 @@ class SessionController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'emailVerified' => $user->hasVerifiedEmail(),
+                // The menu's link to the admin console: anyone who may take an admin role, active or
+                // not; the console decides the rest.
+                'adminConsole' => $roles->of((string) $user->getAuthIdentifier()) !== [],
             ],
             'name' => config('app.name'),
             // Laravel's clock, which the test clock moves.

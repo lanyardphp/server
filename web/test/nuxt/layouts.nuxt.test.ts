@@ -11,7 +11,11 @@ import {
 import { until } from '~/utils/time';
 import { mountInApp } from './in-app';
 
-const user = { name: 'Two-Factor User', email: '2fa@keyring.test' };
+const user = {
+    name: 'Two-Factor User',
+    email: '2fa@keyring.test',
+    adminConsole: false,
+};
 const inAnHour = new Date(Date.now() + 3_600_000).toISOString();
 
 const nav = [
@@ -31,8 +35,25 @@ const admin = (page: () => VNodeChild) =>
         {
             nav,
             roles: [
-                { role: 'Owner', scope: null, activeUntil: inAnHour },
-                { role: 'App admin', scope: 'Payroll', activeUntil: null },
+                {
+                    role: 'Owner',
+                    scope: null,
+                    activeUntil: inAnHour,
+                    active: true,
+                },
+                {
+                    role: 'App admin',
+                    scope: 'Payroll',
+                    activeUntil: null,
+                    active: false,
+                },
+                // Standing (lanyard.admin.standing_roles): active, with no end.
+                {
+                    role: 'Access admin',
+                    scope: 'Staff',
+                    activeUntil: null,
+                    active: true,
+                },
             ],
             breakGlass: [{ name: 'Two-Factor User', activeUntil: inAnHour }],
             user,
@@ -166,6 +187,40 @@ test('the person header names the menu by the person, not their initials', async
     page.unmount();
 });
 
+test.each([
+    [true, ['Settings', 'Admin console', 'Log out']],
+    [false, ['Settings', 'Log out']],
+])(
+    'the account menu offers the admin console only to someone who may take an admin role (%s)',
+    async (adminConsole, items) => {
+        const page = await mountInApp(() =>
+            h(
+                PersonLayout,
+                { tenant: 'Lanyard', user: { ...user, adminConsole } },
+                () => h('h1', 'Your apps'),
+            ),
+        );
+
+        await page
+            .get('header button[aria-haspopup="menu"]')
+            .trigger('keydown', { key: 'Enter' });
+        await flushPromises();
+        const shown = [
+            ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+        ];
+
+        expect(shown.map((item) => item.textContent?.trim())).toEqual(items);
+        // /admin sends someone with no role active on to activate one.
+        expect(
+            shown
+                .find((item) => item.textContent?.trim() === 'Admin console')
+                ?.getAttribute('href'),
+        ).toBe(adminConsole ? '/admin' : undefined);
+
+        page.unmount();
+    },
+);
+
 test('the admin nav marks the deepest link the page is under, once', async () => {
     const page = await mountInApp(
         () => admin(() => h('h1', 'Add app')),
@@ -182,13 +237,16 @@ test('the admin nav marks the deepest link the page is under, once', async () =>
     page.unmount();
 });
 
-test('the admin header shows each role active now with its end, and break-glass above the page', async () => {
+test('the admin header shows each role active now with its end, a standing one by its name alone, and break-glass above the page', async () => {
     const page = await mountInApp(() => admin(() => h('h1', 'Overview')));
 
     const header = page.get('header');
     const alert = page.get('main [role="alert"]');
 
     expect(header.text()).toContain(`Owner · until ${until(inAnHour)}`);
+    // Leading nowhere, a standing one tells a screen reader what it is itself.
+    expect(header.text()).toContain('Access admin for Staff, your admin role');
+    expect(header.text()).not.toContain('Access admin for Staff ·');
     expect(header.text()).not.toContain('App admin');
     expect(alert.text()).toBe(
         `Break-glass owner access for Two-Factor User, until ${until(inAnHour)}`,

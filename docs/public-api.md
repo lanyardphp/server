@@ -20,6 +20,7 @@ As [environment.md](environment.md) lists them, which `bin/ci/lint` holds to wha
 | `KEYRING_LOCATOR` | nothing located |
 | `KEYRING_REVEAL_TAKEN` | `false` |
 | `KEYRING_SUPPORT_CONTACT` | `support@example.com` |
+| `LANYARD_ADMIN_STANDING_ROLES` | `false` |
 | `LANYARD_CA_BUNDLE` | the system's |
 | `LANYARD_CLIENT_METADATA_DOCUMENTS` | `false` |
 | `LANYARD_CLIENT_METADATA_DOCUMENT_HOSTS` | none |

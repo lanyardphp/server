@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test';
 import { ALICE, IDP, SECOND, artisan, logOutOfIdp, signInOnIdp } from './sso';
 
 /**
- * The admin console's shell. Someone never made an admin gets a 403;
- * Two-Factor User, whom the seed makes eligible to be an owner, is sent
- * to activate a role while none is active. Here the shell's break-glass
- * activates it (lanyard:break-glass), and the console shows the role with
- * its end, the break-glass banner and the nav, which opens as a sheet on a
- * phone.
+ * The admin console's shell. Someone never made an admin gets a 403, and
+ * no link to it in their menu; Two-Factor User, whom the seed makes
+ * eligible to be an owner, follows the menu's link and is sent to activate
+ * a role while none is active. Here the shell's break-glass activates it
+ * (lanyard:break-glass), and the console shows the role with its end, the
+ * break-glass banner and the nav, which opens as a sheet on a phone.
  */
 test('someone never made an admin gets a 403 from the console', async ({
     page,
@@ -15,6 +15,14 @@ test('someone never made an admin gets a 403 from the console', async ({
     await page.goto(`${IDP}/login`);
     await signInOnIdp(page, SECOND);
     await expect(page).toHaveURL(`${IDP}/dashboard`);
+    await page
+        .getByRole('button', { name: 'Second User', exact: true })
+        .click();
+    await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible();
+    await expect(
+        page.getByRole('menuitem', { name: 'Admin console' }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
 
     // The page is the Nuxt app's static document; its data carries the 403.
     const answer = page.waitForResponse(`${IDP}/api/admin`);
@@ -31,7 +39,10 @@ test('an owner with no role active is sent to activate one', async ({
     await signInOnIdp(page, ALICE);
     await expect(page).toHaveURL(`${IDP}/dashboard`);
 
-    await page.goto(`${IDP}/admin`);
+    await page
+        .getByRole('button', { name: 'Two-Factor User', exact: true })
+        .click();
+    await page.getByRole('menuitem', { name: 'Admin console' }).click();
 
     await expect(page).toHaveURL(`${IDP}/admin/activate`);
     await expect(

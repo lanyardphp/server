@@ -15,10 +15,14 @@ use Lanyard\Admin\AdminRoles;
 /**
  * The console's frame (the nav, the admin's roles, any break-glass owner),
  * which the Nuxt app's admin layout asks for beside each page's own data;
- * Overview, which shows the frame's roles alone, so it answers nothing of
- * its own; and the page someone eligible with no role active is sent to,
- * where they take one of their roles for a while with a reason, or end one
- * early. Each acts only on the admin's own roles, named by their IDs.
+ * Overview, which shows the frame's roles, so it answers only whether
+ * they're standing; and the page someone eligible with no role active is
+ * sent to, where they take one of their roles for a while with a reason,
+ * or end one early. Each acts only on the admin's own roles, named by their
+ * IDs. That page is just in time only: with standing roles
+ * (lanyard.admin.standing_roles) there is nothing to take or end, so its
+ * routes answer 404, the page and taking a role after the verification from
+ * the last 5 minutes they ask for first.
  *
  * @internal
  */
@@ -43,11 +47,12 @@ final class ConsoleController extends Controller
 
     public function home(): JsonResponse
     {
-        return response()->json([]);
+        return response()->json(['standing' => (bool) $this->config->get('lanyard.admin.standing_roles')]);
     }
 
     public function activate(Request $request): JsonResponse
     {
+        $this->onlyJustInTime();
         $durations = $this->durations();
 
         return response()->json([
@@ -60,6 +65,7 @@ final class ConsoleController extends Controller
     /** One of their roles for one of the durations offered, with a reason; one active already gets the new end. */
     public function storeActivation(Request $request): JsonResponse
     {
+        $this->onlyJustInTime();
         $adminId = self::adminId($request);
         $given = $request->validate([
             'role' => ['required'],
@@ -76,6 +82,7 @@ final class ConsoleController extends Controller
     /** @throws ValidationException under role when it isn't active */
     public function endActivation(Request $request, string $role): JsonResponse
     {
+        $this->onlyJustInTime();
         $adminId = self::adminId($request);
         $own = $this->own($adminId, $role);
         $label = $this->choice($own)['label'];
@@ -87,6 +94,11 @@ final class ConsoleController extends Controller
         return response()->json(['message' => "{$label} is no longer active."]);
     }
 
+    private function onlyJustInTime(): void
+    {
+        abort_if((bool) $this->config->get('lanyard.admin.standing_roles'), 404);
+    }
+
     /** @return non-empty-list<int> */
     private function durations(): array
     {
@@ -96,7 +108,7 @@ final class ConsoleController extends Controller
         return in_array($longest, $offered, true) ? $offered : [...$offered, $longest];
     }
 
-    /** @return array{id: int, role: string, label: string, scope: string|null, activeUntil: string|null} */
+    /** @return array{id: int, role: string, label: string, scope: string|null, activeUntil: string|null, active: bool} */
     private function choice(AdminRole $role): array
     {
         return $this->choices([$role])[0];
@@ -104,7 +116,7 @@ final class ConsoleController extends Controller
 
     /**
      * @param  list<AdminRole>  $roles
-     * @return list<array{id: int, role: string, label: string, scope: string|null, activeUntil: string|null}>
+     * @return list<array{id: int, role: string, label: string, scope: string|null, activeUntil: string|null, active: bool}>
      */
     private function choices(array $roles): array
     {
@@ -114,6 +126,7 @@ final class ConsoleController extends Controller
             'label' => $tag['scope'] === null ? $tag['role'] : "{$tag['role']} for {$tag['scope']}",
             'scope' => $tag['scope'],
             'activeUntil' => $tag['activeUntil'],
+            'active' => $tag['active'],
         ], $roles, $this->context->tags($roles));
     }
 

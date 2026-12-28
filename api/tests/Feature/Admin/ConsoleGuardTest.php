@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route as Routes;
 use Keyring\Enums\Assurance;
 use Lanyard\Access\Groups;
@@ -14,6 +15,7 @@ use Lanyard\Admin\Ability;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -23,7 +25,8 @@ use Tests\TestCase;
  * changes something names the ability it needs, checked over the group or
  * app it acts on. The tests walk the route list, so a new route can't skip
  * any of it. The Nuxt app's pages read their data under /api/admin, where
- * the walk finds those routes too.
+ * the walk finds those routes too. With standing roles a grant is active,
+ * so nobody is sent to activate, and every other check stays.
  */
 class ConsoleGuardTest extends TestCase
 {
@@ -38,8 +41,11 @@ class ConsoleGuardTest extends TestCase
         $this->assertContains('admin.activate', array_column($this->consoleRoutes(), 'name'));
     }
 
-    public function test_every_console_route_asks_for_a_second_factor(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_every_console_route_asks_for_a_second_factor(bool $standing): void
     {
+        config(['lanyard.admin.standing_roles' => $standing]);
         $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
 
         foreach ($this->consoleRoutes() as $route) {
@@ -49,8 +55,11 @@ class ConsoleGuardTest extends TestCase
         }
     }
 
-    public function test_every_console_route_asks_for_a_recent_verification(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_every_console_route_asks_for_a_recent_verification(bool $standing): void
     {
+        config(['lanyard.admin.standing_roles' => $standing]);
         $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
 
         foreach ($this->consoleRoutes() as $route) {
@@ -60,8 +69,11 @@ class ConsoleGuardTest extends TestCase
         }
     }
 
-    public function test_every_console_route_refuses_someone_never_made_an_admin(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_every_console_route_refuses_someone_never_made_an_admin(bool $standing): void
     {
+        config(['lanyard.admin.standing_roles' => $standing]);
         $person = User::factory()->withSecondFactor()->create();
 
         foreach ($this->consoleRoutes() as $route) {
@@ -122,13 +134,99 @@ class ConsoleGuardTest extends TestCase
 
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.activate')), 'admin.activate')
             ->assertExactJson([
-                'roles' => [['id' => app(AdminRoles::class)->of((string) $person->id)[0]->id, 'role' => 'Access admin', 'label' => 'Access admin', 'scope' => null, 'activeUntil' => null]],
+                'roles' => [['id' => app(AdminRoles::class)->of((string) $person->id)[0]->id, 'role' => 'Access admin', 'label' => 'Access admin', 'scope' => null, 'activeUntil' => null, 'active' => false]],
                 'durations' => [15, 60, 240],
                 'preselected' => 60,
             ]);
         $this->assertAppPage($this->actingAs($person)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
-            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null]])
+            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null, 'active' => false]])
             ->assertJsonPath('adminNav', []);
+    }
+
+    public function test_with_standing_roles_a_grant_opens_the_console_with_nothing_to_activate(): void
+    {
+        config(['lanyard.admin.standing_roles' => true]);
+        $admin = User::factory()->withSecondFactor()->create();
+        $roles = app(AdminRoles::class);
+        $roles->grant((string) $admin->id, Role::AccessAdmin, RoleScope::everything(), null);
+        $as = fn () => $this->actingAs($admin)->withAssurance(Assurance::AAL2);
+
+        foreach ($this->consoleRoutes() as $route) {
+            if (! in_array($route['name'], self::EXEMPT, true)) {
+                $this->assertNotSame('activate', $as()->json($route['method'], $route['uri'])->json('reason'), "{$route['name']} sends them to activate");
+            }
+        }
+
+        $as()->getJson(route('admin.home'))->assertOk()->assertExactJson(['standing' => true]);
+        $as()->getJson(route('admin.context'))->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => null, 'activeUntil' => null, 'active' => true]]);
+        // Nothing to take or end: the activation page's routes are just in time only.
+        $as()->getJson(route('admin.activate'))->assertNotFound();
+        $as()->postJson(route('admin.activate.store'), ['role' => $roles->of((string) $admin->id)[0]->id, 'minutes' => 60, 'reason' => 'Tidying the groups'])->assertNotFound();
+        $as()->deleteJson(route('admin.activate.end', $roles->of((string) $admin->id)[0]->id))->assertNotFound();
+        // What they change is theirs in the audit log, as just in time.
+        $as()->postJson(route('admin.groups.store'), ['name' => 'finance', 'display_name' => 'Finance'])->assertCreated();
+        $this->assertSame((string) $admin->id, DB::table('lanyard_audit_events')->where('action', 'group_created')->sole()->actor_id);
+        $this->assertDatabaseMissing('lanyard_audit_events', ['action' => 'admin_role_activated']);
+
+        $roles->revoke((string) $admin->id, Role::AccessAdmin, RoleScope::everything(), null);
+
+        $as()->getJson(route('admin.home'))->assertForbidden();
+    }
+
+    /**
+     * With standing roles a grant is power, so the checks for a verification
+     * from the last 5 minutes are what stands before anyone gains a role or
+     * does what's hardest to undo. Each still asks, and the list is exactly
+     * these.
+     */
+    public function test_with_standing_roles_the_five_minute_checks_stay(): void
+    {
+        config(['lanyard.admin.standing_roles' => true]);
+        $owner = $this->activeAdmin(Role::Owner, RoleScope::everything());
+        $someone = User::factory()->create();
+        $checked = [];
+
+        foreach ($this->consoleRoutes(['person' => (string) $someone->id]) as $route) {
+            if (! in_array('keyring.fresh:5m', Routes::getRoutes()->getByName($route['name'])->gatherMiddleware(), true)) {
+                continue;
+            }
+
+            $this->actingAs($owner)->withAssurance(Assurance::AAL2)->freshAt(now()->subMinutes(6))
+                ->call($route['method'], $route['uri'])
+                ->assertRedirect(route('keyring.confirm.challenge'));
+            $checked[] = $route['name'];
+        }
+
+        $this->assertSame([
+            'admin.activate', 'admin.activate.store',
+            'admin.people.offboard', 'admin.people.enable', 'admin.people.factors.reset',
+            'admin.keys.revoke', 'admin.activity.export',
+            'admin.roles', 'admin.roles.store', 'admin.roles.destroy', 'admin.roles.end',
+        ], $checked);
+    }
+
+    /**
+     * Standing roles make every grant power, so only true turns them on: a
+     * value meant as off, or any other, leaves roles just in time.
+     */
+    #[TestWith(['true', true])]
+    #[TestWith(['(true)', true])]
+    #[TestWith(['false', false])]
+    #[TestWith(['off', false])]
+    #[TestWith(['no', false])]
+    #[TestWith(['0', false])]
+    #[TestWith(['1', false])]
+    #[TestWith(['', false])]
+    public function test_only_true_turns_standing_roles_on(string $env, bool $standing): void
+    {
+        $saved = $_SERVER;
+        $_SERVER['LANYARD_ADMIN_STANDING_ROLES'] = $env;
+
+        try {
+            $this->assertSame($standing, (require config_path('lanyard.php'))['admin']['standing_roles']);
+        } finally {
+            $_SERVER = $saved;
+        }
     }
 
     public function test_a_role_whose_time_is_up_sends_its_admin_to_activate_again(): void
@@ -156,9 +254,9 @@ class ConsoleGuardTest extends TestCase
         $admin = $this->activeAdmin(Role::AccessAdmin, RoleScope::group($staff->id), minutes: 60);
 
         $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.home')), 'admin.home')
-            ->assertExactJson([]);
+            ->assertExactJson(['standing' => false]);
         $this->assertAppPage($this->actingAs($admin)->withAssurance(Assurance::AAL2)->getJson(route('admin.context')), 'admin.context')
-            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
+            ->assertJsonPath('adminRoles', [['role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM), 'active' => true]])
             ->assertJsonPath('breakGlass', [['name' => 'Sam Okafor', 'activeUntil' => now()->addHour()->utc()->format(DATE_ATOM)]])
             ->assertJsonPath('adminNav', [
                 ['title' => 'Console', 'items' => [['title' => 'Overview', 'href' => '/admin']]],
@@ -239,7 +337,11 @@ class ConsoleGuardTest extends TestCase
         $admin = User::factory()->withSecondFactor()->create();
         $roles = app(AdminRoles::class);
         $roles->grant((string) $admin->id, $role, $scope, null);
-        $roles->activate((string) $admin->id, $role, $scope, $minutes, 'Looking after the console');
+
+        // A standing role is active once granted, with nothing to activate.
+        if (! config('lanyard.admin.standing_roles')) {
+            $roles->activate((string) $admin->id, $role, $scope, $minutes, 'Looking after the console');
+        }
 
         return $admin;
     }

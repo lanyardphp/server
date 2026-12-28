@@ -37,6 +37,7 @@ const signedIn: Session = {
         name: 'Ada Lovelace',
         email: 'ada@example.test',
         emailVerified: true,
+        adminConsole: false,
     },
     name: 'Lanyard',
     now: '2026-12-19T12:00:00+00:00',

@@ -6,9 +6,9 @@ useHead({ title: 'Admin roles' });
 
 /**
  * Who may take which admin role over what, an owner's page: each role
- * with its end while it's active. An owner grants one here, ends someone's
- * activation early and revokes a role, each after a dialog that says what
- * it does; never their own.
+ * with its end while it's active, or held standing until it's revoked. An
+ * owner grants one here, ends someone's activation early and revokes a
+ * role, each after a dialog that says what it does; never their own.
  */
 const { data: page, refused, reload } = await useConsolePage<RolesPage>();
 const { change } = useChanges();
@@ -39,9 +39,16 @@ const revoke = (role: AdminRoleRow) =>
     <ConsoleRefused v-if="refused" :status="refused" />
     <template v-else-if="page">
         <ConsoleHeading title="Admin roles">
-            Who may take an admin role, and over what. Nobody holds one all the
-            time: each takes theirs for a while, with a reason. Or from the
-            terminal: <InlineCode>php artisan lanyard:admin</InlineCode>
+            <template v-if="page.standing">
+                Who holds an admin role, and over what: each holds theirs until
+                it’s revoked.
+            </template>
+            <template v-else>
+                Who may take an admin role, and over what. Nobody holds one all
+                the time: each takes theirs for a while, with a reason.
+            </template>
+            Or from the terminal:
+            <InlineCode>php artisan lanyard:admin</InlineCode>
         </ConsoleHeading>
 
         <RoleGrant :page="page" @changed="reload" />
@@ -77,12 +84,15 @@ const revoke = (role: AdminRoleRow) =>
                     <td>{{ role.scope ?? 'Everything' }}</td>
                     <td class="whitespace-nowrap">
                         <UBadge
-                            v-if="role.activeUntil === null"
+                            v-if="!role.active"
                             color="neutral"
                             variant="outline"
                         >
                             Not active
                         </UBadge>
+                        <UBadge v-else-if="role.activeUntil === null"
+                            >Active</UBadge
+                        >
                         <UBadge v-else
                             >Active until {{ until(role.activeUntil) }}</UBadge
                         >
@@ -129,7 +139,11 @@ const revoke = (role: AdminRoleRow) =>
                             <UModal
                                 :open="revoking === role.id"
                                 :title="`Revoke ${roleName(role)} from ${role.person}?`"
-                                description="They may no longer take it, and it ends now if it’s active. Only a new grant gives it back."
+                                :description="
+                                    page.standing
+                                        ? 'What it lets them do in the console stops now. Only a new grant gives it back.'
+                                        : 'They may no longer take it, and it ends now if it’s active. Only a new grant gives it back.'
+                                "
                                 @update:open="
                                     revoking = $event ? role.id : null
                                 "

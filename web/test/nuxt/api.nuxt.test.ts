@@ -516,6 +516,7 @@ describe('the person header', () => {
                     user: {
                         name: 'Two-Factor User',
                         email: '2fa@keyring.test',
+                        adminConsole: false,
                     },
                 },
                 () => h('h1', 'Agents'),

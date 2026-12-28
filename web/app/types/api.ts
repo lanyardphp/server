@@ -11,13 +11,18 @@ export type AdminRoleTag = {
     role: string;
     /** The group or app it's narrowed to, or null for everything. */
     scope: string | null;
+    /** When an activation ends, or null: not active, or standing. */
     activeUntil: string | null;
+    /** Active now: until activeUntil, or standing (lanyard.admin.standing_roles), with no end. */
+    active: boolean;
 };
 
 /** The signed-in person, as the headers' menu shows them. */
 export type SignedInUser = {
     name: string;
     email: string;
+    /** They may take an admin role, active or not: the menu offers the console. */
+    adminConsole: boolean;
 };
 
 /** One link in the admin nav, with an optional count beside it. */
@@ -47,7 +52,7 @@ export type DemoLocation = {
 
 /** The session, as GET /api/session answers it. */
 export type Session = {
-    user: { name: string; email: string; emailVerified: boolean } | null;
+    user: (SignedInUser & { emailVerified: boolean }) | null;
     /** The tenant's name, APP_NAME. */
     name: string;
     /** Laravel's clock, which the test clock moves. */
@@ -307,6 +312,12 @@ export type AdminContext = {
     breakGlass: BreakGlass[];
 };
 
+/** /admin, Overview: the frame's roles, with whether a grant is the role itself. */
+export type OverviewPage = {
+    /** A grant is the role itself (lanyard.admin.standing_roles), with nothing to take. */
+    standing: boolean;
+};
+
 /** One of the roles someone may take, on the activation page: its ID and its whole name besides. */
 export type ActivationRole = AdminRoleTag & {
     id: number;
@@ -337,6 +348,8 @@ export type RolesPage = {
     roles: AdminRoleRow[];
     groups: { name: string; displayName: string }[];
     apps: { id: string; name: string }[];
+    /** A grant is the role itself (lanyard.admin.standing_roles), with nothing to take. */
+    standing: boolean;
 };
 
 /** One app in the console's lists. */

@@ -13,8 +13,9 @@ use Lanyard\Models\Client;
 
 /**
  * What the admin console's frame shows around every page: the nav as far
- * as the admin's roles reach, their roles with when each active one ends,
- * and any owner activated from the shell (break-glass).
+ * as the admin's roles reach, their roles with whether each is active and
+ * when an activation ends (a standing one doesn't), and any owner activated
+ * from the shell (break-glass).
  *
  * @internal
  */
@@ -63,7 +64,7 @@ final readonly class ConsoleContext
         return Str::replaceStart('/api/', '/', route($route, absolute: false));
     }
 
-    /** @return array{adminNav: list<array{title: string, items: list<array{title: string, href: string}>}>, adminRoles: list<array{role: string, scope: string|null, activeUntil: string|null}>, breakGlass: list<array{name: string, activeUntil: string|null}>} */
+    /** @return array{adminNav: list<array{title: string, items: list<array{title: string, href: string}>}>, adminRoles: list<array{role: string, scope: string|null, activeUntil: string|null, active: bool}>, breakGlass: list<array{name: string, activeUntil: string|null}>} */
     public function of(string $adminId): array
     {
         return [
@@ -95,13 +96,13 @@ final readonly class ConsoleContext
         return $groups;
     }
 
-    /** @return list<array{role: string, scope: string|null, activeUntil: string|null}> the admin roles they may take, each with when it ends if it's active */
+    /** @return list<array{role: string, scope: string|null, activeUntil: string|null, active: bool}> the admin roles they may take, each with whether it's active and when an activation ends */
     public function roles(string $adminId): array
     {
         return $this->tags($this->roles->of($adminId));
     }
 
-    /** @return array{role: string, scope: string|null, activeUntil: string|null} the role as the console names it, with when it ends if it's active */
+    /** @return array{role: string, scope: string|null, activeUntil: string|null, active: bool} the role as the console names it, with whether it's active and when an activation ends */
     public function tag(AdminRole $role): array
     {
         return $this->tags([$role])[0];
@@ -112,7 +113,7 @@ final readonly class ConsoleContext
      * they're over read once for them all.
      *
      * @param  list<AdminRole>  $roles
-     * @return list<array{role: string, scope: string|null, activeUntil: string|null}>
+     * @return list<array{role: string, scope: string|null, activeUntil: string|null, active: bool}>
      */
     public function tags(array $roles): array
     {
@@ -129,7 +130,9 @@ final readonly class ConsoleContext
                 $role->scope->clientId() !== null => (string) ($apps[$role->scope->clientId()] ?? $role->scope->clientId()),
                 default => null,
             },
-            'activeUntil' => $role->activeUntil?->format(DATE_ATOM),
+            // A standing role has no end, whatever activation from before the switch still runs.
+            'activeUntil' => $role->standing ? null : $role->activeUntil?->format(DATE_ATOM),
+            'active' => $role->isActive(),
         ], $roles);
     }
 

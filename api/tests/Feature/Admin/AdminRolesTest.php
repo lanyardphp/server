@@ -73,13 +73,26 @@ class AdminRolesTest extends OidcTestCase
 
         $this->assertAppPage($this->console()->getJson(route('admin.roles')), 'admin.roles')->assertExactJson([
             'roles' => [
-                ['id' => $this->roleId($this->dana, Role::AccessAdmin), 'personId' => (string) $this->dana->id, 'person' => 'Dana Reyes', 'email' => 'dana@example.com', 'role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => null, 'canChange' => true],
-                ['id' => $this->roleId($this->dana, Role::AppAdmin), 'personId' => (string) $this->dana->id, 'person' => 'Dana Reyes', 'email' => 'dana@example.com', 'role' => 'App admin', 'scope' => 'Payroll', 'activeUntil' => '2026-12-23T10:15:00+00:00', 'canChange' => true],
-                ['id' => $this->roleId($this->sam, Role::Owner), 'personId' => (string) $this->sam->id, 'person' => 'Sam Okafor', 'email' => 'sam@example.com', 'role' => 'Owner', 'scope' => null, 'activeUntil' => '2026-12-23T14:00:00+00:00', 'canChange' => false],
+                ['id' => $this->roleId($this->dana, Role::AccessAdmin), 'personId' => (string) $this->dana->id, 'person' => 'Dana Reyes', 'email' => 'dana@example.com', 'role' => 'Access admin', 'scope' => 'Staff', 'activeUntil' => null, 'active' => false, 'canChange' => true],
+                ['id' => $this->roleId($this->dana, Role::AppAdmin), 'personId' => (string) $this->dana->id, 'person' => 'Dana Reyes', 'email' => 'dana@example.com', 'role' => 'App admin', 'scope' => 'Payroll', 'activeUntil' => '2026-12-23T10:15:00+00:00', 'active' => true, 'canChange' => true],
+                ['id' => $this->roleId($this->sam, Role::Owner), 'personId' => (string) $this->sam->id, 'person' => 'Sam Okafor', 'email' => 'sam@example.com', 'role' => 'Owner', 'scope' => null, 'activeUntil' => '2026-12-23T14:00:00+00:00', 'active' => true, 'canChange' => false],
             ],
             'groups' => [['name' => 'staff', 'displayName' => 'Staff']],
             'apps' => [['id' => $this->client->id, 'name' => 'App A'], ['id' => $this->payroll->id, 'name' => 'Payroll']],
+            'standing' => false,
         ]);
+    }
+
+    public function test_with_standing_roles_the_list_has_every_grant_active_with_no_end(): void
+    {
+        $this->eligible();
+        config(['lanyard.admin.standing_roles' => true]);
+
+        // Sam's activation from before the switch still runs, but a standing role has no end.
+        $this->assertAppPage($this->console()->getJson(route('admin.roles')), 'admin.roles')
+            ->assertJsonPath('roles.*.activeUntil', [null, null])
+            ->assertJsonPath('roles.*.active', [true, true])
+            ->assertJsonPath('standing', true);
     }
 
     public function test_the_list_reads_the_groups_and_apps_as_often_however_many_roles_it_has(): void
@@ -134,6 +147,18 @@ class AdminRolesTest extends OidcTestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['role' => 'Dana Reyes may already take Owner.']);
         $this->assertSame(3, $granted());
+    }
+
+    public function test_with_standing_roles_a_grant_says_they_hold_the_role(): void
+    {
+        config(['lanyard.admin.standing_roles' => true]);
+        $grant = fn () => $this->console()->postJson(route('admin.roles.store'), ['person' => 'dana@example.com', 'role' => 'access-admin', 'scope' => 'group:staff']);
+
+        $grant()->assertOk()->assertJsonPath('message', 'Dana Reyes now holds Access admin for Staff.');
+        $grant()->assertUnprocessable()->assertJsonValidationErrors(['role' => 'Dana Reyes already holds Access admin for Staff.']);
+        $this->console()->deleteJson(route('admin.roles.destroy', $this->roleId($this->dana, Role::AccessAdmin)))
+            ->assertOk()
+            ->assertJsonPath('message', 'Dana Reyes no longer holds Access admin for Staff.');
     }
 
     public function test_granting_is_refused_for_nobody_someone_who_cant_sign_in_or_themselves(): void

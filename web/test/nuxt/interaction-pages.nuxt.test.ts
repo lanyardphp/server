@@ -15,7 +15,12 @@ mockNuxtImport('navigateTo', () => navigateTo);
 type Sent = { method: string; url: string; body: unknown };
 
 const session: Session = {
-    user: { name: 'Ada', email: 'ada@example.test', emailVerified: true },
+    user: {
+        name: 'Ada',
+        email: 'ada@example.test',
+        emailVerified: true,
+        adminConsole: false,
+    },
     name: 'Lanyard',
     now: '2026-12-19T12:00:00+00:00',
     status: null,

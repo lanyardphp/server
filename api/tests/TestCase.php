@@ -44,8 +44,8 @@ abstract class TestCase extends BaseTestCase
         'profile.edit' => ['mustVerifyEmail', 'pendingEmail', 'emailChangeKeys'],
         'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'mustChangePassword'],
         'admin.context' => ['adminNav', 'adminRoles', 'breakGlass'],
-        'admin.home' => [],
-        'admin.activate' => ['roles' => ['*' => ['id', 'role', 'label', 'scope', 'activeUntil']], 'durations', 'preselected'],
+        'admin.home' => ['standing'],
+        'admin.activate' => ['roles' => ['*' => ['id', 'role', 'label', 'scope', 'activeUntil', 'active']], 'durations', 'preselected'],
         'admin.apps' => ['agents', 'kind', 'counts' => ['all'], 'apps' => ['*' => self::APP_ROW], 'waiting' => ['*' => ['name', 'app', 'at']], 'signingKey', 'canAddApp'],
         'admin.agents' => ['agents', 'apps' => ['*' => self::APP_ROW]],
         'admin.apps.create' => [],
@@ -57,9 +57,10 @@ abstract class TestCase extends BaseTestCase
         ],
         'admin.keys' => ['keys' => ['*' => ['kid', 'state', 'retiredAt']], 'canManage'],
         'admin.roles' => [
-            'roles' => ['*' => ['id', 'personId', 'person', 'email', 'role', 'scope', 'activeUntil', 'canChange']],
+            'roles' => ['*' => ['id', 'personId', 'person', 'email', 'role', 'scope', 'activeUntil', 'active', 'canChange']],
             'groups' => ['*' => ['name', 'displayName']],
             'apps' => ['*' => ['id', 'name']],
+            'standing',
         ],
         'admin.requests' => [
             'state',
