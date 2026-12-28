@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Artisan;
 use Keyring\Models\Authenticator;
 use Lanyard\Access\Groups;
 use Lanyard\Access\Members;
@@ -73,6 +74,15 @@ class DatabaseSeeder extends Seeder
     {
         if (! app()->environment(self::ENVIRONMENTS)) {
             throw new RuntimeException('The demo accounts have published passwords and TOTP secrets, so they\'re only seeded with APP_ENV='.implode(', ', self::ENVIRONMENTS).'.');
+        }
+
+        // Developing, the seed makes the first signing keys, unless there are
+        // some already: no app can sign anyone in without them. They come
+        // first, so without LANYARD_SECRETS the seed stops before it makes
+        // anything. Not under test, where the PHP tests that need keys
+        // install premade ones and the e2e app's specs sign in to no app.
+        if (app()->isLocal()) {
+            Artisan::call('lanyard:keys:rotate', ['--if-missing' => true]);
         }
 
         // Password only. Everyone needs a second factor here, so signing in
