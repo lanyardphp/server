@@ -43,7 +43,7 @@ class DashboardTest extends TestCase
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
             ->assertJsonPath('demoSettings', [
                 'locator' => null,
-                'breachCheck' => ['signIns' => false, 'newPasswords' => false],
+                'breachCheck' => ['signIns' => false],
                 'emailPreviews' => false,
             ]);
 
@@ -51,7 +51,7 @@ class DashboardTest extends TestCase
 
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
             ->assertJsonPath('demoSettings.locator', 'demo')
-            ->assertJsonPath('demoSettings.breachCheck', ['signIns' => true, 'newPasswords' => true]);
+            ->assertJsonPath('demoSettings.breachCheck', ['signIns' => true]);
 
         config(['keyring.devices.locator' => HeaderLocator::class]);
 
@@ -144,6 +144,45 @@ class DashboardTest extends TestCase
                 'signedInAt' => now()->toIso8601String(),
                 'factors' => ['password', 'totp'],
                 'assurance' => 'AAL2',
+                'lapsed' => false,
+            ]);
+    }
+
+    /**
+     * Past AAL2's idle limit (an hour) the session stays signed in at AAL1,
+     * so the panel still says how it signed in, and that it holds less now.
+     * Confirming both factors again brings AAL2 back, and the line goes.
+     */
+    public function test_the_session_panel_says_when_the_level_it_signed_in_at_has_lapsed()
+    {
+        $signedInAt = $this->freezeSecond();
+        $user = User::factory()->create();
+        $totp = Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $this->totpCode($totp)])
+            ->assertRedirect('/dashboard');
+
+        $this->travel(61)->minutes();
+
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('session', [
+                'signedInAt' => $signedInAt->toIso8601String(),
+                'factors' => ['password', 'totp'],
+                'assurance' => 'AAL1',
+                'lapsed' => true,
+            ]);
+
+        $this->get(route('security.edit'))->assertRedirect(route('keyring.confirm.challenge'));
+        $this->postJson(route('keyring.confirm.verify', 'totp'), ['code' => $this->totpCode($totp)])->assertAccepted();
+        $this->postJson(route('keyring.confirm.verify', 'password'), ['password' => 'password'])->assertOk();
+
+        $this->getJson(route('dashboard'))
+            ->assertJsonPath('session', [
+                'signedInAt' => $signedInAt->toIso8601String(),
+                'factors' => ['password', 'totp'],
+                'assurance' => 'AAL2',
+                'lapsed' => false,
             ]);
     }
 
@@ -168,24 +207,6 @@ class DashboardTest extends TestCase
         $this->actingAs(User::factory()->withSecondFactor()->create());
 
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('yourApps', ['open' => [], 'requestable' => []]);
-    }
-
-    /**
-     * Left unset, Keyring checks new passwords in production, but sign ins
-     * are only checked when the setting says so.
-     */
-    public function test_the_breach_check_card_tells_new_passwords_from_sign_ins()
-    {
-        $this->actingAs(User::factory()->withSecondFactor()->create());
-        $this->app['env'] = 'production';
-        // Unset, as the app ships. Nothing here calls the API.
-        config(['keyring.passwords.uncompromised' => null]);
-
-        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => true]);
-
-        config(['keyring.passwords.uncompromised' => false]);
-
-        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')->assertJsonPath('demoSettings.breachCheck', ['signIns' => false, 'newPasswords' => false]);
     }
 
     /**

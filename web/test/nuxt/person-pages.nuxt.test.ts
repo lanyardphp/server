@@ -51,6 +51,7 @@ const dashboard: DashboardPage = {
         signedInAt: new Date().toISOString(),
         factors: ['password', 'totp'],
         assurance: 'AAL2',
+        lapsed: false,
     },
     yourApps: {
         open: [
@@ -63,7 +64,7 @@ const dashboard: DashboardPage = {
     connectedApps: [],
     demoSettings: {
         locator: null,
-        breachCheck: { signIns: false, newPasswords: false },
+        breachCheck: { signIns: false },
         emailPreviews: false,
     },
 };
@@ -483,6 +484,31 @@ describe('the dashboard', () => {
         expect(session.text()).toMatch(
             /Signed in at \d\d:\d\d with your password and authenticator app\s*Two factors \(AAL2\)/,
         );
+        expect(session.text()).not.toContain('It’s been a while');
+
+        page.unmount();
+    });
+
+    test('says so when the level it signed in at has lapsed', async () => {
+        answering({
+            'GET /api/dashboard': [
+                200,
+                {
+                    ...dashboard,
+                    session: {
+                        ...dashboard.session,
+                        assurance: 'AAL1',
+                        lapsed: true,
+                    },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        const session = page.get('[aria-label="Your session"]');
+        expect(session.text()).toMatch(
+            /with your password and authenticator app\s*One factor \(AAL1\)\s*It’s been a while, so that counts for less now\. Anything that needs more asks you to confirm it’s you again\./,
+        );
 
         page.unmount();
     });
@@ -572,6 +598,80 @@ describe('the dashboard', () => {
             'You can’t ask for that app now. The list above shows what you can open and ask for.',
         );
         expect(page.text()).not.toContain('(client_id)');
+
+        page.unmount();
+    });
+
+    test('lists the apps to open, with nothing to say there are none', async () => {
+        answering({ 'GET /api/dashboard': [200, dashboard] });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        const yourApps = page.get('section[aria-labelledby="your-apps"]');
+        expect(yourApps.get('a').attributes('href')).toBe(
+            'https://wiki.test/login',
+        );
+        expect(yourApps.find('p').exists()).toBe(false);
+
+        page.unmount();
+    });
+
+    test.each([
+        ['nothing to ask for', []],
+        [
+            'only one already asked for',
+            [
+                {
+                    ...dashboard.yourApps.requestable[0]!,
+                    requestState: 'pending',
+                },
+            ],
+        ],
+    ])(
+        'says there are no apps to open yet, not to ask for one, with %s',
+        async (_, requestable) => {
+            answering({
+                'GET /api/dashboard': [
+                    200,
+                    { ...dashboard, yourApps: { open: [], requestable } },
+                ],
+            });
+            const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+            expect(
+                page.get('section[aria-labelledby="your-apps"] p').text(),
+            ).toBe('No apps to open from here yet.');
+
+            page.unmount();
+        },
+    );
+
+    test('with no apps to open yet, says one can be asked for below where there is one to ask for', async () => {
+        answering({
+            'GET /api/dashboard': [
+                200,
+                {
+                    ...dashboard,
+                    yourApps: { ...dashboard.yourApps, open: [] },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        expect(page.get('section[aria-labelledby="your-apps"] p').text()).toBe(
+            'No apps to open from here yet. You can ask for access to one below.',
+        );
+
+        page.unmount();
+    });
+
+    test('has things to try only where the demo runs', async () => {
+        answering({
+            'GET /api/dashboard': [200, { ...dashboard, demoSettings: null }],
+        });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        expect(page.find('[aria-label="Your session"]').exists()).toBe(true);
+        expect(page.text()).not.toContain('Things to try');
 
         page.unmount();
     });
@@ -720,9 +820,55 @@ describe('the profile page', () => {
 
         page.unmount();
     });
+
+    test('the email address card says what a change takes', async () => {
+        answering({
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+        const page = await mountInApp(() => h(Profile), '/settings/profile');
+
+        expect(page.get('[aria-labelledby="email-address"] p').text()).toBe(
+            'A change has to be confirmed from the new address, and the old one can undo it.',
+        );
+
+        page.unmount();
+    });
 });
 
 describe('the security page', () => {
+    test('the log says what was done about something unusual as ours', async () => {
+        answering({
+            'GET /api/settings/security': [
+                200,
+                {
+                    ...security,
+                    activity: [
+                        {
+                            id: '1',
+                            type: 'risk_step_up',
+                            severity: 'warning',
+                            factor: null,
+                            meta: { reasons: ['A new country.'] },
+                            device: null,
+                            ip: null,
+                            at: '2026-12-19T09:00:00+00:00',
+                        },
+                    ],
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        expect(
+            page.get('[aria-labelledby="recent-activity"]').text(),
+        ).toContain('Something looked unusual, so we asked for another step');
+
+        page.unmount();
+    });
+
     test('asks for the password before a first second factor, then begins again with it', async () => {
         answering({
             'GET /api/settings/security': [
@@ -1238,6 +1384,27 @@ describe('the start page', () => {
         expect(page.findAll('a').map((link) => link.text())).toContain(
             'Log in',
         );
+        expect(page.get('main h1').text()).toBe('Lanyard, running locally');
+        expect(page.text()).toContain('Things to try');
+
+        page.unmount();
+    });
+
+    test('is the organisation’s own where the demo doesn’t run, with nothing of the demo', async () => {
+        useState('session').value = { ...signedIn, user: null, name: 'Acme' };
+        answering({ 'GET /api/': [200, {}] });
+        const page = await mountInApp(() => h(Welcome), '/');
+
+        expect(page.get('main h1').text()).toBe('Acme');
+        expect(page.get('main h1 + p').text()).toBe(
+            'This is where you sign in to your organisation’s apps.',
+        );
+        expect(page.findAll('a').map((link) => link.text())).toContain(
+            'Log in',
+        );
+        expect(page.text()).not.toContain('Lanyard docs');
+        expect(page.text()).not.toMatch(/demo/i);
+        expect(page.text()).not.toContain('Things to try');
 
         page.unmount();
     });

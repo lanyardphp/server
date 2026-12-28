@@ -184,7 +184,7 @@ return [
     */
 
     'passwords' => [
-        'context' => ['Keyring', 'Entity', 'Laravel', 'Starter Kit'],
+        'context' => ['Lanyard'],
         // Unset (or empty) leaves Keyring's default: null.
         'uncompromised' => match ($check = env('BREACHED_PASSWORD_CHECK')) {
             null, '' => null,

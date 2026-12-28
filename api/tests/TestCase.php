@@ -35,10 +35,10 @@ abstract class TestCase extends BaseTestCase
     private const array APP_PAGES = [
         'home' => [],
         'dashboard' => [
-            'session' => ['signedInAt', 'factors', 'assurance'],
+            'session' => ['signedInAt', 'factors', 'assurance', 'lapsed'],
             'yourApps' => ['open', 'requestable'],
             'connectedApps',
-            'demoSettings' => ['locator', 'breachCheck' => ['signIns', 'newPasswords'], 'emailPreviews'],
+            'demoSettings' => ['locator', 'breachCheck' => ['signIns'], 'emailPreviews'],
         ],
         'agents' => ['agents'],
         'profile.edit' => ['mustVerifyEmail', 'pendingEmail', 'emailChangeKeys'],

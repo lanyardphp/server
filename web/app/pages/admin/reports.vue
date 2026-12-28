@@ -82,11 +82,10 @@ const tabPath = (tab: ReportTab) =>
                 </ReportBar>
                 <p class="max-w-[70ch] text-[13.5px] text-soft">
                     Seen means a sign in at an app, which is kept as long as the
-                    account; a request in one of their sessions, which Keyring
-                    keeps only until the session ends; or a sign in here, which
-                    Keyring’s security log keeps for
-                    {{ page.inactive.logDays }} days. Offboarded people are left
-                    out.
+                    account; a request in one of their sessions, which is kept
+                    only until the session ends; or a sign in here, which the
+                    security log keeps for {{ page.inactive.logDays }} days.
+                    Offboarded people are left out.
                 </p>
             </ConsolePanel>
 
