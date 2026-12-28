@@ -46,7 +46,7 @@ class AdminActivationTest extends TestCase
         $row = DB::table(self::TABLE)->where('action', 'admin_role_activated')->sole();
         $this->assertSame([(string) $this->sam->id, (string) $this->sam->id, 'Adding the payroll app', ['role' => 'owner', 'active_until' => '2026-12-23T11:00:00Z', 'minutes' => 60]], [$row->user_id, $row->actor_id, $row->reason, json_decode((string) $row->details, true)]);
         $this->console()->getJson(route('admin.context'))
-            ->assertJsonPath('adminRoles', [['role' => 'Owner', 'scope' => null, 'activeUntil' => '2026-12-23T11:00:00+00:00']]);
+            ->assertJsonPath('adminRoles', [['role' => 'Owner', 'scope' => null, 'activeUntil' => '2026-12-23T11:00:00+00:00', 'active' => true]]);
         $this->console()->getJson(route('admin.home'))->assertOk();
     }
 
@@ -59,8 +59,8 @@ class AdminActivationTest extends TestCase
 
         $this->assertAppPage($this->console()->getJson(route('admin.activate')), 'admin.activate')->assertExactJson([
             'roles' => [
-                ['id' => $owner->id, 'role' => 'Owner', 'label' => 'Owner', 'scope' => null, 'activeUntil' => null],
-                ['id' => $access->id, 'role' => 'Access admin', 'label' => 'Access admin for Staff', 'scope' => 'Staff', 'activeUntil' => '2026-12-23T10:15:00+00:00'],
+                ['id' => $owner->id, 'role' => 'Owner', 'label' => 'Owner', 'scope' => null, 'activeUntil' => null, 'active' => false],
+                ['id' => $access->id, 'role' => 'Access admin', 'label' => 'Access admin for Staff', 'scope' => 'Staff', 'activeUntil' => '2026-12-23T10:15:00+00:00', 'active' => true],
             ],
             'durations' => [15, 60, 240],
             'preselected' => 60,

@@ -10,6 +10,7 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads thes
 | `LANYARD_MINIMUM_ACR` | the provider's minimum level for every sign in | the weakest level |
 | `LANYARD_RETIRED_KEY_RETENTION_HOURS` | how long a retired signing key stays in the JWKS | 168 (a week) |
 | `LANYARD_REFRESH_TOKEN_TTL` | how long a refresh token lasts, in seconds | 1209600 (14 days) |
+| `LANYARD_ADMIN_STANDING_ROLES` | whether an admin role is held for as long as it's granted, instead of taken for a while with a reason ([Standing admin roles](#standing-admin-roles)) | `false` |
 | `LANYARD_SIGNALS_MAX_AGE` | how long after its `iat` a pushed security event token is accepted, in seconds | 86400 (24 hours) |
 | `LANYARD_QUEUE_CONNECTION` | the queue connection for back-channel logout and security event jobs | the app's default |
 | `LANYARD_QUEUE` | the queue for the same jobs (a worker must listen to it) | the app's default |
@@ -34,6 +35,31 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads thes
 | `OCTANE_STATE_FILE` | where Octane keeps its server's state | `storage/logs/octane-server-state.json` |
 | `OCTANE_ROADRUNNER_COMMAND` | RoadRunner's worker command | `vendor/bin/roadrunner-worker` |
 | `OCTANE_ROADRUNNER_HTTP_MIDDLEWARE` | RoadRunner's HTTP middleware | `static` |
+
+## Standing admin roles
+
+Admin roles are held just in time: a grant only makes someone eligible, and they take the role on the activation page for a while (4 hours at most), with a reason the audit log keeps, after verifying again. With `LANYARD_ADMIN_STANDING_ROLES=true`, a grant is the role, active until it's revoked:
+
+- `/admin` opens for anyone granted a role, with nothing to activate. The activation page's routes (`/api/admin/activate`) answer 404, and the console's header shows a standing role by its name alone.
+- `lanyard:break-glass` refuses: `lanyard:admin grant <login> owner` makes an owner at once ([operations.md](operations.md#break-glass)).
+- The audit log keeps who granted and who revoked each role, and every change an admin makes names them, as it does just in time.
+
+These checks stay:
+
+- Every console page and change asks for a second factor and a verification from the last 15 minutes.
+- Offboarding, letting someone sign in again, resetting someone's sign-in methods, revoking a signing key, exporting the activity log, and Admin roles (the list, granting, revoking and ending) ask for one from the last 5 minutes. With standing roles a grant is power, so this check comes before anyone gains a role.
+- Each role may do what it does just in time, over the same group or app, and only an owner acts on someone who may take an admin role.
+- Someone the server stops letting sign in is signed out at their next request, whatever roles they hold.
+
+What you give up:
+
+- Every grant is power all the time, and nothing limits how long a role is held.
+- No reason for each use, and no `admin_role_activated` or `admin_role_ended` rows: for roles, the log keeps who granted and who revoked them.
+- No verification just before taking power, which activating asks for (one from the last 5 minutes).
+- A session stolen within 15 minutes of its last verification acts with every role granted, not only the active ones. The 15-minute verification still bounds it, not the session's whole life.
+- No break-glass, with its alert in the log and its banner in the console: the `admin_role_granted` row with no actor is the only record of a new owner made from the server.
+
+The setting is read at each request, and the switch itself isn't in the audit log. Switched on, every grant has its powers at once. Switched off, every grant without a running activation is eligible only. An activation from before the switch runs to its time and ends with one `expired` `admin_role_ended` row. Start the app again after changing it ([operations.md](operations.md#after-changing-env)).
 
 ## In production
 

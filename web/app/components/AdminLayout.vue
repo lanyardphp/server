@@ -9,11 +9,12 @@ import type {
 /**
  * The admin console's frame: a flat header with Lanyard's mark, the
  * issuer's host and each admin role active now with its end, leading to
- * where it ends early, then the grouped nav beside the page. Below md the
- * nav opens as a sheet from the header's "Toggle sidebar" button; with no
- * link to show (someone never made an admin, or with no role active)
- * there's neither. While an owner is activated from the shell
- * (break-glass), every admin sees it above the page.
+ * where it ends early (a standing role by its name alone, with nowhere to
+ * lead), then the grouped nav beside the page. Below md the nav opens as a
+ * sheet from the header's "Toggle sidebar" button; with no link to show
+ * (someone never made an admin, or with no role active) there's neither.
+ * While an owner is activated from the shell (break-glass), every admin
+ * sees it above the page.
  */
 const { nav, roles, breakGlass, user } = defineProps<{
     nav: AdminNavGroup[];
@@ -26,12 +27,17 @@ const host = location.host;
 const route = useRoute();
 const sheetOpen = ref(false);
 
-const activeRoleLabels = computed(() =>
-    roles.flatMap((role) =>
-        role.activeUntil === null
-            ? []
-            : [`${roleName(role)} · until ${until(role.activeUntil)}`],
-    ),
+const activeRoles = computed(() =>
+    roles
+        .filter((role) => role.active)
+        .map((role) =>
+            role.activeUntil === null
+                ? { label: roleName(role), ends: false }
+                : {
+                      label: `${roleName(role)} · until ${until(role.activeUntil)}`,
+                      ends: true,
+                  },
+        ),
 );
 </script>
 
@@ -64,19 +70,21 @@ const activeRoleLabels = computed(() =>
             >
                 {{ host }}
             </span>
-            <ULink
-                v-for="label in activeRoleLabels"
-                :key="label"
-                raw
-                to="/admin/activate"
-                :aria-label="`${label}, your admin roles`"
-                :aria-current="
-                    route.path === '/admin/activate' ? 'page' : undefined
-                "
-                class="rounded-md"
-            >
-                <UBadge>{{ label }}</UBadge>
-            </ULink>
+            <template v-for="{ label, ends } in activeRoles" :key="label">
+                <ULink
+                    v-if="ends"
+                    raw
+                    to="/admin/activate"
+                    :aria-label="`${label}, your admin roles`"
+                    :aria-current="
+                        route.path === '/admin/activate' ? 'page' : undefined
+                    "
+                    class="rounded-md"
+                >
+                    <UBadge>{{ label }}</UBadge>
+                </ULink>
+                <UBadge v-else>{{ label }}</UBadge>
+            </template>
             <div class="flex-1" />
             <ThemeSwitch />
             <UserMenu v-if="user" :user="user" />

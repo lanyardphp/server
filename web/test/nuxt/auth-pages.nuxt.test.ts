@@ -216,6 +216,7 @@ describe("a Keyring page's props", () => {
                         name: 'Ada',
                         email: 'ada@example.test',
                         emailVerified: true,
+                        adminConsole: false,
                     },
                 },
             ],

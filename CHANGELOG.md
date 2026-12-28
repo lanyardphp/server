@@ -2,6 +2,11 @@
 
 Lanyard's identity provider, released together with Lanyard's packages, at their version. The packages' changes are in [the monorepo's changelog](https://github.com/lanyardphp/lanyard/blob/main/CHANGELOG.md). The versions are semantic, as 0.x versions are: a patch version fixes and keeps what [`docs/public-api.md`](docs/public-api.md) lists, while a minor version adds and, before 1.0.0, may also remove or change a part of it. Security fixes go into the newest minor version ([SECURITY.md](SECURITY.md)), and [`docs/upgrading.md`](docs/upgrading.md) says how to move an install to a new release and what a minor version's changes ask of it.
 
+## Unreleased
+
+- An "Admin console" link in the account menu for anyone who may take an admin role, active or not. It opens `/admin`, which sends them on to the activation page when they have no role active.
+- Standing admin roles (`LANYARD_ADMIN_STANDING_ROLES=true`), off by default: a grant is the role, active until it's revoked, with nothing to activate. The console keeps its second factor, 15-minute verification and 5-minute checks; [`docs/environment.md`](docs/environment.md#standing-admin-roles) says what standing roles give up.
+
 ## 0.2.0 (2026-12-26)
 
 0.2.0, the first release. 0.1.0 named an internal line, the starter kit `main` carried from 2026-11-24, and was never published, so 0.2.0 is the first version anyone can install: the first list is what the server offers, and the list after it what changed since that line, which [`docs/upgrading.md`](docs/upgrading.md#to-020-from-main-or-the-010-line) says how to take.

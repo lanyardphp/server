@@ -6,6 +6,7 @@ use App\Admin\ConsoleAuthorizer;
 use App\Admin\ConsoleContext;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -26,8 +27,10 @@ use Lanyard\Models\Client;
  * route here needs GrantRoles): the list says whose session is worth
  * stealing. An owner grants a role to someone by the address they sign in
  * with, over everything, a group or an app, revokes one, and ends someone's
- * activation early. Nobody changes their own, through AdminRoles::allows()
- * on the eligibility's person. Each change is in the audit log by the owner.
+ * activation early (just in time; with standing roles a grant is active
+ * until it's revoked). Nobody changes their own, through
+ * AdminRoles::allows() on the eligibility's person. Each change is in the
+ * audit log by the owner.
  *
  * @internal
  */
@@ -41,7 +44,7 @@ final class AdminRolesController extends Controller
         private readonly Clients $clients,
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, Repository $config): JsonResponse
     {
         $adminId = self::adminId($request);
         $roles = $this->roles->all();
@@ -63,6 +66,8 @@ final class AdminRolesController extends Controller
             // Agents name themselves, so a grant over one is the shell's (lanyard:admin grant --client).
             'apps' => array_values($this->clients->all()->reject(fn (Client $client) => $client->revoked || $client->metadata_document)
                 ->map(fn (Client $client) => ['id' => $client->id, 'name' => $client->name])->all()),
+            // Whether a grant is the role itself (lanyard.admin.standing_roles), not one to take for a while.
+            'standing' => (bool) $config->get('lanyard.admin.standing_roles'),
         ]);
     }
 

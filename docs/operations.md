@@ -14,6 +14,8 @@ For the person who'll be the owner (`you@example.com` below), in this order:
 4. Make them an owner for an hour. This skips the console's verification from the last few minutes, writes `break_glass_activated` with the reason to the audit log, logs an alert, and every admin page says so while it lasts. The console still asks them to sign in with a second factor and to verify again.
 5. In the console, fix what locked everyone out, and let a second person be an owner (Admin roles) so one lost phone can't do it again. The hour ends on its own, and nothing of it is left after.
 
+With standing admin roles (`LANYARD_ADMIN_STANDING_ROLES=true`, [environment.md](environment.md#standing-admin-roles)), step 1's grant already makes them an owner, so skip step 4, which `lanyard:break-glass` refuses. Nothing alerts the log and no banner shows: the `admin_role_granted` row with no actor is the only record, and they stay an owner until the grant is revoked.
+
 ### With Docker
 
 <!-- check: docker-admin-list -->

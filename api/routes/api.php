@@ -48,7 +48,8 @@ require __DIR__.'/settings.php';
 // The data of the admin console's pages, which the Nuxt app shows, and what
 // they change. Every one wants a second factor and a verification from the
 // last 15 minutes; then the admin middleware wants an admin role active now
-// (a 403 with the reason "activate" for someone eligible with none).
+// (a 403 with the reason "activate" for someone eligible with none, just in
+// time; with standing roles every grant is active).
 Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
     ->prefix('admin')
     ->name('admin.')
@@ -57,7 +58,8 @@ Route::middleware(['auth', 'verified', 'keyring:aal2', 'keyring.fresh:15m'])
             // The console's frame around every page: its nav, the admin's roles, any break-glass owner.
             Route::get('context', [ConsoleController::class, 'context'])->name('context');
             // Taking a role wants a verification from the last 5 minutes, and so does its form, so
-            // nothing typed in it is lost to one; ending one's own early doesn't.
+            // nothing typed in it is lost to one; ending one's own early doesn't. Just in time only:
+            // with standing roles (lanyard.admin.standing_roles) each answers 404.
             Route::get('activate', [ConsoleController::class, 'activate'])->middleware('keyring.fresh:5m')->name('activate');
             Route::post('activate', [ConsoleController::class, 'storeActivation'])->middleware('keyring.fresh:5m')->name('activate.store');
             Route::delete('activate/{role}', [ConsoleController::class, 'endActivation'])->name('activate.end');

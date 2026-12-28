@@ -111,6 +111,15 @@ return [
         'ttl' => (int) env('LANYARD_REFRESH_TOKEN_TTL', 14 * 24 * 60 * 60),
     ],
 
+    // Admin roles: the longest an eligible person may activate one for, in
+    // minutes (4 hours), or held standing instead, a grant active until it's
+    // revoked (docs/environment.md says what that gives up). Both keys, since
+    // this array takes the package's place.
+    'admin' => [
+        'max_activation' => 240,
+        'standing_roles' => (bool) env('LANYARD_ADMIN_STANDING_ROLES', false),
+    ],
+
     // Security event tokens pushed by registered signal senders
     // (lanyard:signal-sender): how long, in seconds, one is accepted after
     // its iat (24 hours). Its jti is kept that long, so a replay does

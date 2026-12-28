@@ -146,7 +146,10 @@ async function grant() {
             />
             <FormError :error="form.error" class="basis-full" />
         </form>
-        <p class="text-[13px] text-muted-ink">
+        <p v-if="page.standing" class="text-[13px] text-muted-ink">
+            They hold it at once, until it’s revoked.
+        </p>
+        <p v-else class="text-[13px] text-muted-ink">
             They take it on the activation page, for a while and with a reason,
             as you do.
         </p>
