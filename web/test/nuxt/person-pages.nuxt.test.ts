@@ -602,32 +602,48 @@ describe('the dashboard', () => {
         page.unmount();
     });
 
-    test('says there are no apps to open yet, not to ask for one already asked for', async () => {
-        answering({
-            'GET /api/dashboard': [
-                200,
-                {
-                    ...dashboard,
-                    yourApps: {
-                        open: [],
-                        requestable: [
-                            {
-                                ...dashboard.yourApps.requestable[0]!,
-                                requestState: 'pending',
-                            },
-                        ],
-                    },
-                },
-            ],
-        });
+    test('lists the apps to open, with nothing to say there are none', async () => {
+        answering({ 'GET /api/dashboard': [200, dashboard] });
         const page = await mountInApp(() => h(Dashboard), '/dashboard');
 
-        expect(page.get('section[aria-labelledby="your-apps"] p').text()).toBe(
-            'No apps to open from here yet.',
+        const yourApps = page.get('section[aria-labelledby="your-apps"]');
+        expect(yourApps.get('a').attributes('href')).toBe(
+            'https://wiki.test/login',
         );
+        expect(yourApps.find('p').exists()).toBe(false);
 
         page.unmount();
     });
+
+    test.each([
+        ['nothing to ask for', []],
+        [
+            'only one already asked for',
+            [
+                {
+                    ...dashboard.yourApps.requestable[0]!,
+                    requestState: 'pending',
+                },
+            ],
+        ],
+    ])(
+        'says there are no apps to open yet, not to ask for one, with %s',
+        async (_, requestable) => {
+            answering({
+                'GET /api/dashboard': [
+                    200,
+                    { ...dashboard, yourApps: { open: [], requestable } },
+                ],
+            });
+            const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+            expect(
+                page.get('section[aria-labelledby="your-apps"] p').text(),
+            ).toBe('No apps to open from here yet.');
+
+            page.unmount();
+        },
+    );
 
     test('with no apps to open yet, says one can be asked for below where there is one to ask for', async () => {
         answering({
