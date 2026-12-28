@@ -17,9 +17,10 @@
 # conformance scripts and the Playwright configs, which bin/ci/touched maps
 # to no suite.
 #
-# Then CI's ci-ok job, the check main requires: it runs if: always() and
-# needs every other job in ci.yml, so a job that fails, or one added later,
-# can't pass a pull request without it.
+# Then the checks main requires, CI's ci-ok job and the conformance
+# workflow's conformance-ok: each runs if: always() and needs every other job
+# in its workflow (ci.yml, conformance.yml), so a job that fails, or one added
+# later, can't pass a pull request without it.
 #
 # Then the jobs bin/ci/all runs that no workflow does (bin/ci/browser): the
 # header of bin/ci/all and their line in docs/testing.md say they're local
@@ -147,14 +148,18 @@ if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; the
     exit 1
 fi
 
-printf "CI's ci-ok job runs always and needs every other job\n"
-ci_jobs=$(awk '/^[^ #]/ { on = $0 == "jobs:" } on && /^  [^ #]/ { sub(/:.*/, "", $1); print $1 }' .github/workflows/ci.yml | grep -vx ci-ok | sort)
-ci_ok_job=$(awk '/^  [^ #]/ { job = $1 } job == "ci-ok:"' .github/workflows/ci.yml)
-ci_ok_needs=$(sed -n 's/^    needs: \[\(.*\)\]$/\1/p' <<<"$ci_ok_job" | tr -d ' ' | tr ',' '\n' | sort)
-if [[ $ci_ok_needs != "$ci_jobs" ]] || ! grep -qx '    if: always()' <<<"$ci_ok_job"; then
-    echo ".github/workflows/ci.yml: ci-ok must run if: always() with needs: [${ci_jobs//$'\n'/, }], every other job, or a job that fails or is new can pass a pull request without it; its needs are [${ci_ok_needs//$'\n'/, }]" >&2
-    exit 1
-fi
+printf 'the ci-ok and conformance-ok jobs run always and need every other job in their workflow\n'
+for gate in ci:ci-ok conformance:conformance-ok; do
+    workflow=.github/workflows/${gate%%:*}.yml
+    gate=${gate#*:}
+    others=$(awk '/^[^ #]/ { on = $0 == "jobs:" } on && /^  [^ #]/ { sub(/:.*/, "", $1); print $1 }' "$workflow" | grep -vx "$gate" | sort)
+    gate_job=$(awk -v gate="$gate:" '/^  [^ #]/ { job = $1 } job == gate' "$workflow")
+    needs=$(sed -n 's/^    needs: \[\(.*\)\]$/\1/p' <<<"$gate_job" | tr -d ' ' | tr ',' '\n' | sort)
+    if [[ $needs != "$others" ]] || ! grep -qx '    if: always()' <<<"$gate_job"; then
+        echo "$workflow: $gate must run if: always() with needs: [${others//$'\n'/, }], every other job, or a job that fails or is new can pass a pull request without it; its needs are [${needs//$'\n'/, }]" >&2
+        exit 1
+    fi
+done
 
 printf 'the jobs only bin/ci/all runs say they are local only\n'
 all_header=$(sed -n '2,/^[^#]/p' bin/ci/all | tr -s '\n# ' ' ')
