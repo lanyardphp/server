@@ -5,7 +5,7 @@ Lanyard's identity provider, released together with Lanyard's packages, at their
 ## Unreleased
 
 - Each release's image and assets come with a build provenance attestation from `.github/workflows/release.yml`, which `gh attestation verify` checks; the install and upgrade guides say how. The release is built by a job that can only read, and pushed, attested and published by another that runs none of the build's code, which tags the image only once it and the assets are attested, then makes the GitHub Release as a draft and publishes it once every asset is on it.
-- The release workflow refuses a version already released before it pushes anything, so running a release's workflow again no longer pushes another image under its tags. The image's `X.Y` tag moves only for the newest `X.Y` patch, so a patch released after a later one leaves `X.Y` where it is.
+- The release workflow refuses a version already released before it pushes anything, so running a release's workflow again no longer pushes another image under its tags. The image's `X.Y` tag moves only for the newest `X.Y` patch, so a patch released after a later one leaves `X.Y` where it is. A release that failed after tagging the image, run again with its build, fails instead of moving `X.Y.Z` and `X.Y` to the image it built again.
 
 ## 0.2.0 (2026-12-26)
 

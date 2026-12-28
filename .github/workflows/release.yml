@@ -18,8 +18,10 @@
 # its digest) and under no tag, attests the image and the assets, and only
 # then tags the image X.Y.Z, and X.Y unless a later X.Y patch is tagged, so a
 # run that fails before then moves no tag, and an older patch, released late
-# or run again, doesn't take X.Y back. Last, gh release create makes the
-# GitHub Release as a draft, puts every asset on it and publishes that draft.
+# or run again, doesn't take X.Y back. It fails instead when X.Y.Z is on
+# another build's image, so a run again with its build moves no tag either.
+# Last, gh release create makes the GitHub Release as a draft, puts every
+# asset on it and publishes that draft.
 #
 # The only gate is the Release tags ruleset: only an admin can push a v* tag,
 # and the release environment admits no other ref. The environment holds no
@@ -178,15 +180,26 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/out/assets/*
-      # Only now, with the image and the assets attested. X.Y stays on a later
-      # patch's image when one is tagged (vX.Y.Z tags alone, compared as
-      # versions).
+      # Only now, with the image and the assets attested. X.Y.Z already on
+      # another image means a run that failed after tagging was run again
+      # with its build: built again, the image has another digest, so it
+      # stays untagged, and X.Y.Z and X.Y where they are. A failed publish
+      # job re-run alone has its build's image. X.Y stays on a later patch's
+      # image when one is tagged (vX.Y.Z tags alone, compared as versions).
       - name: The image, tagged X.Y.Z, and X.Y for the newest patch
         env:
           image: ${{ steps.push.outputs.image }}
           digest: ${{ steps.push.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          tags=$(skopeo list-tags "docker://$image" | jq -r '.Tags[]')
+          if grep -qxF "$VERSION" <<<"$tags"; then
+            tagged=sha256:$(skopeo inspect --raw "docker://$image:$VERSION" | sha256sum | cut -d ' ' -f 1)
+            if [[ $tagged != "$digest" ]]; then
+              echo "::error::$VERSION is on another build's image ($tagged), and this run built it again ($digest), so it can't release $GITHUB_REF_NAME without moving that tag: release the next patch."
+              exit 1
+            fi
+          fi
           skopeo copy --all --preserve-digests "docker://$image@$digest" "docker://$image:$VERSION"
           newest=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$MINOR." --jq '.[].ref | ltrimstr("refs/tags/")' | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)
           if [[ $newest == "$GITHUB_REF_NAME" ]]; then
