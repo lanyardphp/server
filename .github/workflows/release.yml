@@ -21,6 +21,14 @@
 # or run again, doesn't take X.Y back. Last, gh release create makes the
 # GitHub Release as a draft, puts every asset on it and publishes that draft.
 #
+# The only gate is the Release tags ruleset: only an admin can push a v* tag,
+# and the release environment admits no other ref. The environment holds no
+# secret, though: the job publishes with GITHUB_TOKEN, which any workflow
+# that someone with write access pushes on a branch can ask for with the same
+# permissions. So who has write access is what keeps the image's tags where
+# this job put them, and immutable releases keep each GitHub Release and its
+# assets as published.
+#
 # Dispatched by hand, on any ref, only the build job runs, as 0.0.0, and
 # .github/monorepo-ref may name a branch, so the build can be tried without a
 # tag.
