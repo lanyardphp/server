@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Whether a pull request runs the conformance plans
+# (.github/workflows/conformance.yml). Reads the changed paths on stdin, one
+# per line (git diff --name-only), and prints true for any path but docs/, the
+# PHP tests (api/tests/Feature/, api/tests/Unit/) and Markdown, or false. OIDC
+# code lives in Lanyard's packages and in this app (its config, migrations,
+# the login page the bridge signs in on), so this lists what can't change how
+# the IdP behaves instead of what can. Needs no monorepo checkout. Try it with
+# a sample:
+#   printf '%s\n' api/app/Foo.php docs/x.md | bin/ci/conformance-touched
+set -euo pipefail
+
+plans=false
+while IFS= read -r path; do
+    case $path in
+        docs/* | api/tests/Feature/* | api/tests/Unit/* | *.md) ;;
+        *) plans=true ;;
+    esac
+done
+echo "$plans"

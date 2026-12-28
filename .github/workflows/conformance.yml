@@ -1,22 +1,18 @@
 # The OpenID conformance suite (decision 8): the provider plans and the SSF
 # transmitter plan against the IdP, on pull requests that touch OIDC code (all
-# but docs and PHP tests). Each job only prepares the runner and calls
+# but docs and PHP tests: bin/ci/conformance-touched picks them from git diff)
+# and on workflow_dispatch. Each plan only prepares the runner and calls
 # bin/ci/conformance, as bin/ci/all does locally. The plans for the connector
-# and the Breeze app run in the monorepo's workflow. This repo is checked out
-# at server/ and the monorepo beside it (.github/actions/monorepo), as in
+# and the Breeze app run in the monorepo's workflow. The plans check this repo
+# out at server/ and the monorepo beside it (.github/actions/monorepo), as in
 # ci.yml.
+#
+# Every pull request runs the workflow, with no paths filter, so its last job,
+# conformance-ok, reports on one that touches no OIDC code too.
 name: Conformance
 
 on:
   pull_request:
-    # OIDC code lives in Lanyard's packages and in this app (its config,
-    # migrations, the login page the bridge signs in on), so this lists what
-    # can't change how the IdP behaves instead.
-    paths-ignore:
-      - docs/**
-      - api/tests/Feature/**
-      - api/tests/Unit/**
-      - '**.md'
   workflow_dispatch:
 
 permissions:
@@ -32,8 +28,36 @@ defaults:
     working-directory: server
 
 jobs:
+  # Pull requests: whether they touch OIDC code. No monorepo needed.
+  touched:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    outputs:
+      plans: ${{ steps.touched.outputs.plans }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and its first parent, the base branch's tip.
+          fetch-depth: 2
+          persist-credentials: false
+      # --no-renames lists a moved file's old path too: one moved into docs/
+      # is gone from the app.
+      - id: touched
+        run: |
+          plans=$(git diff --name-only --no-renames HEAD^ HEAD | bin/ci/conformance-touched)
+          echo "plans=$plans" >> "$GITHUB_OUTPUT"
+
+  # Unless touched failed or found no OIDC code: on workflow_dispatch it is
+  # skipped, and both plans run.
   plans:
     name: ${{ matrix.name }}
+    needs: touched
+    if: ${{ !cancelled() && needs.touched.result != 'failure' && needs.touched.outputs.plans != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,3 +90,25 @@ jobs:
           name: ${{ matrix.results }}-results
           path: server/test-results/${{ matrix.results }}
           retention-days: 30
+
+  # The check main requires, since a pull request that touches no OIDC code
+  # skips the plans, and a skipped matrix job reports under its template's
+  # name. It fails when a job above failed or was cancelled, or when the plans
+  # didn't run though touched found OIDC code or was skipped (a run cancelled
+  # before they started), and passes when they passed or touched found none;
+  # bin/ci/lint checks that it needs every job. always(), not !cancelled(): a
+  # skipped conformance-ok would count as passing. No checkout, so no server/
+  # to run in.
+  conformance-ok:
+    if: always()
+    needs: [touched, plans]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - name: A job above failed or was cancelled, or the plans didn't run
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || (needs.plans.result == 'skipped' && needs.touched.outputs.plans != 'false')
+        run: exit 1
