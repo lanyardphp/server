@@ -13,12 +13,24 @@
 # ci.yml.
 #
 # The publish job, in the release environment, checks nothing out and runs
-# none of the build's code: on a runner of its own, it pushes the archive as
-# it was built (skopeo, keeping its digest) and under no tag, attests the
-# image and the assets, and only then tags the image X.Y.Z and X.Y, so a run
-# that fails before then moves no tag. Last, gh release create refuses a
-# version already released, makes the GitHub Release as a draft, puts every
-# asset on it and publishes that draft.
+# none of the build's code: on a runner of its own, it refuses a version
+# already released, then pushes the archive as it was built (skopeo, keeping
+# its digest) and under no tag, attests the image and the assets, and only
+# then tags the image X.Y.Z, and X.Y unless a later X.Y patch is tagged, so a
+# run that fails before then moves no tag, and an older patch, released late
+# or run again, doesn't take X.Y back. It fails instead when X.Y.Z is on
+# another build's image, so a run again with its build moves no tag either.
+# Last, gh release create makes the GitHub Release as a draft, puts every
+# asset on it and publishes that draft, marked Latest only for the newest
+# vX.Y.Z tag.
+#
+# The only gate is the Release tags ruleset: only an admin can push a v* tag,
+# and the release environment admits no other ref. The environment holds no
+# secret, though: the job publishes with GITHUB_TOKEN, which any workflow
+# that someone with write access pushes on a branch can ask for with the same
+# permissions. So who has write access is what keeps the image's tags where
+# this job put them, and immutable releases keep each GitHub Release and its
+# assets as published.
 #
 # Dispatched by hand, on any ref, only the build job runs, as 0.0.0, and
 # .github/monorepo-ref may name a branch, so the build can be tried without a
@@ -128,6 +140,18 @@ jobs:
       MINOR: ${{ needs.build.outputs.minor }}
       GH_REPO: ${{ github.repository }}
     steps:
+      # A run again, its build too, would push another image under X.Y.Z and
+      # X.Y before gh release create refused the release. A draft, which a
+      # cancelled run can leave, isn't released.
+      - name: The version, not released yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          released=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft | not) | .tag_name')
+          if grep -qxF "$GITHUB_REF_NAME" <<<"$released"; then
+            echo "::error::$GITHUB_REF_NAME is released already."
+            exit 1
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
@@ -157,19 +181,46 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/out/assets/*
-      # Only now, with the image and the assets attested.
-      - name: The image, tagged X.Y.Z and X.Y
+      # Only now, with the image and the assets attested. X.Y.Z already on
+      # another image means a run that failed after tagging was run again
+      # with its build: built again, the image has another digest, so it
+      # stays untagged, and X.Y.Z and X.Y where they are. A failed publish
+      # job re-run alone has its build's image. X.Y stays on a later patch's
+      # image when one is tagged (vX.Y.Z tags alone, compared as versions).
+      - name: The image, tagged X.Y.Z, and X.Y for the newest patch
         env:
           image: ${{ steps.push.outputs.image }}
           digest: ${{ steps.push.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          tags=$(skopeo list-tags "docker://$image" | jq -r '.Tags[]')
+          if grep -qxF "$VERSION" <<<"$tags"; then
+            tagged=sha256:$(skopeo inspect --raw "docker://$image:$VERSION" | sha256sum | cut -d ' ' -f 1)
+            if [[ $tagged != "$digest" ]]; then
+              echo "::error::$VERSION is on another build's image ($tagged), and this run built it again ($digest), so it can't release $GITHUB_REF_NAME without moving that tag: release the next patch."
+              exit 1
+            fi
+          fi
           skopeo copy --all --preserve-digests "docker://$image@$digest" "docker://$image:$VERSION"
-          skopeo copy --all --preserve-digests "docker://$image@$digest" "docker://$image:$MINOR"
+          newest=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$MINOR." --jq '.[].ref | ltrimstr("refs/tags/")' | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)
+          if [[ $newest == "$GITHUB_REF_NAME" ]]; then
+            skopeo copy --all --preserve-digests "docker://$image@$digest" "docker://$image:$MINOR"
+          else
+            echo "::notice::$MINOR stays on $newest's image."
+          fi
       # Given the assets, and no --draft, gh release create refuses a version
       # already released, then makes the release a draft, puts every asset on
       # it and publishes that draft, by its own URL, or deletes it when an
-      # upload or the publishing fails.
+      # upload or the publishing fails. GitHub marks the release it publishes
+      # Latest unless told not to, so a version older than the newest vX.Y.Z
+      # tag, of any minor version, is told not to.
       - name: The GitHub Release, published once every asset is on it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "$RUNNER_TEMP"/out/assets/*
+        run: |
+          newest=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)
+          latest=()
+          if [[ $newest != "$GITHUB_REF_NAME" ]]; then
+            latest=(--latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${latest[@]}" "$RUNNER_TEMP"/out/assets/*

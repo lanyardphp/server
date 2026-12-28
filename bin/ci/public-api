@@ -135,7 +135,7 @@ function image(string $workflow, string $dockerfile): array
 {
     // The tags skopeo copies it to, under the name the publish job makes of
     // this repository's, which is lanyardphp/server.
-    if (! preg_match('/^ *image=(\S+)$/m', $workflow, $name) || ! preg_match_all('~"docker://\$image:([^"]+)"~', $workflow, $tags)) {
+    if (! preg_match('/^ *image=(\S+)$/m', $workflow, $name) || ! preg_match_all('~skopeo copy .*"docker://\$image:([^"]+)"~', $workflow, $tags)) {
         throw new RuntimeException('release.yml: no image=, or no "docker://$image:…" the image is copied to');
     }
     $tags = array_map(fn (string $tag) => strtr("{$name[1]}:{$tag}", ['${GITHUB_REPOSITORY,,}' => 'lanyardphp/server', '$VERSION' => 'X.Y.Z', '$MINOR' => 'X.Y']), $tags[1]);
