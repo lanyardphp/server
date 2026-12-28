@@ -155,9 +155,8 @@ async function grant() {
             as you do.
         </p>
         <p class="text-[13px] text-muted-ink">
-            Whatever it’s over, a role reads the whole console: everyone’s
-            page, with their sessions and security log, the reports and
-            Activity.
+            Whatever it’s over, a role reads the whole console: everyone’s page,
+            with their sessions and security log, the reports and Activity.
         </p>
     </ConsolePanel>
 </template>
