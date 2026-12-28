@@ -205,6 +205,30 @@ class ConsoleGuardTest extends TestCase
         ], $checked);
     }
 
+    /**
+     * Standing roles make every grant power, so only true turns them on: a
+     * value meant as off, or any other, leaves roles just in time.
+     */
+    #[TestWith(['true', true])]
+    #[TestWith(['(true)', true])]
+    #[TestWith(['false', false])]
+    #[TestWith(['off', false])]
+    #[TestWith(['no', false])]
+    #[TestWith(['0', false])]
+    #[TestWith(['1', false])]
+    #[TestWith(['', false])]
+    public function test_only_true_turns_standing_roles_on(string $env, bool $standing): void
+    {
+        $saved = $_SERVER;
+        $_SERVER['LANYARD_ADMIN_STANDING_ROLES'] = $env;
+
+        try {
+            $this->assertSame($standing, (require config_path('lanyard.php'))['admin']['standing_roles']);
+        } finally {
+            $_SERVER = $saved;
+        }
+    }
+
     public function test_a_role_whose_time_is_up_sends_its_admin_to_activate_again(): void
     {
         $owner = $this->activeAdmin(Role::Owner, RoleScope::everything(), minutes: 15);

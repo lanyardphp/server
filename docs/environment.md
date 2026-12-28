@@ -10,7 +10,7 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads thes
 | `LANYARD_MINIMUM_ACR` | the provider's minimum level for every sign in | the weakest level |
 | `LANYARD_RETIRED_KEY_RETENTION_HOURS` | how long a retired signing key stays in the JWKS | 168 (a week) |
 | `LANYARD_REFRESH_TOKEN_TTL` | how long a refresh token lasts, in seconds | 1209600 (14 days) |
-| `LANYARD_ADMIN_STANDING_ROLES` | whether an admin role is held for as long as it's granted, instead of taken for a while with a reason ([Standing admin roles](#standing-admin-roles)) | `false` |
+| `LANYARD_ADMIN_STANDING_ROLES` | whether an admin role is held for as long as it's granted, instead of taken for a while with a reason: only `true` turns it on ([Standing admin roles](#standing-admin-roles)) | `false` |
 | `LANYARD_SIGNALS_MAX_AGE` | how long after its `iat` a pushed security event token is accepted, in seconds | 86400 (24 hours) |
 | `LANYARD_QUEUE_CONNECTION` | the queue connection for back-channel logout and security event jobs | the app's default |
 | `LANYARD_QUEUE` | the queue for the same jobs (a worker must listen to it) | the app's default |
