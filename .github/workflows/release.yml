@@ -105,7 +105,9 @@ jobs:
           name: release
           path: ${{ runner.temp }}/out
           if-no-files-found: error
-          retention-days: 1
+          # A week to re-run a failed publish job on this very build: built
+          # again, the image has another digest.
+          retention-days: 7
 
   publish:
     if: github.event_name == 'push'
