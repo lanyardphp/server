@@ -147,9 +147,7 @@ async function takeAway(url: string) {
                     raw
                     to="/admin/requests"
                     class="text-link underline-offset-3 hover:underline"
-                    >{{
-                        plural(page.waiting, 'request', 'requests')
-                    }}
+                    >{{ plural(page.waiting, 'request', 'requests') }}
                     waiting</ULink
                 >.
             </template>
