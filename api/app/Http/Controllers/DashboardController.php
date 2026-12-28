@@ -33,9 +33,9 @@ class DashboardController extends Controller
 
         return response()->json([
             // When this session signed in, what it has proved and the level
-            // that reaches, as Keyring counts it. Each level lapses on its
-            // own clock, so what was proved can reach more than the session
-            // holds now: lapsed says so.
+            // it holds now, as Keyring counts it. Each level lapses on its
+            // own clock, so what was proved can reach more than that: lapsed
+            // says so.
             'session' => [
                 'signedInAt' => $signedInAt === null ? null : Date::createFromTimestamp($signedInAt)->toIso8601String(),
                 'factors' => array_values(array_unique(array_map(fn (Verification $verification) => $verification->factor, $verifications))),
