@@ -602,6 +602,52 @@ describe('the dashboard', () => {
         page.unmount();
     });
 
+    test('says who gives access when there are no apps yet, not to ask for one already asked for', async () => {
+        answering({
+            'GET /api/dashboard': [
+                200,
+                {
+                    ...dashboard,
+                    yourApps: {
+                        open: [],
+                        requestable: [
+                            {
+                                ...dashboard.yourApps.requestable[0]!,
+                                requestState: 'pending',
+                            },
+                        ],
+                    },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        expect(page.get('section[aria-labelledby="your-apps"] p').text()).toBe(
+            'No apps yet. One shows here once an admin gives you access to it.',
+        );
+
+        page.unmount();
+    });
+
+    test('with no apps yet, says one can be asked for below where there is one to ask for', async () => {
+        answering({
+            'GET /api/dashboard': [
+                200,
+                {
+                    ...dashboard,
+                    yourApps: { ...dashboard.yourApps, open: [] },
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Dashboard), '/dashboard');
+
+        expect(page.get('section[aria-labelledby="your-apps"] p').text()).toBe(
+            'No apps yet. One shows here once an admin gives you access to it. You can also ask for one below.',
+        );
+
+        page.unmount();
+    });
+
     test('has things to try only where the demo runs', async () => {
         answering({
             'GET /api/dashboard': [200, { ...dashboard, demoSettings: null }],
