@@ -146,9 +146,8 @@ function greeting(): string {
                 </li>
             </ul>
             <p v-else class="text-[15px] text-muted-ink">
-                No apps yet. One shows here once an admin gives you access to
-                it.<template v-if="canAsk">
-                    You can also ask for one below.</template
+                No apps to open from here yet.<template v-if="canAsk">
+                    You can ask for access to one below.</template
                 >
             </p>
         </section>

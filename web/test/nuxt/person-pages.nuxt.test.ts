@@ -602,7 +602,7 @@ describe('the dashboard', () => {
         page.unmount();
     });
 
-    test('says who gives access when there are no apps yet, not to ask for one already asked for', async () => {
+    test('says there are no apps to open yet, not to ask for one already asked for', async () => {
         answering({
             'GET /api/dashboard': [
                 200,
@@ -623,13 +623,13 @@ describe('the dashboard', () => {
         const page = await mountInApp(() => h(Dashboard), '/dashboard');
 
         expect(page.get('section[aria-labelledby="your-apps"] p').text()).toBe(
-            'No apps yet. One shows here once an admin gives you access to it.',
+            'No apps to open from here yet.',
         );
 
         page.unmount();
     });
 
-    test('with no apps yet, says one can be asked for below where there is one to ask for', async () => {
+    test('with no apps to open yet, says one can be asked for below where there is one to ask for', async () => {
         answering({
             'GET /api/dashboard': [
                 200,
@@ -642,7 +642,7 @@ describe('the dashboard', () => {
         const page = await mountInApp(() => h(Dashboard), '/dashboard');
 
         expect(page.get('section[aria-labelledby="your-apps"] p').text()).toBe(
-            'No apps yet. One shows here once an admin gives you access to it. You can also ask for one below.',
+            'No apps to open from here yet. You can ask for access to one below.',
         );
 
         page.unmount();
