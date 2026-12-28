@@ -8,8 +8,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Lanyard\Admin\AdminRoles;
 use Lanyard\Admin\Role;
 use Lanyard\Admin\RoleScope;
+use Lanyard\Models\SigningKey;
+use Lanyard\Signing\SigningKeyState;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Feature\Oidc\PremadeSigningKeys;
 use Tests\TestCase;
 
 /**
@@ -80,6 +83,37 @@ class DemoOnlyTest extends TestCase
         $this->assertDatabaseCount('lanyard_admin_roles', 1);
     }
 
+    public function test_seeded_locally_there_is_a_current_and_a_next_signing_key()
+    {
+        $this->app['env'] = 'local';
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertEqualsCanonicalizing([SigningKeyState::Current, SigningKeyState::Next], SigningKey::all()->pluck('state')->all());
+    }
+
+    public function test_seeding_locally_where_there_are_signing_keys_rotates_none()
+    {
+        PremadeSigningKeys::install();
+        $keys = SigningKey::query()->pluck('state', 'kid')->all();
+        $this->app['env'] = 'local';
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertEquals($keys, SigningKey::query()->pluck('state', 'kid')->all());
+    }
+
+    public function test_seeding_locally_without_lanyard_secrets_stops_before_it_makes_anything()
+    {
+        config(['lanyard.secrets' => '']);
+        $this->app['env'] = 'local';
+
+        $this->assertThrows(
+            fn () => $this->artisan('db:seed', ['--force' => true])->run(),
+            RuntimeException::class,
+            'Set LANYARD_SECRETS',
+        );
+        $this->assertSame(0, User::query()->count());
+    }
+
     /** @return array<string, array{string}> */
     public static function underTest(): array
     {
@@ -87,12 +121,13 @@ class DemoOnlyTest extends TestCase
     }
 
     #[DataProvider('underTest')]
-    public function test_seeded_under_test_nobody_may_take_an_admin_role(string $environment)
+    public function test_seeded_under_test_nobody_may_take_an_admin_role_and_there_is_no_signing_key(string $environment)
     {
         $this->app['env'] = $environment;
         $this->seed(DatabaseSeeder::class);
 
         $this->assertDatabaseCount('lanyard_admin_roles', 0);
+        $this->assertDatabaseCount('lanyard_signing_keys', 0);
     }
 
     public function test_seeding_registers_no_clients_and_the_oidc_config_knows_no_demo()

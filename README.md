@@ -131,7 +131,7 @@ Seeded by `api/database/seeders/DatabaseSeeder.php`, and shown on the welcome pa
 | `third@keyring.test` (Third User), in Staff      | `password` | `JRQW46LBOJSCA5DINFZGIIDQMVZHG33O`                               |
 | `demo@keyring.test`                              | `password` | none: signing in asks for one first                              |
 
-With `APP_ENV` `local`, Two-Factor User may also take the owner role in the admin console: `/admin` sends them to activate it, with a reason, for a while.
+With `APP_ENV` `local`, Two-Factor User may also take the owner role in the admin console: `/admin` sends them to activate it, with a reason, for a while. A local seed also makes the first signing keys when there are none, so it needs `LANYARD_SECRETS` in `api/.env` (`bin/sso-demo` makes one on its first run).
 
 ## Testing
 

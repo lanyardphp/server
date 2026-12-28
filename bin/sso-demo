@@ -71,7 +71,7 @@ php artisan test-clock 0 >/dev/null
 (cd "$sp" && php artisan test-clock 0 >/dev/null)
 
 php artisan migrate:fresh --seed --force --no-interaction
-php artisan lanyard:keys:rotate --no-interaction
+php artisan lanyard:keys:rotate --if-missing --no-interaction
 
 # App A and app B, each a sector of its own (the demo shows the two knowing a
 # person by different subjects), with the directory for team member names
