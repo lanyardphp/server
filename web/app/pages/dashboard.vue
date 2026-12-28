@@ -34,6 +34,15 @@ const showsAsking = computed(
     () => (page.value?.yourApps.requestable.length ?? 0) > 0 || refused.value,
 );
 
+// With no apps, Your apps points to Ask for access only where it has a button:
+// a pending request has none.
+const canAsk = computed(
+    () =>
+        page.value?.yourApps.requestable.some(
+            (app) => app.requestState !== 'pending',
+        ) ?? false,
+);
+
 async function askFor(clientId: string) {
     asking.value = clientId;
     const answer = await call('POST', '/api/access-requests', {
@@ -119,13 +128,10 @@ function greeting(): string {
             </div>
         </section>
 
-        <section
-            v-if="page.yourApps.open.length > 0"
-            aria-labelledby="your-apps"
-            class="flex flex-col gap-3.5"
-        >
+        <section aria-labelledby="your-apps" class="flex flex-col gap-3.5">
             <h2 id="your-apps" class="text-[22px] font-medium">Your apps</h2>
             <ul
+                v-if="page.yourApps.open.length > 0"
                 class="grid grid-cols-[repeat(auto-fill,minmax(min(230px,100%),1fr))] gap-4"
             >
                 <li
@@ -139,6 +145,11 @@ function greeting(): string {
                     />
                 </li>
             </ul>
+            <p v-else class="text-[15px] text-muted-ink">
+                No apps to open from here yet.<template v-if="canAsk">
+                    You can ask for access to one below.</template
+                >
+            </p>
         </section>
 
         <div
