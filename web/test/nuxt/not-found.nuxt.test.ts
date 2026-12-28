@@ -13,6 +13,7 @@ const guest: Session = {
     statusMessage: null,
     replaceRecoveryCodes: false,
     demoLocation: null,
+    demo: false,
 };
 
 beforeEach(() => {

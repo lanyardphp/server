@@ -66,6 +66,16 @@ class DemoOnlyTest extends TestCase
     }
 
     #[DataProvider('elsewhere')]
+    public function test_the_login_page_only_points_to_the_demo_accounts_locally_and_under_test(string $environment)
+    {
+        $this->assertSession($this->getJson(route('session'))->assertOk())->assertJsonPath('demo', true);
+
+        $this->app['env'] = $environment;
+
+        $this->assertSession($this->getJson(route('session'))->assertOk())->assertJsonPath('demo', false);
+    }
+
+    #[DataProvider('elsewhere')]
     public function test_putting_the_demo_accounts_back_is_refused_before_anything_is_deleted(string $environment)
     {
         $this->seed(DatabaseSeeder::class);
