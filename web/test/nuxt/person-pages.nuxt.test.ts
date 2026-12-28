@@ -720,9 +720,55 @@ describe('the profile page', () => {
 
         page.unmount();
     });
+
+    test('the email address card says what a change takes', async () => {
+        answering({
+            'GET /api/settings/profile': [
+                200,
+                { mustVerifyEmail: true, pendingEmail: null },
+            ],
+        });
+        const page = await mountInApp(() => h(Profile), '/settings/profile');
+
+        expect(page.get('[aria-labelledby="email-address"] p').text()).toBe(
+            'A change has to be confirmed from the new address, and the old one can undo it.',
+        );
+
+        page.unmount();
+    });
 });
 
 describe('the security page', () => {
+    test('the log says what was done about something unusual as ours', async () => {
+        answering({
+            'GET /api/settings/security': [
+                200,
+                {
+                    ...security,
+                    activity: [
+                        {
+                            id: '1',
+                            type: 'risk_step_up',
+                            severity: 'warning',
+                            factor: null,
+                            meta: { reasons: ['A new country.'] },
+                            device: null,
+                            ip: null,
+                            at: '2026-12-19T09:00:00+00:00',
+                        },
+                    ],
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        expect(
+            page.get('[aria-labelledby="recent-activity"]').text(),
+        ).toContain('Something looked unusual, so we asked for another step');
+
+        page.unmount();
+    });
+
     test('asks for the password before a first second factor, then begins again with it', async () => {
         answering({
             'GET /api/settings/security': [

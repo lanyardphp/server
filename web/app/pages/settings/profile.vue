@@ -144,9 +144,8 @@ async function resendVerification() {
                         >Email address</InsetCardTitle
                     >
                     <InsetCardDescription>
-                        Keyring protects your email: a change has to be
-                        confirmed from the new address, and the old one can undo
-                        it.
+                        A change has to be confirmed from the new address, and
+                        the old one can undo it.
                     </InsetCardDescription>
                 </div>
             </InsetCardHeader>

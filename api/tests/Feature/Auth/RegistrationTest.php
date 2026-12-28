@@ -151,13 +151,27 @@ class RegistrationTest extends TestCase
             ->assertSessionHas('status', 'enroll-first');
     }
 
-    private function register(string $email): TestResponse
+    /**
+     * Keyring refuses a password made of the app's name (APP_NAME) itself,
+     * and of Lanyard's, from keyring.passwords.context, whatever APP_NAME is.
+     */
+    public function test_a_password_made_of_lanyard_is_refused_whatever_the_app_is_called()
+    {
+        config(['app.name' => 'Acme Sign-in']);
+
+        $this->register('test@example.com', 'Lanyard-Lanyard-2026')
+            ->assertSessionHasErrors(['password' => __('keyring::keyring.password_context')]);
+
+        $this->assertSame(0, User::query()->count());
+    }
+
+    private function register(string $email, string $password = 'a-long-new-passphrase'): TestResponse
     {
         return $this->post(route('register.store'), [
             'name' => 'Test User',
             'email' => $email,
-            'password' => 'a-long-new-passphrase',
-            'password_confirmation' => 'a-long-new-passphrase',
+            'password' => $password,
+            'password_confirmation' => $password,
         ]);
     }
 

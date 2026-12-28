@@ -1070,7 +1070,7 @@ describe('people', () => {
             '[aria-labelledby="recent-activity"]',
         );
 
-        expect(log?.textContent).toContain('Keyring log');
+        expect(log?.textContent).toContain('Security log');
         expect(log?.textContent).toContain('on Dana Reyes’s account');
         expect(log?.textContent).toContain(
             'With their password and authenticator app.',
@@ -2766,8 +2766,8 @@ describe('reports', () => {
         expect(bars()).toEqual([
             ['Seen in the last 90 days 5 of 7 people (71%)', '71%'],
         ]);
-        expect(text()).toContain('Keyring’s security log keeps for 30 days');
-        expect(text()).toContain('until the session ends');
+        expect(text()).toContain('which the security log keeps for 30 days');
+        expect(text()).toContain('which is kept only until the session ends');
         const rows = cells('Inactive accounts');
         expect(
             [

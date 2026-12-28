@@ -77,7 +77,7 @@ test('search finds people by a part of their name or email address', async () =>
     ).toBeVisible();
 });
 
-test('a person’s page shows their groups, sign-in methods, sessions and Keyring log', async () => {
+test('a person’s page shows their groups, sign-in methods, sessions and security log', async () => {
     await page.goto(`${IDP}/admin/people`);
     await search(ALICE.email);
     await people().getByRole('link', { name: ADMIN }).click();
@@ -92,7 +92,7 @@ test('a person’s page shows their groups, sign-in methods, sessions and Keyrin
     await expect(
         page.getByRole('region', { name: 'Where they’re signed in' }),
     ).toContainText('This session');
-    const log = page.getByRole('region', { name: 'Keyring log' });
+    const log = page.getByRole('region', { name: 'Security log' });
     await expect(log).toContainText(`on ${ADMIN}’s account`);
     await expect(log).toContainText(
         'With their password and authenticator app.',

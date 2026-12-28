@@ -125,7 +125,7 @@ test('Inactive accounts lists someone who has never signed in, not someone who j
         accounts.getByRole('row').filter({ hasText: ADMIN }),
     ).toHaveCount(0);
     await expect(
-        page.getByText(/Keyring’s security log keeps for \d+ days/),
+        page.getByText(/the security log keeps for \d+ days/),
     ).toBeVisible();
 });
 
