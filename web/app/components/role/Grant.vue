@@ -6,7 +6,8 @@ import type { RolesPage } from '~/types/api';
  * Letting someone take an admin role: who, by the address they sign in
  * with, the role, and what it covers. An owner covers everything, an app
  * admin every app or one, an access admin everything or one group or app;
- * a choice the role can't cover goes back to everything.
+ * a choice the role can't cover goes back to everything. Whatever it's
+ * over, a role reads the whole console, which the form says.
  */
 const { page } = defineProps<{ page: RolesPage }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -152,6 +153,11 @@ async function grant() {
         <p v-else class="text-[13px] text-muted-ink">
             They take it on the activation page, for a while and with a reason,
             as you do.
+        </p>
+        <p class="text-[13px] text-muted-ink">
+            Whatever it’s over, a role reads the whole console: everyone’s
+            page, with their sessions and security log, the reports and
+            Activity.
         </p>
     </ConsolePanel>
 </template>

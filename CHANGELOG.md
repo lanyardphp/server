@@ -14,6 +14,7 @@ Lanyard's identity provider, released together with Lanyard's packages, at their
 - The start page's demo copy and things to try, and the dashboard's things to try, show only with `APP_ENV` `local`, `testing` or `e2e`, as the demo accounts already did. Anywhere else the start page is a plain welcome under `APP_NAME`, and `/api/dashboard` sends `demoSettings` as null. The demo no longer says it's Laravel's React starter kit, and links Lanyard's docs and Keyring's.
 - The dashboard says when the session's level has lapsed with time, as two factors do after an hour unused. It listed the factors the session signed in with beside the lower level it holds now, with nothing to say why ("password and authenticator app", "One factor (AAL1)"). A line under them now says that anything that needs more asks you to confirm it's you again.
 - The dashboard's Your apps no longer disappears when there are no apps to open from it, which left the page under that title with nothing about them. It says there are none to open from here yet and, when Ask for access has an app to ask for, that they can ask for access to one below.
+- The console's Grant a role says that whatever a role is over, it reads the whole console: everyone's page, with their sessions and security log, the reports and Activity. It used to say nothing of it, so an owner granting a role narrowed to one group or app could read it as reaching that alone.
 
 ## 0.2.0 (2026-12-26)
 
