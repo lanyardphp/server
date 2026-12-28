@@ -2310,7 +2310,7 @@ describe('admin roles', () => {
         expect(main).toContain('Nobody holds one all the time');
         expect(main).toContain('They take it on the activation page');
         expect(main?.replace(/\s+/g, ' ')).toContain(
-            'Whatever it’s over, a role reads the whole console: everyone’s page',
+            'Whatever it’s over, a role reads all of the console but who may take an admin role: everyone’s page, with their sessions and security log, the reports and Activity.',
         );
     });
 
@@ -2344,7 +2344,7 @@ describe('admin roles', () => {
         expect(main).toContain('They hold it at once, until it’s revoked.');
         expect(main).not.toContain('activation page');
         expect(main).toContain(
-            'Whatever it’s over, a role reads the whole console: everyone’s page',
+            'Whatever it’s over, a role reads all of the console but who may take an admin role: everyone’s page, with their sessions and security log, the reports and Activity.',
         );
 
         // Dana's row's first button: with no end, there's no "End now".

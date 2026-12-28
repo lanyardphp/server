@@ -7,7 +7,8 @@ import type { RolesPage } from '~/types/api';
  * with, the role, and what it covers. An owner covers everything, an app
  * admin every app or one, an access admin everything or one group or app;
  * a choice the role can't cover goes back to everything. Whatever it's
- * over, a role reads the whole console, which the form says.
+ * over, a role reads all of the console but who may take an admin role,
+ * which the form says.
  */
 const { page } = defineProps<{ page: RolesPage }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -155,8 +156,9 @@ async function grant() {
             as you do.
         </p>
         <p class="text-[13px] text-muted-ink">
-            Whatever it’s over, a role reads the whole console: everyone’s page,
-            with their sessions and security log, the reports and Activity.
+            Whatever it’s over, a role reads all of the console but who may take
+            an admin role: everyone’s page, with their sessions and security
+            log, the reports and Activity.
         </p>
     </ConsolePanel>
 </template>
