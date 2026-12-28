@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
+use Keyring\Enums\Assurance;
 use Keyring\Login\Verification;
 use Keyring\Sessions\SessionAssurance;
 use Keyring\Sessions\Sessions;
@@ -28,14 +29,18 @@ class DashboardController extends Controller
         $userId = (string) $request->user()->id;
 
         $signedInAt = $sessions->current($request)?->authenticatedAt;
+        [$verifications, $level] = [$assurance->all(), $assurance->level()];
 
         return response()->json([
             // When this session signed in, what it has proved and the level
-            // that reaches, as Keyring counts it.
+            // that reaches, as Keyring counts it. Each level lapses on its
+            // own clock, so what was proved can reach more than the session
+            // holds now: lapsed says so.
             'session' => [
                 'signedInAt' => $signedInAt === null ? null : Date::createFromTimestamp($signedInAt)->toIso8601String(),
-                'factors' => array_values(array_unique(array_map(fn (Verification $verification) => $verification->factor, $assurance->all()))),
-                'assurance' => $assurance->level()->name,
+                'factors' => array_values(array_unique(array_map(fn (Verification $verification) => $verification->factor, $verifications))),
+                'assurance' => $level->name,
+                'lapsed' => Assurance::of($verifications)->value > $level->value,
             ],
             // The apps this account may open from here, and those it may ask
             // to use (Lanyard's launcher).

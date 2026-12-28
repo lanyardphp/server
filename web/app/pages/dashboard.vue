@@ -109,6 +109,13 @@ function greeting(): string {
                         {{ assuranceLabels[page.session.assurance] }}
                     </UBadge>
                 </p>
+                <p
+                    v-if="page.session.lapsed"
+                    class="text-[13.5px] text-muted-ink"
+                >
+                    It’s been a while, so that counts for less now. Anything
+                    that needs more asks you to confirm it’s you again.
+                </p>
             </div>
         </section>
 

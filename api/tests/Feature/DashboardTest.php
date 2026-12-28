@@ -144,6 +144,32 @@ class DashboardTest extends TestCase
                 'signedInAt' => now()->toIso8601String(),
                 'factors' => ['password', 'totp'],
                 'assurance' => 'AAL2',
+                'lapsed' => false,
+            ]);
+    }
+
+    /**
+     * Past AAL2's idle limit (an hour) the session stays signed in at AAL1,
+     * so the panel still says how it signed in, and that it holds less now.
+     */
+    public function test_the_session_panel_says_when_the_level_it_signed_in_at_has_lapsed()
+    {
+        $signedInAt = $this->freezeSecond();
+        $user = User::factory()->create();
+        $totp = Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
+        $this->post(route('keyring.login.verify', 'totp'), ['code' => $this->totpCode($totp)])
+            ->assertRedirect('/dashboard');
+
+        $this->travel(61)->minutes();
+
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard')
+            ->assertJsonPath('session', [
+                'signedInAt' => $signedInAt->toIso8601String(),
+                'factors' => ['password', 'totp'],
+                'assurance' => 'AAL1',
+                'lapsed' => true,
             ]);
     }
 

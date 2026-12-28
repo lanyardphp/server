@@ -137,6 +137,8 @@ export type DashboardPage = {
         /** The factors it proved, first to last, by key. */
         factors: string[];
         assurance: Assurance;
+        /** They reach more than assurance: the level they reached has lapsed with time. */
+        lapsed: boolean;
     };
     yourApps: {
         open: { clientId: string; name: string; url: string }[];
