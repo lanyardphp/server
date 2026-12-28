@@ -1,8 +1,9 @@
-# Version updates: a grouped pull request a week for each directory. Not
-# api/composer.lock: Dependabot checks out this repo alone, without the
-# monorepo beside it, and Composer stops at api/composer.json's path
-# repository, whose ../../lanyard-dev/packages/ doesn't exist there. That lock
-# is updated by hand, with composer update in api/.
+# Version updates: a grouped pull request a week for each ecosystem, across
+# its directories. Not api/composer.lock: Dependabot checks out this repo
+# alone, without the monorepo beside it, and Composer stops at
+# api/composer.json's path repository, whose ../../lanyard-dev/packages/
+# doesn't exist there. That lock is updated by hand, with composer update in
+# api/.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -18,8 +19,8 @@ updates:
           - "*"
   - package-ecosystem: "npm"
     # The browser suites' tools, the emails' build and the Nuxt app. Seven
-    # days, as web/.npmrc's min-release-age, so npm there takes every version
-    # Dependabot proposes.
+    # days, as web/.npmrc's min-release-age (which Dependabot applies in web/
+    # on its own).
     directories: ["/", "/api", "/web"]
     schedule:
       interval: "weekly"
