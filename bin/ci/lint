@@ -17,6 +17,10 @@
 # conformance scripts and the Playwright configs, which bin/ci/touched maps
 # to no suite.
 #
+# Then CI's ci-ok job, the check main requires: it runs if: always() and
+# needs every other job in ci.yml, so a job that fails, or one added later,
+# can't pass a pull request without it.
+#
 # Then the jobs bin/ci/all runs that no workflow does (bin/ci/browser): the
 # header of bin/ci/all and their line in docs/testing.md say they're local
 # only. docs/testing.md's prerequisites install Playwright's Chromium, which
@@ -140,6 +144,15 @@ printf 'CI runs the frontend check on every pull request\n'
 frontend_job=$(awk '/^  [^ #]/ { job = $1 } job == "frontend:"' .github/workflows/ci.yml)
 if [[ -z $frontend_job ]] || grep -qE '^    (if|needs):' <<<"$frontend_job"; then
     echo ".github/workflows/ci.yml: the frontend job is missing or waits on a condition (if: or needs:); it runs on every pull request, as its check covers more than bin/ci/touched maps" >&2
+    exit 1
+fi
+
+printf "CI's ci-ok job runs always and needs every other job\n"
+ci_jobs=$(awk '/^[^ #]/ { on = $0 == "jobs:" } on && /^  [^ #]/ { sub(/:.*/, "", $1); print $1 }' .github/workflows/ci.yml | grep -vx ci-ok | sort)
+ci_ok_job=$(awk '/^  [^ #]/ { job = $1 } job == "ci-ok:"' .github/workflows/ci.yml)
+ci_ok_needs=$(sed -n 's/^    needs: \[\(.*\)\]$/\1/p' <<<"$ci_ok_job" | tr -d ' ' | tr ',' '\n' | sort)
+if [[ $ci_ok_needs != "$ci_jobs" ]] || ! grep -qx '    if: always()' <<<"$ci_ok_job"; then
+    echo ".github/workflows/ci.yml: ci-ok must run if: always() with needs: [${ci_jobs//$'\n'/, }], every other job, or a job that fails or is new can pass a pull request without it; its needs are [${ci_ok_needs//$'\n'/, }]" >&2
     exit 1
 fi
 

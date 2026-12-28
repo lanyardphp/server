@@ -3,12 +3,13 @@
 # diff). workflow_dispatch runs those and the rest: the PHP suite on
 # PostgreSQL and MySQL and on 8.6 (8.5 is the minimum) and e2e. Each job only
 # prepares the runner and calls a script in bin/ci/; bin/ci/all runs every
-# job locally.
+# job locally. ci-ok, last, fails when any of them failed or was cancelled.
 #
-# Every job but touched checks this repo out at server/ and the monorepo
-# (lanyardphp/lanyard: Lanyard's packages and the relying party) beside it at
-# lanyard-dev/, through .github/actions/monorepo. The working directory
-# default reaches run steps only, so the others name server/ themselves.
+# Every job but touched and ci-ok checks this repo out at server/ and the
+# monorepo (lanyardphp/lanyard: Lanyard's packages and the relying party)
+# beside it at lanyard-dev/, through .github/actions/monorepo. The working
+# directory default reaches run steps only, so the others name server/
+# themselves.
 name: CI
 
 on:
@@ -205,3 +206,23 @@ jobs:
           name: e2e-test-results
           path: server/test-results
           retention-days: 7
+
+  # The check main requires, since the jobs that run, and the matrix jobs'
+  # names, change with the event and with what bin/ci/touched picks. It fails
+  # when any job above failed or was cancelled and passes when each passed or
+  # was skipped; bin/ci/lint checks that it needs them all. always(), not
+  # !cancelled(): a skipped ci-ok would count as passing. No checkout, so no
+  # server/ to run in.
+  ci-ok:
+    if: always()
+    needs: [lint, frontend, touched, sqlite, php, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - name: A job above failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
