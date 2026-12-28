@@ -94,6 +94,9 @@ class DemoOnlyTest extends TestCase
     public function test_seeding_locally_where_there_are_signing_keys_rotates_none()
     {
         PremadeSigningKeys::install();
+        // A day on, past the hour relying parties may cache the JWKS: a
+        // rotation unless too soon, as the schedule runs, would rotate now.
+        $this->travel(1)->day();
         $keys = SigningKey::query()->pluck('state', 'kid')->all();
         $this->app['env'] = 'local';
         $this->seed(DatabaseSeeder::class);
