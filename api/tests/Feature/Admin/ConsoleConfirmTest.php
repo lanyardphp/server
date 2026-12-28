@@ -46,7 +46,7 @@ class ConsoleConfirmTest extends TestCase
     {
         return [
             'a console page' => ['/admin/people/1?tab=sessions', 'console'],
-            'the console’s data, with no Referer' => ['/api/admin/apps', 'console'],
+            'the console’s data, loaded as a page' => ['/api/admin/apps', 'console'],
             'a page that only starts like it' => ['/administrators', null],
             'the console of another site' => ['https://elsewhere.example/admin', null],
         ];

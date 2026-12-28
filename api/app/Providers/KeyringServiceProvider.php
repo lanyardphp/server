@@ -171,8 +171,8 @@ class KeyringServiceProvider extends ServiceProvider
         };
 
         // Confirming for the admin console says so: the page it comes back to
-        // is one of the console's (/admin), or the console's data (/api/admin)
-        // when the browser sent no Referer.
+        // is one of the console's (/admin), or one of its data URLs
+        // (/api/admin) when that was loaded as a page.
         $for = fn (): ?string => preg_match('~^/(api/)?admin(/|$)~', (string) parse_url((string) Url::intended(request()), PHP_URL_PATH)) === 1 ? 'console' : null;
         Keyring::page('challenge', fn (array $props) => $this->page('challenge', [...$props, 'app' => $app()]));
         Keyring::page('confirm', fn (array $props) => $this->page('confirm', [...$props, 'app' => $app(), 'for' => $for()]));
