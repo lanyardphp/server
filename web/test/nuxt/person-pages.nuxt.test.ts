@@ -1266,7 +1266,7 @@ describe('the start page', () => {
             'Log in',
         );
         expect(page.text()).not.toContain('Lanyard docs');
-        expect(page.text()).not.toContain('Demo accounts');
+        expect(page.text()).not.toMatch(/demo/i);
         expect(page.text()).not.toContain('Things to try');
 
         page.unmount();
