@@ -8,7 +8,7 @@
         "emails:images": "node resources/emails/images.mjs"
     },
     "devDependencies": {
-        "@iconify-json/lucide": "1.2.168",
+        "@iconify-json/lucide": "1.2.169",
         "@maizzle/framework": "^6.4.4",
         "playwright": "^1.66.1"
     },
