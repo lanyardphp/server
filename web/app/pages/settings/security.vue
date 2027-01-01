@@ -83,10 +83,11 @@ const { tell } = useChanges();
  * Going on without a second factor, where that's allowed: on to where
  * they were going (an invitation, an authorize request) or the page of
  * this app they were on, as adding one would. Otherwise the page stays,
- * and focus goes to its heading, as the button that had it is gone: it
- * says when there was nowhere to go, and a refusal the page as it now is
- * explains (someone just given an admin role needs one) or else says
- * itself. call() may have gone to confirm it's them first.
+ * and focus goes to its heading, as the button that had it is gone or was
+ * disabled while the skip ran: it says when there was nowhere to go, and
+ * a refusal the page as it now is explains (someone just given an admin
+ * role needs one) or else says itself. call() may have gone to confirm
+ * it's them first.
  */
 async function skip() {
     skipping.value = true;

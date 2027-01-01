@@ -160,8 +160,8 @@ class OptionalSecondFactorTest extends TestCase
         $this->assertGuest();
     }
 
-    /** Skipping lets them past the hold alone: a route that names a level of its own still asks it. */
-    public function test_a_route_that_names_a_level_of_its_own_still_asks_it()
+    /** Skipping lets them past the hold alone: a route that asks more of keyring.enrolled than the hold's aal2 still asks it. */
+    public function test_a_route_that_asks_more_than_the_hold_still_asks_it()
     {
         config(['lanyard.optional_second_factor' => true]);
         Route::middleware(['web', 'keyring.enrolled:aal3'])->get('/needs-aal3', fn () => 'in');
