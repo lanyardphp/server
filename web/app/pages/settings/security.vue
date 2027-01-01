@@ -77,14 +77,16 @@ const mustAddOne = computed(() => {
 
 const heading = useTemplateRef<HTMLHeadingElement>('heading');
 const skipping = ref(false);
+const { tell } = useChanges();
 
 /**
  * Going on without a second factor, where that's allowed: on to where
  * they were going (an invitation, an authorize request) or the page of
- * this app they were on, as adding one would. With nowhere to go, the
- * page says so and keeps focus. Refused, the page as it now is says why
- * (someone just given an admin role needs one), unless call() went to
- * confirm it's them first.
+ * this app they were on, as adding one would. Otherwise the page stays,
+ * and focus goes to its heading, as the button that had it is gone: it
+ * says when there was nowhere to go, and a refusal the page as it now is
+ * explains (someone just given an admin role needs one) or else says
+ * itself. call() may have gone to confirm it's them first.
  */
 async function skip() {
     skipping.value = true;
@@ -99,12 +101,7 @@ async function skip() {
 
     await reload();
     skipping.value = false;
-
-    if (!answer.ok) {
-        return;
-    }
-
-    const carryOn = answer.data.continue ?? takeCarryOn();
+    const carryOn = answer.ok ? (answer.data.continue ?? takeCarryOn()) : null;
 
     if (carryOn !== null) {
         await follow(carryOn);
@@ -112,9 +109,14 @@ async function skip() {
         return;
     }
 
-    useToast().add({
-        title: 'You can add a second factor here whenever you like.',
-    });
+    if (answer.ok) {
+        useToast().add({
+            title: 'You can add a second factor here whenever you like.',
+        });
+    } else if (page.value?.secondFactor === 'offered') {
+        tell(answer);
+    }
+
     heading.value?.focus();
 }
 </script>
@@ -164,9 +166,10 @@ async function skip() {
                 page.secondFactor === 'offered' &&
                 !page.mustChangePassword
             "
+            role="alert"
             icon="i-lucide-key-round"
             title="Add a second factor?"
-            description="With a passkey, a security key or an authenticator app beside your password, someone who learns your password, or gets into your email, still can’t sign in as you. Add one below, or choose Skip for now to carry on without one. You can add one here whenever you like."
+            description="With a passkey, a security key or an authenticator app beside your password, someone who learns your password, or gets into your email, still can’t sign in as you. Add one below, or choose Skip for now. You can add one here whenever you like, and an app that needs two factors still asks you for one."
         >
             <template #actions>
                 <UButton

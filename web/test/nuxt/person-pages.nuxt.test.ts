@@ -904,8 +904,10 @@ describe('the security page', () => {
                 () => h(Security),
                 '/settings/security',
             );
-            expect(page.find('[role=alert]').exists()).toBe(false);
-            expect(page.text()).toContain('Add a second factor?');
+            expect(page.get('[role=alert]').text()).toContain(
+                'Add a second factor?',
+            );
+            expect(page.text()).not.toContain('to carry on');
 
             const skip = page
                 .findAll('button')
@@ -1021,6 +1023,67 @@ describe('the security page', () => {
             'Anyone who may take an admin role here signs in with two factors.',
         );
         expect(page.text()).not.toContain('Skip for now');
+        expect(document.activeElement?.textContent).toBe('Security settings');
+
+        page.unmount();
+    });
+
+    test('says so when a skip fails and nothing changed, and offers it again', async () => {
+        const offered = {
+            ...security,
+            authenticators: [],
+            hasSecondFactor: false,
+            secondFactor: 'offered' as const,
+        };
+        answering({
+            'GET /api/settings/security': [
+                [200, offered],
+                [200, offered],
+            ],
+            'POST /api/settings/security/skip-second-factor': [500, {}],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        await page
+            .findAll('button')
+            .find((button) => button.text() === 'Skip for now')!
+            .trigger('click');
+        await flushPromises();
+
+        expect(wentTo()).toEqual([]);
+        // As every change on a person's page says a failure (useChanges().tell).
+        expect(toasts()).toHaveLength(1);
+        expect(page.text()).toContain('Skip for now');
+
+        page.unmount();
+    });
+
+    test('tells someone who skipped why they’re back when the page loads in full, sent from an app', async () => {
+        answering({
+            'GET /api/session': [
+                200,
+                {
+                    ...signedIn,
+                    status: 'enroll-first',
+                    statusMessage: 'Add a second factor first.',
+                },
+            ],
+            'GET /api/settings/security': [
+                200,
+                {
+                    ...security,
+                    authenticators: [],
+                    hasSecondFactor: false,
+                    secondFactor: 'skipped',
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        expect(page.get('[role=alert]').text()).toContain(
+            'Where you were going needs two factors.',
+        );
+        expect(toasts()).toEqual([]);
 
         page.unmount();
     });

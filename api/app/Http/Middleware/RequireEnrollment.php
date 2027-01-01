@@ -29,7 +29,10 @@ class RequireEnrollment extends KeyringRequireEnrollment
     {
         $user = $this->keyring->guard()->user();
 
-        // Only the hold's own level: a route that names one of its own still asks it.
+        // Only at the hold's own level (aal2, nothing more): a route that asks
+        // more of keyring.enrolled (aal3, phishing-resistant) still asks it,
+        // as does keyring:aal2. A route's own keyring.enrolled:aal2 can't be
+        // told apart from the hold, and lets a skip through too.
         if ($level === 'aal2' && $also === [] && $user instanceof User && $user->goesWithoutSecondFactor()) {
             return $next($request);
         }

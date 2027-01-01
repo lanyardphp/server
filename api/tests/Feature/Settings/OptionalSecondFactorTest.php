@@ -97,7 +97,7 @@ class OptionalSecondFactorTest extends TestCase
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard');
     }
 
-    /** Someone who lost the second factor they added after skipping one is offered one again, as a reset says. */
+    /** A reset offers one again, as its answer says: someone who lost the one they added after skipping, or who never had one. */
     public function test_resetting_their_sign_in_methods_offers_one_again()
     {
         config(['lanyard.optional_second_factor' => true]);
@@ -111,8 +111,7 @@ class OptionalSecondFactorTest extends TestCase
         // Once they've chosen a new password, as the reset also asks, the hold offers one again.
         $this->assertNull($skipped->fresh()->second_factor_skipped_at);
         $this->assertSame('offered', $this->actingAs($skipped->fresh())->withAssurance(Assurance::AAL1)->getJson(route('security.edit'))->json('secondFactor'));
-        // Nothing of theirs went, so their choice stands.
-        $this->assertNotNull($passwordOnly->fresh()->second_factor_skipped_at);
+        $this->assertNull($passwordOnly->fresh()->second_factor_skipped_at);
     }
 
     public function test_anyone_who_may_take_an_admin_role_needs_one_even_after_skipping()
