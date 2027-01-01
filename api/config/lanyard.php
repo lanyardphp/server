@@ -121,6 +121,13 @@ return [
         'standing_roles' => env('LANYARD_ADMIN_STANDING_ROLES', false) === true,
     ],
 
+    // The server's, not the package's: a second factor asked of everyone
+    // before anything else (the keyring.enrolled middleware), or with true
+    // only of whoever may take an admin role, while everyone else is offered
+    // one and may skip it (docs/environment.md says what that gives up).
+    // Only true turns that on.
+    'optional_second_factor' => env('LANYARD_OPTIONAL_SECOND_FACTOR', false) === true,
+
     // Security event tokens pushed by registered signal senders
     // (lanyard:signal-sender): how long, in seconds, one is accepted after
     // its iat (24 hours). Its jti is kept that long, so a replay does

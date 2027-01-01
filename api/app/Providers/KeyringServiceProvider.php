@@ -72,7 +72,10 @@ class KeyringServiceProvider extends ServiceProvider
         Keyring::allowSignInWhen(fn (Model $user) => $user->getAttribute('disabled_at') === null);
 
         // Everyone needs a second factor: until they've set one up, every page
-        // sends them to the "enrollment_url" in config/keyring.php.
+        // sends them to the "enrollment_url" in config/keyring.php. Where
+        // lanyard.optional_second_factor makes one optional, only whoever may
+        // take an admin role does: the rest are offered one there and may
+        // skip it (App\Http\Middleware\RequireEnrollment).
         $this->app->make(Kernel::class)->appendMiddlewareToGroup('web', 'keyring.enrolled');
 
         // That hold and a new password's let a client's logout question be

@@ -262,16 +262,23 @@ export async function takeStatus({ except = [] as string[] } = {}): Promise<
     string | null
 > {
     const session = await useSession();
-    const flashed = flashedStatus().value;
-    const message = flashed ?? session.statusMessage;
-    const status =
-        flashed === null ? session.status : flashedStatusSlug().value;
+    const message = flashedStatus().value ?? session.statusMessage;
+    const status = await pendingStatus();
 
     flashedStatus().value = null;
     flashedStatusSlug().value = null;
     session.statusMessage = null;
 
     return except.includes(status ?? '') ? null : message;
+}
+
+/** Which status takeStatus() would take now, such as "enroll-first", leaving it to be taken. */
+export async function pendingStatus(): Promise<string | null> {
+    const session = await useSession();
+
+    return flashedStatus().value === null
+        ? session.status
+        : flashedStatusSlug().value;
 }
 
 /**

@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Keyring\Contracts\Enrollable;
+use Keyring\Contracts\Responses\StatusResponse;
 use Keyring\Devices\DeviceManager;
 use Keyring\Facades\Keyring;
+use Keyring\Login\Detours;
 use Keyring\Models\Authenticator;
 use Keyring\Models\SecurityEvent;
 use Keyring\Sessions\SessionAssurance;
@@ -53,8 +56,53 @@ class SecurityController extends Controller
             'assurance' => $assurance->level()->name,
             // Recovery codes and emailed codes don't count as one.
             'hasSecondFactor' => $user->keyring->hasSecondFactor(),
+            // Who needs one: everyone, or where it's optional whoever may
+            // take an admin role. Anyone else is offered one until they
+            // skip it, and then goes without.
+            'secondFactor' => match (true) {
+                config('lanyard.optional_second_factor') !== true => 'required',
+                ! $user->mayGoWithoutSecondFactor() => 'admin',
+                $user->second_factor_skipped_at === null => 'offered',
+                default => 'skipped',
+            },
             'mustChangePassword' => $mustChangePassword,
         ]);
+    }
+
+    /**
+     * Going on without a second factor, where the server makes one optional
+     * (lanyard.optional_second_factor) and the person may take no admin
+     * role: the hold lets them through from then on, until their sign-in
+     * methods are reset (FactorReset). As adding one would, the answer says
+     * where they were going when it sent them here ("continue"): an
+     * invitation Lanyard kept while they were a guest, which lanyard/keyring
+     * puts in for "second-factor-skipped", or else the page the hold sent
+     * them from, such as an authorize request.
+     */
+    public function skipSecondFactor(Request $request, Detours $detours): Responsable
+    {
+        abort_unless(config('lanyard.optional_second_factor') === true, 404);
+
+        $user = $request->user();
+
+        abort_unless($user->mayGoWithoutSecondFactor(), 403, 'Anyone who may take an admin role needs a second factor.');
+
+        $user->second_factor_skipped_at ??= now();
+        $user->save();
+
+        // Keyring hands that page back once the account meets what sent them
+        // away, which it no longer has to. Its own checks stay: the same
+        // person, within the hour, on this origin. The page still asks for
+        // whatever it needs, as an app that wants two factors does.
+        $saved = $request->session()->get(Detours::ENROLLMENT);
+
+        if (is_array($saved)) {
+            $request->session()->put(Detours::ENROLLMENT, Arr::except($saved, 'requirement'));
+        }
+
+        $continue = $detours->pull($request, Detours::ENROLLMENT);
+
+        return Keyring::response(StatusResponse::class, status: 'second-factor-skipped', data: $continue === null ? [] : ['continue' => $continue]);
     }
 
     /**

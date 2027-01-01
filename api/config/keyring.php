@@ -107,7 +107,8 @@ return [
     |
     | Everyone here needs a second factor (KeyringServiceProvider adds
     | keyring.enrolled to every page), so this is where someone with only a
-    | password lands after signing in.
+    | password lands after signing in. Where lanyard.optional_second_factor
+    | makes one optional, it's where they're offered one and may skip it.
     |
     */
 
@@ -119,10 +120,11 @@ return [
     // page that asks it, read through lanyard.interactions.show; its answer
     // is let through by App\Http\Middleware\RequireEnrollment, as Lanyard
     // names every answer alike), what every page of the Nuxt app reads first
-    // and the security page's own data (routes/api.php). An authorize request
-    // isn't open, so a held person answers no other page of Lanyard's, even
-    // one opened before, and one answered anyway goes back through it.
-    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended', 'security.edit', 'lanyard.interactions.show'],
+    // and the security page's own data and its "Skip for now"
+    // (routes/settings.php). An authorize request isn't open, so a held
+    // person answers no other page of Lanyard's, even one opened before, and
+    // one answered anyway goes back through it.
+    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state', 'lanyard.logout', 'lanyard.logout.confirm', 'session', 'session.intended', 'security.edit', 'security.skip-second-factor', 'lanyard.interactions.show'],
 
     /*
     |--------------------------------------------------------------------------

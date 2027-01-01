@@ -71,7 +71,7 @@ Invite yourself:
 docker compose exec app php api/artisan invite you@example.com
 ```
 
-This prints an invitation link. Open it and make an account with that address (the invitation holds for it alone), then open the link in the email that checks the address and sign in. Lanyard asks every account for a second factor before anything else, so add one. Then make yourself eligible to be an owner:
+This prints an invitation link. Open it and make an account with that address (the invitation holds for it alone), then open the link in the email that checks the address and sign in. Lanyard asks for a second factor before anything else, so add one: an owner needs one whatever `LANYARD_OPTIONAL_SECOND_FACTOR` says. Then make yourself eligible to be an owner:
 
 <!-- check: admin-role -->
 ```sh

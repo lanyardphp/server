@@ -62,7 +62,7 @@ final class ResetEveryonesFactorsCommand extends Command
         }
 
         $this->components->info("Removed {$named} from {$count} ".Str::plural('person', $count).', and signed each of them out everywhere.');
-        $this->line('  Whoever has none left adds a second factor when they next sign in, with their password.');
+        $this->line('  Whoever has none left is asked to add a second factor when they next sign in, with their password.');
 
         return self::SUCCESS;
     }

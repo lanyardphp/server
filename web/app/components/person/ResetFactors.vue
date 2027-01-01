@@ -39,14 +39,14 @@ async function reset() {
             <h2 class="text-[17px]">Reset sign-in methods</h2>
             <p class="text-[13.5px] text-muted-ink">
                 For someone who lost their second factor: every way they sign in
-                but their password goes, and they add a new second factor when
-                they next sign in.
+                but their password goes, and they’re asked to add a new second
+                factor when they next sign in.
             </p>
         </div>
         <UModal
             v-model:open="open"
             :title="`Reset ${person.name}’s sign-in methods?`"
-            description="Their passkeys, security keys, authenticator app, emailed codes and recovery codes are removed, and they’re signed out everywhere, of every app too. Their password stays: with it they sign in and add a second factor, and they may have to choose a new password. Whoever has the password can do that, so check it’s them asking first, outside this app."
+            description="Their passkeys, security keys, authenticator app, emailed codes and recovery codes are removed, and they’re signed out everywhere, of every app too. Their password stays: with it they sign in and are asked to add a second factor, and they may have to choose a new password. Whoever has the password can do that, so check it’s them asking first, outside this app."
         >
             <UButton color="neutral" variant="outline"
                 >Reset sign-in methods…</UButton
