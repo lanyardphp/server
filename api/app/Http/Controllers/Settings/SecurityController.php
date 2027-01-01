@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Keyring\Contracts\Enrollable;
+use Keyring\Contracts\Responses\StatusResponse;
 use Keyring\Devices\DeviceManager;
 use Keyring\Facades\Keyring;
 use Keyring\Login\Detours;
@@ -70,11 +72,14 @@ class SecurityController extends Controller
     /**
      * Going on without a second factor, where the server makes one optional
      * (lanyard.optional_second_factor) and the person may take no admin
-     * role: the hold lets them through from then on. As adding one would,
-     * the answer says where they were going when it sent them here
-     * ("continue"), such as an authorize request.
+     * role: the hold lets them through from then on, until their sign-in
+     * methods are reset (FactorReset). As adding one would, the answer says
+     * where they were going when it sent them here ("continue"): an
+     * invitation Lanyard kept while they were a guest, which lanyard/keyring
+     * puts in for "second-factor-skipped", or else the page the hold sent
+     * them from, such as an authorize request.
      */
-    public function skipSecondFactor(Request $request, Detours $detours): JsonResponse
+    public function skipSecondFactor(Request $request, Detours $detours): Responsable
     {
         abort_unless(config('lanyard.optional_second_factor') === true, 404);
 
@@ -97,7 +102,7 @@ class SecurityController extends Controller
 
         $continue = $detours->pull($request, Detours::ENROLLMENT);
 
-        return response()->json($continue === null ? [] : ['continue' => $continue]);
+        return Keyring::response(StatusResponse::class, status: 'second-factor-skipped', data: $continue === null ? [] : ['continue' => $continue]);
     }
 
     /**

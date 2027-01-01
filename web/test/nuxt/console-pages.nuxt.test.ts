@@ -1256,7 +1256,7 @@ describe('people', () => {
                 200,
                 {
                     message:
-                        'Dana Reyes’s sign-in methods are reset. They add a second factor when they next sign in.',
+                        'Dana Reyes’s sign-in methods are reset. They’re asked to add a second factor when they next sign in.',
                 },
             ],
         });
@@ -1279,7 +1279,7 @@ describe('people', () => {
             ?.dispatchEvent(new Event('submit', { cancelable: true }));
         await vi.waitFor(() =>
             expect(text()).toContain(
-                'Dana Reyes’s sign-in methods are reset. They add a second factor when they next sign in.',
+                'Dana Reyes’s sign-in methods are reset. They’re asked to add a second factor when they next sign in.',
             ),
         );
 

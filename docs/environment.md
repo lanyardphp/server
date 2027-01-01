@@ -66,10 +66,11 @@ The setting is read at each request, and the switch itself isn't in the audit lo
 
 Everyone adds a second factor before anything else: a passkey, a security key or an authenticator app. Until they have one, every page sends them to Security settings. With `LANYARD_OPTIONAL_SECOND_FACTOR=true`, only those who may take an admin role have to:
 
-- Everyone else is still sent to Security settings first, a new account right after it signs in included, and offered one there. They add one, or choose Skip for now and carry on where they were going, an app's sign in included. Once skipped, it isn't offered at the next sign in, and Security settings lets them add one whenever they like.
+- Everyone else is still sent to Security settings first, a new account right after it signs in included, and offered one there. They add one, or choose Skip for now and carry on where they were going: the invitation they opened, or an app's sign in. Skipping takes a verification from the last 15 minutes, as any change to how they sign in does.
+- A skip stays for the account: it isn't offered at the next sign in, and Security settings lets them add one whenever they like. Only a reset of their sign-in methods that takes a second factor away (the console's, `factors:reset`, `factors:reset-everyone`) offers one again.
 - Someone who has a second factor is asked for it at every sign in, as before.
 - Anyone granted an admin role, just in time or standing, has to add one before anything else, whether they skipped it or not, and can't skip it. Once nothing is granted to them, their choice stands again. The console still asks for a second factor and a verification from the last 15 minutes.
-- An app that asks for a second factor, with its minimum level (the console's app settings, `LANYARD_MINIMUM_ACR` for every app) or with `acr_values`, still sends someone without one to add it first.
+- Whatever asks for a second factor still sends someone without one to add it first, and on to where they were going once they have: an app's minimum level (the console's app settings, or `LANYARD_MINIMUM_ACR` for every app), a group's minimum level for its members, or an app's `acr_values`. To ask it of some people only, give them a group with a minimum level.
 
 What you give up:
 

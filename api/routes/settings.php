@@ -17,10 +17,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('keyring.fresh:15m')->group(function () {
         Route::get('settings/security', [SecurityController::class, 'edit'])->name('security.edit');
         Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-    });
 
-    // Where a second factor is optional, the security page's "Skip for now".
-    Route::post('settings/security/skip-second-factor', [SecurityController::class, 'skipSecondFactor'])->name('security.skip-second-factor');
+        // Where a second factor is optional, the security page's "Skip for
+        // now": it changes how they sign in from then on, as adding one does.
+        Route::post('settings/security/skip-second-factor', [SecurityController::class, 'skipSecondFactor'])
+            ->middleware('keyring.not-impersonating')
+            ->name('security.skip-second-factor');
+    });
 
     // The theme lives in a cookie the page sets itself: the endpoint only
     // tells the page whether it may show.

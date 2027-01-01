@@ -21,9 +21,11 @@ use RuntimeException;
  * (AuthenticatorChanges::forceRemoveAll()), so the recovery codes go with
  * them, their devices stop being trusted, each removal is in their
  * security log and emailed to them, and apps with a stream are sent
- * credential-change. Everyone here needs a second factor, so their next
- * sign in, with the password, asks them to add one. The console's reset
- * and php artisan factors:reset both come here.
+ * credential-change. Their next sign in, with the password, asks them to
+ * add one: where lanyard.optional_second_factor makes one optional for
+ * them, a second factor removed here makes the reset forget that they
+ * skipped one before, so it's offered again. The console's reset and php
+ * artisan factors:reset both come here.
  *
  * They're signed out everywhere and their tokens end first, as Keyring
  * asks: a session left could add a method while the others go, one at a
@@ -92,6 +94,12 @@ final readonly class FactorReset
 
         if ($counted !== [] && PasswordRules::min(withMfa: true) < PasswordRules::min()) {
             $this->keyring->requirePasswordChange($user, 'Their sign-in methods were reset.');
+        }
+
+        // A second factor they skipped before adding the one that's gone is
+        // offered again, where it's optional.
+        if ($counted !== [] && $user->second_factor_skipped_at !== null) {
+            $user->forceFill(['second_factor_skipped_at' => null])->save();
         }
 
         $kinds = array_values(array_unique(array_map(fn (Authenticator $method) => $method->factor, $removed)));

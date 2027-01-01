@@ -11,20 +11,21 @@ const {
     reload,
     refused: failed,
 } = await usePageData<SecurityPage>();
+// Someone who went without a second factor is only sent here to add one by
+// what needs it, such as an app that asks for two factors.
+const sentToAddOne =
+    page.value !== null &&
+    !page.value.hasSecondFactor &&
+    page.value.secondFactor === 'skipped' &&
+    (await pendingStatus()) === 'enroll-first';
 // Keyring sends people here from every other page while they have to add
 // a second factor or choose a new password (keyring.enrollment_url and
 // keyring.password_change_url): the page's notices say why, so that
-// status isn't shown again. Someone who went without a second factor is
-// only sent here by what needs one, such as an app: its status says so.
+// status isn't shown again.
 const status =
     page.value === null
         ? null
-        : await takeStatus({
-              except:
-                  page.value.secondFactor === 'skipped'
-                      ? ['change-password']
-                      : ['enroll-first', 'change-password'],
-          });
+        : await takeStatus({ except: ['enroll-first', 'change-password'] });
 
 if (status !== null) {
     useToast().add({ title: status });
@@ -51,13 +52,39 @@ async function added(continueTo: string | undefined) {
     }
 }
 
+/** Who has to have a second factor, where this person is one of them. */
+const needsOne: Partial<Record<SecurityPage['secondFactor'], string>> = {
+    required: 'Everyone here signs in with two factors.',
+    admin: 'Anyone who may take an admin role here signs in with two factors.',
+};
+
+/** Why this person has to add a second factor to carry on, or null when they don't. */
+const mustAddOne = computed(() => {
+    if (!page.value || page.value.hasSecondFactor) {
+        return null;
+    }
+
+    if (sentToAddOne) {
+        return 'Where you were going needs two factors. Add a passkey, a security key or an authenticator app below, and you’ll carry on there.';
+    }
+
+    const who = needsOne[page.value.secondFactor];
+
+    return who === undefined
+        ? null
+        : `${who} Add a passkey, a security key or an authenticator app below, and the rest of the app opens up.`;
+});
+
+const heading = useTemplateRef<HTMLHeadingElement>('heading');
 const skipping = ref(false);
 
 /**
  * Going on without a second factor, where that's allowed: on to where
- * Keyring sent them from (an authorize request) or the page of this app
- * they were on, as adding one would. Refused, the page as it now is says
- * why: someone just given an admin role needs one.
+ * they were going (an invitation, an authorize request) or the page of
+ * this app they were on, as adding one would. With nowhere to go, the
+ * page says so and keeps focus. Refused, the page as it now is says why
+ * (someone just given an admin role needs one), unless call() went to
+ * confirm it's them first.
  */
 async function skip() {
     skipping.value = true;
@@ -65,19 +92,36 @@ async function skip() {
         'POST',
         '/api/settings/security/skip-second-factor',
     );
+
+    if (!answer.ok && answer.to !== null) {
+        return;
+    }
+
     await reload();
     skipping.value = false;
-    const carryOn = answer.ok ? (answer.data.continue ?? takeCarryOn()) : null;
+
+    if (!answer.ok) {
+        return;
+    }
+
+    const carryOn = answer.data.continue ?? takeCarryOn();
 
     if (carryOn !== null) {
         await follow(carryOn);
+
+        return;
     }
+
+    useToast().add({
+        title: 'You can add a second factor here whenever you like.',
+    });
+    heading.value?.focus();
 }
 </script>
 
 <template>
     <SettingsLayout v-if="page">
-        <h1 class="sr-only">Security settings</h1>
+        <h1 ref="heading" tabindex="-1" class="sr-only">Security settings</h1>
 
         <InsetCard aria-labelledby="security-summary">
             <div class="space-y-1 p-3">
@@ -108,33 +152,35 @@ async function skip() {
         />
 
         <UAlert
-            v-if="
-                !page.hasSecondFactor &&
-                (page.secondFactor === 'required' ||
-                    page.secondFactor === 'admin')
-            "
+            v-if="mustAddOne"
             role="alert"
             icon="i-lucide-key-round"
             title="Add a second factor to carry on"
-            :description="`${page.secondFactor === 'admin' ? 'Anyone who may take an admin role here signs in with two factors.' : 'Everyone here signs in with two factors.'} Add a passkey, a security key or an authenticator app below, and the rest of the app opens up. An emailed code doesn’t count: it’s an extra step, not a second factor.`"
+            :description="`${mustAddOne} An emailed code doesn’t count: it’s an extra step, not a second factor.`"
         />
         <UAlert
-            v-else-if="!page.hasSecondFactor && page.secondFactor === 'offered'"
-            color="neutral"
-            variant="subtle"
+            v-else-if="
+                !page.hasSecondFactor &&
+                page.secondFactor === 'offered' &&
+                !page.mustChangePassword
+            "
             icon="i-lucide-key-round"
             title="Add a second factor?"
-            description="With a passkey, a security key or an authenticator app beside your password, someone who learns your password, or gets into your email, still can’t sign in as you. Add one below, or skip it: you can add one here whenever you like. An emailed code doesn’t count: it’s an extra step, not a second factor."
-            :actions="[
-                {
-                    label: 'Skip for now',
-                    color: 'neutral',
-                    variant: 'outline',
-                    loading: skipping,
-                    onClick: skip,
-                },
-            ]"
-        />
+            description="With a passkey, a security key or an authenticator app beside your password, someone who learns your password, or gets into your email, still can’t sign in as you. Add one below, or choose Skip for now to carry on without one. You can add one here whenever you like."
+        >
+            <template #actions>
+                <UButton
+                    color="neutral"
+                    variant="outline"
+                    size="lg"
+                    :disabled="skipping"
+                    @click="skip"
+                >
+                    <Spinner v-if="skipping" />
+                    Skip for now
+                </UButton>
+            </template>
+        </UAlert>
 
         <SignInMethods
             :authenticators="page.authenticators"

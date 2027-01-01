@@ -3,6 +3,7 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\User;
+use App\People\FactorReset;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Keyring\Enums\Assurance;
@@ -45,7 +46,10 @@ class OptionalSecondFactorTest extends TestCase
             ->assertJsonPath('hasSecondFactor', false)
             ->assertJsonPath('secondFactor', 'offered');
 
-        $this->postJson(route('security.skip-second-factor'))->assertOk()->assertJsonMissingPath('continue');
+        $this->postJson(route('security.skip-second-factor'))
+            ->assertOk()
+            ->assertJsonPath('status', 'second-factor-skipped')
+            ->assertJsonMissingPath('continue');
 
         $this->assertNotNull($user->fresh()->second_factor_skipped_at);
         $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard');
@@ -62,6 +66,53 @@ class OptionalSecondFactorTest extends TestCase
 
         $this->postJson(route('security.skip-second-factor'))->assertOk()->assertJsonPath('continue', route('dashboard'));
         $this->postJson(route('security.skip-second-factor'))->assertOk()->assertJsonMissingPath('continue');
+    }
+
+    /** It changes how they sign in from then on, so it asks what such a change does. */
+    public function test_skipping_takes_a_recent_verification()
+    {
+        config(['lanyard.optional_second_factor' => true]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->freshAt(now()->subHour())
+            ->postJson(route('security.skip-second-factor'))
+            ->assertStatus(423);
+
+        $this->assertNull($user->fresh()->second_factor_skipped_at);
+    }
+
+    public function test_switched_off_everyone_without_one_is_held_again_and_switched_back_on_a_skip_stands()
+    {
+        config(['lanyard.optional_second_factor' => true]);
+        $this->actingAs(User::factory()->create())->withAssurance(Assurance::AAL1);
+        $this->postJson(route('security.skip-second-factor'))->assertOk();
+
+        config(['lanyard.optional_second_factor' => false]);
+
+        $this->getJson(route('dashboard'))->assertForbidden()->assertJsonPath('status', 'enroll-first');
+        $this->assertSame('required', $this->getJson(route('security.edit'))->json('secondFactor'));
+
+        config(['lanyard.optional_second_factor' => true]);
+
+        $this->assertAppPage($this->getJson(route('dashboard')), 'dashboard');
+    }
+
+    /** Someone who lost the second factor they added after skipping one is offered one again, as a reset says. */
+    public function test_resetting_their_sign_in_methods_offers_one_again()
+    {
+        config(['lanyard.optional_second_factor' => true]);
+        $skipped = User::factory()->create(['second_factor_skipped_at' => now()]);
+        $passwordOnly = User::factory()->create(['second_factor_skipped_at' => now()]);
+        Authenticator::factory()->totp()->for($skipped, 'authenticatable')->create();
+
+        app(FactorReset::class)->reset($skipped, null, 'Lost their phone.');
+        app(FactorReset::class)->reset($passwordOnly, null, 'Asked for it.');
+
+        // Once they've chosen a new password, as the reset also asks, the hold offers one again.
+        $this->assertNull($skipped->fresh()->second_factor_skipped_at);
+        $this->assertSame('offered', $this->actingAs($skipped->fresh())->withAssurance(Assurance::AAL1)->getJson(route('security.edit'))->json('secondFactor'));
+        // Nothing of theirs went, so their choice stands.
+        $this->assertNotNull($passwordOnly->fresh()->second_factor_skipped_at);
     }
 
     public function test_anyone_who_may_take_an_admin_role_needs_one_even_after_skipping()

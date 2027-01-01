@@ -70,7 +70,7 @@ class FactorResetTest extends OidcTestCase
 
         $this->console()->postJson(route('admin.people.factors.reset', $this->user->id), ['reason' => 'Lost her phone'])
             ->assertOk()
-            ->assertJsonPath('message', 'Alice Example’s sign-in methods are reset. They add a second factor when they next sign in.');
+            ->assertJsonPath('message', 'Alice Example’s sign-in methods are reset. They’re asked to add a second factor when they next sign in.');
 
         $this->assertSame([], $this->factorsOf($this->user));
         $this->assertNull($device->refresh()->trusted_until);

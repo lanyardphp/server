@@ -203,7 +203,7 @@ final class PeopleController extends Controller
 
         $reset->reset($user, (string) $request->user()->getAuthIdentifier(), is_string($given) ? $given : '');
 
-        return response()->json(['message' => "{$user->name}’s sign-in methods are reset. They add a second factor when they next sign in."]);
+        return response()->json(['message' => "{$user->name}’s sign-in methods are reset. They’re asked to add a second factor when they next sign in."]);
     }
 
     /** Someone offboarded may sign in again, with nothing offboarding took given back. */

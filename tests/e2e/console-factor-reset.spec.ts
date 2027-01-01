@@ -89,7 +89,7 @@ test('an owner resets the sign-in methods of someone who lost their phone, in Ac
         page
             .getByRole('region', { name: /^Notifications/ })
             .getByText(
-                `${PERSON.name}’s sign-in methods are reset. They add a second factor when they next sign in.`,
+                `${PERSON.name}’s sign-in methods are reset. They’re asked to add a second factor when they next sign in.`,
             ),
     ).toBeVisible();
     await expect(dialog).toBeHidden();

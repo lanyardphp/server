@@ -182,6 +182,39 @@ class EnrollmentResumeTest extends OidcTestCase
         $this->get($continue)->assertRedirect(self::APP_INVITE);
     }
 
+    /**
+     * Skipping a second factor, where it's optional, carries on to the
+     * invitation as adding one does: lanyard/keyring puts it in for
+     * "second-factor-skipped".
+     */
+    public function test_registering_from_an_invitation_carries_on_to_it_after_skipping_a_second_factor()
+    {
+        config(['lanyard.optional_second_factor' => true]);
+        Notification::fake();
+        $link = app(Invitations::class)->link('new@example.test', self::APP_INVITE);
+
+        $this->get($link)->assertRedirect(route('register'));
+        $this->post(route('register.store'), [
+            'name' => 'New Person',
+            'email' => 'new@example.test',
+            'password' => 'a-long-new-passphrase',
+            'password_confirmation' => 'a-long-new-passphrase',
+        ])->assertSessionHas('status', 'registration-received');
+
+        $newcomer = User::query()->where('email', 'new@example.test')->sole();
+        $this->getJson($this->verificationLink($newcomer))->assertUnauthorized()->assertJsonPath('page', 'login');
+        $this->post(route('login.store'), ['email' => 'new@example.test', 'password' => 'a-long-new-passphrase'])->assertSessionHasNoErrors();
+
+        $this->get(route('dashboard'), self::NAVIGATION)->assertRedirect('/settings/security');
+        $continue = $this->postJson(route('security.skip-second-factor'))
+            ->assertOk()
+            ->assertJsonPath('status', 'second-factor-skipped')
+            ->json('continue');
+
+        $this->assertSameUrl($link, $continue);
+        $this->get($continue)->assertRedirect(self::APP_INVITE);
+    }
+
     /** On a shared browser: a guest opened an invitation and left it, then someone else signs in. */
     public function test_an_invitation_a_guest_opened_is_not_carried_on_to_for_someone_else()
     {

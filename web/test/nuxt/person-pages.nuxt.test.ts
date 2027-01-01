@@ -923,7 +923,7 @@ describe('the security page', () => {
         }
     });
 
-    test('tells someone who went without a second factor what sent them back to add one', async () => {
+    test('tells someone who went without a second factor, and was sent back to add one, why, and that adding it carries on', async () => {
         await useRouter().push('/dashboard');
         await go({
             page: null,
@@ -945,7 +945,102 @@ describe('the security page', () => {
         });
         const page = await mountInApp(() => h(Security), '/settings/security');
 
-        expect(toasts()).toContain('Add a second factor first.');
+        expect(page.get('[role=alert]').text()).toContain(
+            'Where you were going needs two factors.',
+        );
+        expect(toasts()).toEqual([]);
+        expect(page.text()).not.toContain('Skip for now');
+
+        page.unmount();
+    });
+
+    test('says so after a skip with nowhere to carry on to, and keeps focus on the page', async () => {
+        const offered = {
+            ...security,
+            authenticators: [],
+            hasSecondFactor: false,
+            secondFactor: 'offered' as const,
+        };
+        answering({
+            'GET /api/settings/security': [
+                [200, offered],
+                [200, { ...offered, secondFactor: 'skipped' as const }],
+            ],
+            'POST /api/settings/security/skip-second-factor': [
+                200,
+                { status: 'second-factor-skipped' },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        await page
+            .findAll('button')
+            .find((button) => button.text() === 'Skip for now')!
+            .trigger('click');
+        await flushPromises();
+
+        expect(wentTo()).toEqual([]);
+        expect(toasts()).toEqual([
+            'You can add a second factor here whenever you like.',
+        ]);
+        expect(document.activeElement?.textContent).toBe('Security settings');
+
+        page.unmount();
+    });
+
+    test('a refused skip stays, and the page says why: someone just given an admin role needs one', async () => {
+        const offered = {
+            ...security,
+            authenticators: [],
+            hasSecondFactor: false,
+            secondFactor: 'offered' as const,
+        };
+        answering({
+            'GET /api/settings/security': [
+                [200, offered],
+                [200, { ...offered, secondFactor: 'admin' as const }],
+            ],
+            'POST /api/settings/security/skip-second-factor': [
+                403,
+                {
+                    message:
+                        'Anyone who may take an admin role needs a second factor.',
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        await page
+            .findAll('button')
+            .find((button) => button.text() === 'Skip for now')!
+            .trigger('click');
+        await flushPromises();
+
+        expect(wentTo()).toEqual([]);
+        expect(page.get('[role=alert]').text()).toContain(
+            'Anyone who may take an admin role here signs in with two factors.',
+        );
+        expect(page.text()).not.toContain('Skip for now');
+
+        page.unmount();
+    });
+
+    test('offers no skip while a new password comes first', async () => {
+        answering({
+            'GET /api/settings/security': [
+                200,
+                {
+                    ...security,
+                    authenticators: [],
+                    hasSecondFactor: false,
+                    secondFactor: 'offered',
+                    mustChangePassword: true,
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        expect(page.text()).toContain('Choose a new password to carry on');
         expect(page.text()).not.toContain('Skip for now');
 
         page.unmount();
