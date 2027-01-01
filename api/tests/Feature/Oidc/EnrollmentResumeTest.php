@@ -14,7 +14,8 @@ use Lanyard\Directory\Contracts\Invitations as InvitationsContract;
 use Lanyard\Directory\Invitations;
 
 /**
- * Everyone needs a second factor, so someone without one who arrives on
+ * Everyone needs a second factor (unless lanyard.optional_second_factor
+ * makes it optional), so someone without one who arrives on
  * /oauth/authorize, or on an invitation link, is sent to add one first.
  * Keyring's answer to adding a sign-in method says where they were going
  * ("continue"), once: the page Keyring sent them away from, or an
@@ -59,6 +60,40 @@ class EnrollmentResumeTest extends OidcTestCase
 
         $this->assertSameUrl(url($url), $continue);
         $this->assertSame('aal2', $this->verify($this->exchange($this->redirectQuery($this->get($continue))['code'])->json('id_token'))['acr']);
+    }
+
+    /**
+     * Where a second factor is optional (lanyard.optional_second_factor),
+     * skipping it carries on with the authorize request as adding one
+     * would, and the app hears the level the password reached.
+     */
+    public function test_skipping_a_second_factor_where_optional_carries_on_with_the_authorize_request()
+    {
+        config(['lanyard.optional_second_factor' => true]);
+        $url = $this->authorizeUrl();
+
+        $this->asPasswordOnly()->get($url, self::NAVIGATION)->assertRedirect('/settings/security');
+
+        $continue = $this->postJson(route('security.skip-second-factor'))->assertOk()->json('continue');
+
+        $this->assertSameUrl(url($url), $continue);
+        $query = $this->redirectQuery($this->get($continue));
+        $this->assertSame('the-state', $query['state']);
+        $this->assertSame('aal1', $this->verify($this->exchange($query['code'])->json('id_token'))['acr']);
+    }
+
+    /** An app that asks for two factors still sends someone who went without one to add it, and back. */
+    public function test_a_clients_minimum_level_still_sends_someone_who_skipped_to_add_one()
+    {
+        config(['lanyard.optional_second_factor' => true]);
+        app(Clients::class)->setMinimumAcr($this->client, 'aal2', null);
+        $url = $this->authorizeUrl();
+
+        $this->asPasswordOnly()->get($url, self::NAVIGATION)->assertRedirect('/settings/security');
+        $continue = $this->postJson(route('security.skip-second-factor'))->assertOk()->json('continue');
+
+        $this->get($continue, self::NAVIGATION)->assertRedirect('/settings/security')->assertSessionHas('status', 'enroll-first');
+        $this->assertSameUrl(url($url), $this->addAuthenticatorApp()->assertOk()->json('continue'));
     }
 
     public function test_carrying_on_is_offered_once()

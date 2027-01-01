@@ -264,6 +264,13 @@ export type SecurityPage = {
     assurance: Assurance;
     /** A passkey, security key or authenticator app. Emailed codes aren't one. */
     hasSecondFactor: boolean;
+    /**
+     * Whether they need one: everyone does (`required`), or where the
+     * server makes it optional whoever may take an admin role (`admin`).
+     * Anyone else is `offered` one until they skip it, and then goes
+     * without (`skipped`).
+     */
+    secondFactor: 'required' | 'admin' | 'offered' | 'skipped';
     /** Held by Keyring::requirePasswordChange() until the password changes. */
     mustChangePassword: boolean;
 };

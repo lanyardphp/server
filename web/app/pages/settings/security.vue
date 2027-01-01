@@ -14,11 +14,17 @@ const {
 // Keyring sends people here from every other page while they have to add
 // a second factor or choose a new password (keyring.enrollment_url and
 // keyring.password_change_url): the page's notices say why, so that
-// status isn't shown again.
+// status isn't shown again. Someone who went without a second factor is
+// only sent here by what needs one, such as an app: its status says so.
 const status =
     page.value === null
         ? null
-        : await takeStatus({ except: ['enroll-first', 'change-password'] });
+        : await takeStatus({
+              except:
+                  page.value.secondFactor === 'skipped'
+                      ? ['change-password']
+                      : ['enroll-first', 'change-password'],
+          });
 
 if (status !== null) {
     useToast().add({ title: status });
@@ -39,6 +45,29 @@ async function added(continueTo: string | undefined) {
     await reload();
     const carryOn =
         continueTo ?? (page.value?.hasSecondFactor ? takeCarryOn() : null);
+
+    if (carryOn !== null) {
+        await follow(carryOn);
+    }
+}
+
+const skipping = ref(false);
+
+/**
+ * Going on without a second factor, where that's allowed: on to where
+ * Keyring sent them from (an authorize request) or the page of this app
+ * they were on, as adding one would. Refused, the page as it now is says
+ * why: someone just given an admin role needs one.
+ */
+async function skip() {
+    skipping.value = true;
+    const answer = await call<{ continue?: string }>(
+        'POST',
+        '/api/settings/security/skip-second-factor',
+    );
+    await reload();
+    skipping.value = false;
+    const carryOn = answer.ok ? (answer.data.continue ?? takeCarryOn()) : null;
 
     if (carryOn !== null) {
         await follow(carryOn);
@@ -79,11 +108,32 @@ async function added(continueTo: string | undefined) {
         />
 
         <UAlert
-            v-if="!page.hasSecondFactor"
+            v-if="
+                !page.hasSecondFactor &&
+                (page.secondFactor === 'required' ||
+                    page.secondFactor === 'admin')
+            "
             role="alert"
             icon="i-lucide-key-round"
             title="Add a second factor to carry on"
-            description="Everyone here signs in with two factors. Add a passkey, a security key or an authenticator app below, and the rest of the app opens up. An emailed code doesn’t count: it’s an extra step, not a second factor."
+            :description="`${page.secondFactor === 'admin' ? 'Anyone who may take an admin role here signs in with two factors.' : 'Everyone here signs in with two factors.'} Add a passkey, a security key or an authenticator app below, and the rest of the app opens up. An emailed code doesn’t count: it’s an extra step, not a second factor.`"
+        />
+        <UAlert
+            v-else-if="!page.hasSecondFactor && page.secondFactor === 'offered'"
+            color="neutral"
+            variant="subtle"
+            icon="i-lucide-key-round"
+            title="Add a second factor?"
+            description="With a passkey, a security key or an authenticator app beside your password, someone who learns your password, or gets into your email, still can’t sign in as you. Add one below, or skip it: you can add one here whenever you like. An emailed code doesn’t count: it’s an extra step, not a second factor."
+            :actions="[
+                {
+                    label: 'Skip for now',
+                    color: 'neutral',
+                    variant: 'outline',
+                    loading: skipping,
+                    onClick: skip,
+                },
+            ]"
         />
 
         <SignInMethods

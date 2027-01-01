@@ -19,6 +19,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     });
 
+    // Where a second factor is optional, the security page's "Skip for now".
+    Route::post('settings/security/skip-second-factor', [SecurityController::class, 'skipSecondFactor'])->name('security.skip-second-factor');
+
     // The theme lives in a cookie the page sets itself: the endpoint only
     // tells the page whether it may show.
     Route::get('settings/appearance', fn () => response()->noContent())->name('appearance.edit');

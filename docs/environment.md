@@ -11,6 +11,7 @@ Beside Laravel's own (`laravel/laravel`'s `.env.example`), the server reads thes
 | `LANYARD_RETIRED_KEY_RETENTION_HOURS` | how long a retired signing key stays in the JWKS | 168 (a week) |
 | `LANYARD_REFRESH_TOKEN_TTL` | how long a refresh token lasts, in seconds | 1209600 (14 days) |
 | `LANYARD_ADMIN_STANDING_ROLES` | whether an admin role is held for as long as it's granted, instead of taken for a while with a reason: only `true` turns it on ([Standing admin roles](#standing-admin-roles)) | `false` |
+| `LANYARD_OPTIONAL_SECOND_FACTOR` | whether only those who may take an admin role have to add a second factor, while everyone else is offered one and may skip it: only `true` turns it on ([Optional second factor](#optional-second-factor)) | `false` |
 | `LANYARD_SIGNALS_MAX_AGE` | how long after its `iat` a pushed security event token is accepted, in seconds | 86400 (24 hours) |
 | `LANYARD_QUEUE_CONNECTION` | the queue connection for back-channel logout and security event jobs | the app's default |
 | `LANYARD_QUEUE` | the queue for the same jobs (a worker must listen to it) | the app's default |
@@ -60,6 +61,24 @@ What you give up:
 - No break-glass, with its alert in the log and its banner in the console: the `admin_role_granted` row with no actor is the only record of a new owner made from the server.
 
 The setting is read at each request, and the switch itself isn't in the audit log. Switched on, every grant has its powers at once. Switched off, every grant without a running activation is eligible only. An activation from before the switch runs to its time and ends with one `expired` `admin_role_ended` row. Start the app again after changing it ([operations.md](operations.md#after-changing-env)).
+
+## Optional second factor
+
+Everyone adds a second factor before anything else: a passkey, a security key or an authenticator app. Until they have one, every page sends them to Security settings. With `LANYARD_OPTIONAL_SECOND_FACTOR=true`, only those who may take an admin role have to:
+
+- Everyone else is still sent to Security settings first, a new account right after it signs in included, and offered one there. They add one, or choose Skip for now and carry on where they were going, an app's sign in included. Once skipped, it isn't offered at the next sign in, and Security settings lets them add one whenever they like.
+- Someone who has a second factor is asked for it at every sign in, as before.
+- Anyone granted an admin role, just in time or standing, has to add one before anything else, whether they skipped it or not, and can't skip it. Once nothing is granted to them, their choice stands again. The console still asks for a second factor and a verification from the last 15 minutes.
+- An app that asks for a second factor, with its minimum level (the console's app settings, `LANYARD_MINIMUM_ACR` for every app) or with `acr_values`, still sends someone without one to add it first.
+
+What you give up:
+
+- An account without a second factor is only as safe as its password and its mailbox: whoever has the password signs in as them, and so does whoever reads their email, through a password reset. Signed in, they reach every app the person uses through Lanyard.
+- The risk checks have nothing more to ask of them. A sign in that looks unusual asks for a second factor only of someone who has one, so one that scores below a refusal (90) gets in with the password alone; from 60 the person is emailed about it.
+- OWASP ASVS asks for a second factor of everyone at Level 2 (6.3.3). A password without one still has to be at least 15 characters (NIST SP 800-63B's rule for a password used alone), where one beside a second factor may be 8.
+- Apps hear what the sign in reached (`acr` `aal1`), so one that needs more can ask for it, as above.
+
+The setting is read at each request. Switched on, anyone without a second factor who may take no admin role is offered one at their next page. Switched off, everyone without one is sent to add one again, whatever they chose; switched back on, what they chose before stands. Start the app again after changing it ([operations.md](operations.md#after-changing-env)).
 
 ## In production
 

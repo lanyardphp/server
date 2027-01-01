@@ -102,6 +102,7 @@ const security: SecurityPage = {
     activity: [],
     assurance: 'AAL2',
     hasSecondFactor: true,
+    secondFactor: 'required',
     mustChangePassword: false,
 };
 
@@ -841,6 +842,115 @@ describe('the profile page', () => {
 });
 
 describe('the security page', () => {
+    test('says everyone needs a second factor, or an admin where the server makes it optional', async () => {
+        const withoutOne = {
+            ...security,
+            authenticators: [],
+            hasSecondFactor: false,
+        };
+        answering({
+            'GET /api/settings/security': [
+                [200, withoutOne],
+                [200, { ...withoutOne, secondFactor: 'admin' }],
+            ],
+        });
+
+        for (const who of [
+            'Everyone here signs in with two factors.',
+            'Anyone who may take an admin role here signs in with two factors.',
+        ]) {
+            const page = await mountInApp(
+                () => h(Security),
+                '/settings/security',
+            );
+
+            expect(page.get('[role=alert]').text()).toContain(
+                'Add a second factor to carry on',
+            );
+            expect(page.get('[role=alert]').text()).toContain(who);
+            expect(page.text()).not.toContain('Skip for now');
+
+            page.unmount();
+        }
+    });
+
+    test('where a second factor is optional, offers one to skip, and carries on where Keyring says or else to the page that sent them', async () => {
+        const offered = {
+            ...security,
+            authenticators: [],
+            hasSecondFactor: false,
+            secondFactor: 'offered' as const,
+        };
+        const skipped = { ...offered, secondFactor: 'skipped' as const };
+        sessionStorage.setItem('lanyard.carry-on', '/agents');
+        answering({
+            'GET /api/settings/security': [
+                [200, offered],
+                [200, skipped],
+                [200, offered],
+                [200, skipped],
+            ],
+            'POST /api/settings/security/skip-second-factor': [
+                [200, { continue: 'http://localhost:3000/oidc/authorize?x' }],
+                [200, {}],
+            ],
+        });
+
+        for (const expected of [
+            ['/oidc/authorize?x'],
+            ['/oidc/authorize?x', '/agents'],
+        ]) {
+            const page = await mountInApp(
+                () => h(Security),
+                '/settings/security',
+            );
+            expect(page.find('[role=alert]').exists()).toBe(false);
+            expect(page.text()).toContain('Add a second factor?');
+
+            const skip = page
+                .findAll('button')
+                .find((button) => button.text() === 'Skip for now');
+            await skip!.trigger('click');
+            await flushPromises();
+
+            expect(sentTo('POST')).toContain(
+                '/api/settings/security/skip-second-factor',
+            );
+            expect(wentTo()).toEqual(expected);
+            expect(page.text()).not.toContain('Add a second factor?');
+
+            page.unmount();
+        }
+    });
+
+    test('tells someone who went without a second factor what sent them back to add one', async () => {
+        await useRouter().push('/dashboard');
+        await go({
+            page: null,
+            redirect: '/settings/security',
+            status: 'enroll-first',
+            httpStatus: 403,
+            answer: { message: 'Add a second factor first.' },
+        });
+        answering({
+            'GET /api/settings/security': [
+                200,
+                {
+                    ...security,
+                    authenticators: [],
+                    hasSecondFactor: false,
+                    secondFactor: 'skipped',
+                },
+            ],
+        });
+        const page = await mountInApp(() => h(Security), '/settings/security');
+
+        expect(toasts()).toContain('Add a second factor first.');
+        expect(page.text()).not.toContain('Skip for now');
+
+        page.unmount();
+    });
+
     test('the log says what was done about something unusual as ours', async () => {
         answering({
             'GET /api/settings/security': [

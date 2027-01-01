@@ -42,7 +42,7 @@ abstract class TestCase extends BaseTestCase
         ],
         'agents' => ['agents'],
         'profile.edit' => ['mustVerifyEmail', 'pendingEmail', 'emailChangeKeys'],
-        'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'mustChangePassword'],
+        'security.edit' => ['authenticators', 'enrollable', 'devices', 'sessions', 'activity', 'assurance', 'hasSecondFactor', 'secondFactor', 'mustChangePassword'],
         'admin.context' => ['adminNav', 'adminRoles', 'breakGlass'],
         'admin.home' => ['standing'],
         'admin.activate' => ['roles' => ['*' => ['id', 'role', 'label', 'scope', 'activeUntil', 'active']], 'durations', 'preselected'],

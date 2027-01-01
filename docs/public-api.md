@@ -28,6 +28,7 @@ As [environment.md](environment.md) lists them, which `bin/ci/lint` holds to wha
 | `LANYARD_CLIENT_METADATA_DOCUMENT_MIN_CACHE` | 300 |
 | `LANYARD_ISSUER` | `APP_URL` |
 | `LANYARD_MINIMUM_ACR` | the weakest level |
+| `LANYARD_OPTIONAL_SECOND_FACTOR` | `false` |
 | `LANYARD_QUEUE` | the app's default |
 | `LANYARD_QUEUE_CONNECTION` | the app's default |
 | `LANYARD_REFRESH_TOKEN_TTL` | 1209600 (14 days) |
